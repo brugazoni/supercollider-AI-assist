@@ -81,6 +81,7 @@ set ( ide_moc_hdr
     widgets/popup_text_input.hpp
     widgets/post_window.hpp
     widgets/perf_mixer_widget.hpp
+    widgets/step_seq_widget.hpp
     widgets/prompt_nav_bar.hpp
     widgets/ai_assist_widget.hpp
     widgets/session_switch_dialog.hpp
@@ -106,6 +107,7 @@ set ( ide_moc_hdr
     widgets/util/popup_widget.hpp
     widgets/util/color_widget.hpp
     widgets/util/docklet.hpp
+    widgets/util/flow_layout.hpp
     widgets/util/volume_widget.hpp
 )
 
@@ -138,6 +140,7 @@ set ( ide_src
     widgets/multi_editor.cpp
     widgets/post_window.cpp
     widgets/perf_mixer_widget.cpp
+    widgets/step_seq_widget.cpp
     widgets/prompt_nav_bar.cpp
     widgets/ai_assist_widget.cpp
     widgets/session_switch_dialog.cpp

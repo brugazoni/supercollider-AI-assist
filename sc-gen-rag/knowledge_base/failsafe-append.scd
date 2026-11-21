@@ -6289,3 +6289,239 @@ Ndef(\capituRelogio).set(\wet10, 0);
 // Pbindef(\capituRelogioSeq).stop; Ndef(\capituRelogio).fadeTime = 2; Ndef(\capituRelogio).clear(2); // Rollback: remove this instrument
 // Pbindef(\capituMarSeq).stop; Ndef(\capituMar).fadeTime = 2; Ndef(\capituMar).clear(2); // Rollback: remove this instrument
 )
+
+
+// Source: session_2026-11-19_13-39-03
+// MODE: append
+// THEME: Para minha mãe, que me ensinou a ouvir o ritmo das palavras antes mesmo de eu saber lê-las, e para Antônio, companheiro paciente de todas as madrugadas de re...
+(
+Ndef(\palavraLuz, { |freq=261.63, amp=0.12, pan=0, t_trig=0|
+    var env = EnvGen.ar(Env.perc(0.012, 2.8, 1, -5), t_trig);
+    var tone = SinOsc.ar(freq + (SinOsc.ar(freq * 2.01) * (freq * 0.22)));
+    var halo = SinOsc.ar(freq * 2) * 0.18;
+    var sig = (tone + halo) * env * amp;
+    Pan2.ar(sig, pan);
+}).play;
+
+Pbindef(\madrugada,
+    \dur, Pseq([0.5, 0.25, 0.25, 0.75, 0.25, 1], inf),
+    \freq, Pseq([261.63, 293.66, 329.63, 392, 329.63, 293.66, 261.63], inf),
+    \t_trig, 1,
+    \amp, Pseq([0.11, 0.075, 0.085, 0.1, 0.075, 0.09], inf),
+    \pan, Pseq([-0.22, 0.12, 0.28, -0.08, 0.18, -0.16], inf)
+);
+Ndef(\palavraLuz)[1] = \set -> Pbindef(\madrugada);
+
+// Pbindef(\madrugada).stop; Ndef(\palavraLuz).fadeTime = 2; Ndef(\palavraLuz).clear(2); // Rollback: remove this instrument
+)
+
+
+// Source: session_2026-11-19_13-41-15
+// MODE: append
+// THEME: Um monge perguntou ao mestre Joshu: 'Qual é o som de uma única mão batendo palmas?' Joshu permaneceu imóvel, serviu-lhe uma xícara de chá quente até a borda ...
+(
+Ndef(\joshuCup, { |freq=660, amp=0.12, pan=0, t_trig=0, warmth=0.8|
+    var strike = WhiteNoise.ar * Decay2.ar(K2A.ar(t_trig), 0.002, 0.22);
+    var cup = Ringz.ar(strike, [freq, freq * 1.503, freq * 2.117], [2.8, 1.9, 1.2]).sum;
+    var steam = BPF.ar(PinkNoise.ar, 1800, 0.35) * warmth * 0.012;
+    Pan2.ar((cup * 0.22) + steam, pan, amp);
+}).play;
+
+Pbindef(\joshuSips,
+    \dur, Pseq([3, 5, 8, 13], inf),
+    \freq, Pseq([660, 622, 587, 554, 523], inf),
+    \warmth, Pseq([0.8, 0.68, 0.5, 0.3, 0.16], inf),
+    \t_trig, 1,
+    \amp, 0.12,
+    \pan, Pseq([0, -0.12, 0.08, 0], inf)
+);
+Ndef(\joshuCup)[1] = \set -> Pbindef(\joshuSips);
+
+// Pbindef(\joshuSips).stop; Ndef(\joshuCup).fadeTime = 2; Ndef(\joshuCup).clear(2); // Rollback: remove this instrument
+)
+
+
+// Source: session_2026-11-19_13-41-58
+// MODE: append
+// THEME: Tom: C | Compasso: 2/4 (Bossa Nova) | C7M | C6 | Am7 | A7(b13) | Pensei em te dizer que a tarde vai cair | Dm7 | G7(9) | Em7 | A7(13) | Que o vento passa lev...
+(
+Pbindef(\joshuSips,
+    \freq, Pseq([
+        261.63, 329.63, 392.00, 493.88, // C7M
+        261.63, 329.63, 392.00, 440.00, // C6
+        220.00, 261.63, 329.63, 392.00, // Am7
+        220.00, 277.18, 349.23, 415.30, // A7(b13)
+        293.66, 349.23, 440.00, 523.25, // Dm7
+        196.00, 246.94, 293.66, 392.00, // G7(9)
+        329.63, 392.00, 493.88, 587.33, // Em7
+        220.00, 277.18, 329.63, 415.30  // A7(13)
+    ], inf)
+); // Bossa harmony traces the chord tones through the lyric.
+ // Pbindef(\joshuSips, \freq, /* restore the previous frequency pattern */); // Revert sequence
+
+Pbindef(\joshuSips,
+    \dur, Pseq([0.25, 0.25, 0.5, 0.5], inf)
+); // Settling into a light 2/4 bossa pulse beneath the melody.
+ // Pbindef(\joshuSips, \dur, /* restore the previous duration pattern */); // Revert sequence
+)
+
+
+// Source: session_2026-11-19_13-42-33
+// MODE: append
+// THEME: em são luís do maranhão / a cidade de pedra e telha de bica / onde o mar bate nos muros escuros da praia grande / e o cheiro de maresia entra pelas frestas d...
+(
+Ndef(\saoLuisBell, { |freq=440, amp=0.1, pan=0, t_trig=0, decay=3, tide=0.08|
+    var env = EnvGen.ar(Env.perc(0.002, decay, 1, -4), t_trig);
+    var strike = SinOsc.ar(freq, 0, 0.55)
+        + SinOsc.ar(freq * 2.01, 0, 0.25)
+        + SinOsc.ar(freq * 3.97, 0, 0.12)
+        + SinOsc.ar(freq * 6.23, 0, 0.06);
+    var sea = LPF.ar(WhiteNoise.ar(0.12), 500 + (SinOsc.kr(0.07).range(0, 900)))
+        * (0.35 + (SinOsc.kr(0.11).range(0, 0.65)));
+    Pan2.ar((strike * env + sea * tide) * amp, pan);
+}).play;
+
+Pbindef(\saoLuisHours,
+    \dur, Pseq([1, 1, 1, 1, 1, 3, 0.5, 0.5, 1.5, 3], inf),
+    \freq, Pseq([392, 440, 494, 440, 392, 330, 294, 330, 392, 262], inf),
+    \decay, Pseq([2.2, 2, 2, 2, 2.5, 4, 1.4, 1.4, 3, 5], inf),
+    \tide, 0.08,
+    \t_trig, 1,
+    \amp, 0.12,
+    \pan, Pseq([-0.35, 0.15, 0.35, -0.1, 0.25, 0, -0.3, 0.3, 0, 0], inf)
+);
+Ndef(\saoLuisBell)[1] = \set -> Pbindef(\saoLuisHours);
+
+// Pbindef(\saoLuisHours).stop; Ndef(\saoLuisBell).fadeTime = 2; Ndef(\saoLuisBell).clear(2); // Rollback: remove this instrument
+)
+
+
+// Source: session_2026-11-19_21-19-32
+// MODE: append
+// THEME: CANDIDO, Antonio. Formação da literatura brasileira: momentos decisivos. 16. ed. Rio de Janeiro: Ouro sobre Azul, 2017. ROADS, Curtis. Microsound. Cambridge:...
+(
+Ndef(\candidoMoments, { |freq=220, amp=0.12, pan=0, t_trig=0, cutoff=1400, resonance=0.25, breath=0.3|
+	var trig, env, voice, undertone, sig;
+	trig = K2A.ar(t_trig);
+	env = Decay2.ar(trig, 0.04, breath.clip(0.1, 2.5));
+	voice = Saw.ar(freq) * 0.35 + Pulse.ar(freq * 0.5, 0.42) * 0.2;
+	undertone = SinOsc.ar(freq * 0.5) * 0.2;
+	sig = RLPF.ar(voice + undertone, cutoff.clip(180, 6000), resonance.clip(0.08, 0.9));
+	Pan2.ar(sig * env * amp, pan);
+}).fadeTime_(3).play;
+
+Pbindef(\candidoMomentsSeq,
+	\dur, Pseq([1.5, 1, 2, 0.75, 1.25], inf),
+	\freq, Pseq([196, 220, 261.63, 293.66, 220, 174.61, 196, 246.94], inf),
+	\cutoff, Pseq([850, 1150, 1800, 1250, 700, 980], inf),
+	\resonance, Pwhite(0.18, 0.38, inf),
+	\breath, Pseq([1.4, 0.8, 1.8, 0.5], inf),
+	\amp, Pexprand(0.08, 0.14, inf),
+	\pan, Pwhite(-0.5, 0.5, inf),
+	\t_trig, 1
+);
+Ndef(\candidoMoments)[1] = \set -> Pbindef(\candidoMomentsSeq);
+
+// Pbindef(\candidoMomentsSeq).stop; Ndef(\candidoMoments).fadeTime = 2; Ndef(\candidoMoments).clear(2); // Rollback: remove this instrument
+
+Ndef(\roadsMicrosound, { |freq=880, amp=0.08, pan=0, t_trig=0, grainRate=7, grainLength=0.035, shimmer=0.4|
+	var dust, env, pitch, grains, bed, sig;
+	dust = Dust.ar(grainRate.clip(0.5, 45));
+	env = Decay2.ar(dust, 0.001, grainLength.clip(0.008, 0.16));
+	pitch = TRand.ar(0.65, 1.8, dust) * freq;
+	grains = SinOsc.ar(pitch) * env;
+	bed = BPF.ar(PinkNoise.ar(0.18), freq * 2, 0.3) * shimmer;
+	sig = grains + bed;
+	Pan2.ar(sig * amp, pan);
+}).fadeTime_(2).play;
+
+Pbindef(\roadsMicrosoundSeq,
+	\dur, Pseq([0.25, 0.125, 0.375, 0.25, 0.5, 0.125], inf),
+	\freq, Pseq([440, 523.25, 659.25, 587.33, 783.99, 659.25, 493.88], inf),
+	\grainRate, Pseq([5, 11, 8, 18, 6, 14], inf),
+	\grainLength, Pwhite(0.018, 0.07, inf),
+	\shimmer, Pwhite(0.2, 0.65, inf),
+	\amp, Pexprand(0.045, 0.09, inf),
+	\pan, Pwhite(-0.8, 0.8, inf),
+	\t_trig, 1
+);
+Ndef(\roadsMicrosound)[1] = \set -> Pbindef(\roadsMicrosoundSeq);
+
+// Pbindef(\roadsMicrosoundSeq).stop; Ndef(\roadsMicrosound).fadeTime = 2; Ndef(\roadsMicrosound).clear(2); // Rollback: remove this instrument
+
+Ndef(\wisnikSoundSense, { |freq=110, amp=0.1, pan=0, t_trig=0, partial=2.01, drift=0.12, tone=900|
+	var trig, env, mod, fundamental, harmonics, resonance, sig;
+	trig = K2A.ar(t_trig);
+	env = Decay2.ar(trig, 0.025, 1.2);
+	mod = SinOsc.ar(freq * partial) * (freq * drift * env);
+	fundamental = SinOsc.ar(freq + mod) * 0.45;
+	harmonics = SinOsc.ar(freq * 2) * 0.2 + SinOsc.ar(freq * 3.01) * 0.12;
+	resonance = BPF.ar(PinkNoise.ar(0.16), tone.clip(250, 4000), 0.22) * 1.8;
+	sig = LPF.ar(fundamental + harmonics + resonance, tone.clip(250, 5000));
+	Pan2.ar(sig * env * amp, pan);
+}).fadeTime_(4).play;
+
+Pbindef(\wisnikSoundSenseSeq,
+	\dur, Pseq([2, 1, 1.5, 2.5, 1], inf),
+	\freq, Pseq([110, 130.81, 146.83, 164.81, 130.81, 98, 110], inf),
+	\partial, Pseq([2.01, 3.5, 2.99, 1.5], inf),
+	\drift, Pwhite(0.06, 0.2, inf),
+	\tone, Pseq([540, 800, 1250, 680, 950], inf),
+	\amp, Pexprand(0.06, 0.12, inf),
+	\pan, Pwhite(-0.45, 0.45, inf),
+	\t_trig, 1
+);
+Ndef(\wisnikSoundSense)[1] = \set -> Pbindef(\wisnikSoundSenseSeq);
+
+// Pbindef(\wisnikSoundSenseSeq).stop; Ndef(\wisnikSoundSense).fadeTime = 2; Ndef(\wisnikSoundSense).clear(2); // Rollback: remove this instrument
+)
+
+
+// Source: session_2026-11-21_16-33-29
+// MODE: append
+// THEME: O Parque Nacional dos Lençóis Maranhenses abrange uma vasta extensão de dunas de areia branca esculpidas constantemente pelos ventos alísios no litoral orien...
+(
+Ndef(\dunasMaranhenses, { |freq=180, amp=0.12, pan=0, t_trig=0, breath=4|
+    var env = EnvGen.ar(Env.perc(0.8, breath, 1, -4), t_trig);
+    var wind = PinkNoise.ar(1);
+    var cutoff = (freq + LFNoise2.kr(0.08).range(0, freq * 2)).clip(150, 5000);
+    var sig = BPF.ar(wind, cutoff, 0.22) * 5;
+    sig = sig + (BPF.ar(wind, cutoff * 0.45, 0.35) * 2);
+    Pan2.ar(sig * env * amp, pan);
+}).play;
+
+Pbindef(\seqDunas,
+    \dur, Pseq([4, 3, 5, 2, 6], inf),
+    \t_trig, 1,
+    \freq, Pseq([280, 190, 360, 220, 150], inf),
+    \breath, Pseq([5, 4, 7, 3, 8], inf),
+    \amp, Pwhite(0.04, 0.12, inf),
+    \pan, Pwhite(-0.8, 0.8, inf)
+);
+Ndef(\dunasMaranhenses)[1] = \set -> Pbindef(\seqDunas);
+
+// Pbindef(\seqDunas).stop; Ndef(\dunasMaranhenses).fadeTime = 2; Ndef(\dunasMaranhenses).clear(2); // Rollback: remove this instrument
+
+Ndef(\lagoasCristalinas, { |freq=440, amp=0.12, pan=0, t_trig=0, decay=3, shimmer=1|
+    var env = EnvGen.ar(Env.perc(0.005, decay, 1, -5), t_trig);
+    var mod = SinOsc.ar(freq * 2.73, 0, freq * 0.012 * shimmer);
+    var tone = SinOsc.ar(freq + mod);
+    var overtone = SinOsc.ar((freq * 2.01) + (mod * 0.45)) * 0.28;
+    var glint = SinOsc.ar(freq * 3.98) * 0.08;
+    var sig = (tone + overtone + glint) * env;
+    Pan2.ar(sig * amp, pan);
+}).play;
+
+Pbindef(\seqLagoas,
+    \dur, Pseq([1.5, 2, 1, 3, 2.5], inf),
+    \t_trig, 1,
+    \freq, Pseq([659.25, 783.99, 523.25, 987.77, 587.33, 880], inf),
+    \decay, Pseq([3, 4.5, 2.5, 5, 3.5], inf),
+    \shimmer, Pwhite(0.3, 1.4, inf),
+    \amp, Pwhite(0.05, 0.13, inf),
+    \pan, Pseq([-0.75, 0.55, 0.8, -0.3, 0.25, -0.65], inf)
+);
+Ndef(\lagoasCristalinas)[1] = \set -> Pbindef(\seqLagoas);
+
+// Pbindef(\seqLagoas).stop; Ndef(\lagoasCristalinas).fadeTime = 2; Ndef(\lagoasCristalinas).clear(2); // Rollback: remove this instrument
+)

@@ -1,22 +1,28 @@
 """
-Comprehensive Validation & Stress Test Suite for the Adaptive Performance Mixer (ScPerfMixer).
+Comprehensive Validation, Quantitative Impact Benchmark & Stress Test Suite
+for the Adaptive Performance Mixer (ScPerfMixer — 5 Core FX + 5 Creative FX).
 
 Covers:
   1. Class library compilation & strict `-i scval` isolation (zero overhead on parallel validation server).
-  2. All 4 X-Append use cases: Append, Generate, Compose (discrete Pbindef + continuous Ndef + submix), Design (master strip).
-  3. All 5 Track Effects: Filter (LPF/HPF/BPF/Notch), Distortion (Tube/Hard/Fold/Crush), Compressor, Delay (non-RT buffers), Reverb.
-  4. Direct loopback UDP `/n_set` OSC parameter sweeps (mirroring Qt C++ PerfMixerWidget) + `/pm/m` 15Hz stereo metering.
-  5. High-load stress test: 12 concurrent voices x 5 FX = 60 active FX synths + 12 Core synths (84+ live synths),
-     30x rapid FX toggle churn, 100-packet UDP fader burst, 8x global bypass/re-enable cycles, CmdPeriod cleanup,
-     and strict zero-buffer-leak verification.
+  2. Quantitative Per-FX Impact Benchmark (measured live on scsynth across 8 stereo tracks per FX):
+     - Delta avgCPU / peakCPU per track
+     - Delta UGen count per track
+     - Non-RT Buffer allocation count & RAM per track
+  3. All 4 X-Append use cases: Append, Generate, Compose (discrete Pbindef + continuous Ndef + submix), Design.
+  4. All 10 Track Effects (Filter, Distortion, Compressor, Delay, Reverb + Stutter, Spectral, Pitch/Shimmer, Gate/Mod, Resonator)
+     with direct loopback UDP `/n_set` parameter sweeps & live 15 Hz `/pm/m` stereo Peak/RMS metering.
+  5. Extreme High-Load & Churn Stress Test:
+     - 10 concurrent voices x ALL 10 FX = 100 FX synths + 10 Core synths (130+ live synths, 60 non-RT buffers)
+     - 30x rapid buffer-backed FX toggle churn (Stutter + Spectral + Delay)
+     - 8x global bypass/re-enable cycles + CmdPeriod cleanup + strict zero-buffer-leak check.
 """
 
+import json
 import math
 import os
 import socket
 import struct
 import subprocess
-import tempfile
 import threading
 import time
 import pytest
@@ -73,13 +79,12 @@ def _send_n_set(port: int, node_id: int, param: str, val: float) -> None:
 
 
 def _parse_meter_packet(data: bytes):
-    # /pm/m\0\0\0 ,iffff\0\0 <int32><float32 x 4>
     if not data.startswith(b"/pm/m\x00"):
         return None
     idx = data.find(b",iffff")
     if idx == -1:
         return None
-    payload_start = idx + 8  # ",iffff\0\0"
+    payload_start = idx + 8
     if len(data) < payload_start + 20:
         return None
     return struct.unpack(">iffff", data[payload_start : payload_start + 20])
@@ -90,7 +95,6 @@ def test_classlib_compile_and_scval_isolation(tmp_path):
     sclang = _find_sclang()
     conf = _write_sclang_conf(str(tmp_path))
 
-    # 1. scval must compile cleanly and NOT expose ScPerfMixer
     p_val = subprocess.Popen(
         [sclang, "-l", conf, "-i", "scval", "-u", "57151"],
         stdin=subprocess.PIPE,
@@ -102,7 +106,6 @@ def test_classlib_compile_and_scval_isolation(tmp_path):
     assert p_val.returncode == 0, out_val
     assert "[SCVAL_OK, scval]" in out_val, out_val
 
-    # 2. scqt must compile cleanly and evaluate Platform.ideName.asSymbol == \scqt
     p_qt = subprocess.Popen(
         [sclang, "-l", conf, "-i", "scqt", "-u", "57152"],
         stdin=subprocess.PIPE,
@@ -122,8 +125,167 @@ def test_classlib_compile_and_scval_isolation(tmp_path):
     assert "[SCQT_OK, true, false]" in out_qt, out_qt
 
 
+def test_perf_mixer_per_fx_impact_benchmark(tmp_path):
+    """Empirically measure per-track CPU%, UGen count, and Buffer allocation for each of the 10 FX."""
+    sclang = _find_sclang()
+    conf = _write_sclang_conf(str(tmp_path))
+    test_port = 57154
+
+    sc_code = f"""
+(
+var srv = Server(\\perfBench, NetAddr("127.0.0.1", {test_port}));
+srv.options.numOutputBusChannels = 2;
+srv.options.numInputBusChannels = 0;
+srv.options.memSize = 65536;
+Server.default = s = srv;
+ScPerfMixer.forceTestMode = true;
+ScPerfMixer.initForIDE(s);
+
+s.waitForBoot({{
+    Routine({{
+        var nVoices = 8;
+        var sampleStats = {{
+            var avgSum = 0.0, peakMax = 0.0, ugens = 0, synths = 0, bufs = 0;
+            0.45.wait;
+            6.do {{
+                avgSum = avgSum + s.avgCPU;
+                peakMax = peakMax.max(s.peakCPU);
+                ugens = s.numUGens;
+                synths = s.numSynths;
+                bufs = s.bufferAllocator.blocks.size;
+                0.15.wait;
+            }};
+            (avg: avgSum / 6.0, peak: peakMax, ugens: ugens, synths: synths, bufs: bufs);
+        }};
+        var baseDry, baseMixer;
+        var fxList = #["filter", "dist", "comp", "delay", "reverb", "stutter", "spectral", "pitch", "gate", "reson"];
+
+        0.3.wait;
+        ScPerfMixer.setEnabled(false);
+        nVoices.do {{ |i|
+            var nm = ("benchV" ++ i).asSymbol;
+            Ndef(nm, {{ |amp=0.04| Pan2.ar(Saw.ar(90 + (i * 41)) * amp, (i / 3.5) - 1.0) }}).play;
+        }};
+        0.5.wait;
+        baseDry = sampleStats.();
+        ("BENCH_ROW:dry_baseline:" ++ baseDry[\\avg].round(0.001) ++ ":" ++ baseDry[\\peak].round(0.001) ++ ":" ++ baseDry[\\ugens] ++ ":" ++ baseDry[\\synths] ++ ":" ++ baseDry[\\bufs]).postln;
+
+        ScPerfMixer.setEnabled(true);
+        0.5.wait;
+        ScPerfMixer.reconcile;
+        baseMixer = sampleStats.();
+        ("BENCH_ROW:core_strip_x8:" ++ baseMixer[\\avg].round(0.001) ++ ":" ++ baseMixer[\\peak].round(0.001) ++ ":" ++ baseMixer[\\ugens] ++ ":" ++ baseMixer[\\synths] ++ ":" ++ baseMixer[\\bufs]).postln;
+
+        fxList.do {{ |fxName|
+            var st;
+            nVoices.do {{ |i|
+                ScPerfMixer.setFxEnabled("ndef:benchV" ++ i, fxName, true);
+            }};
+            // Engage hold/freeze for stutter/spectral so worst-case active DSP is measured
+            if(fxName == "stutter") {{
+                0.2.wait;
+                ScPerfMixer.debugTracks.values.do {{ |tr|
+                    var syn = tr[\\fxSynths][\\stutter];
+                    if(syn.notNil) {{ syn.set(\\hold, 1) }};
+                }};
+            }};
+            if(fxName == "spectral") {{
+                0.2.wait;
+                ScPerfMixer.debugTracks.values.do {{ |tr|
+                    var syn = tr[\\fxSynths][\\spectral];
+                    if(syn.notNil) {{ syn.set(\\freeze, 1, \\smear, 0.5, \\scramble, 0.3) }};
+                }};
+            }};
+            st = sampleStats.();
+            ("BENCH_ROW:" ++ fxName ++ ":" ++ st[\\avg].round(0.001) ++ ":" ++ st[\\peak].round(0.001) ++ ":" ++ st[\\ugens] ++ ":" ++ st[\\synths] ++ ":" ++ st[\\bufs]).postln;
+
+            nVoices.do {{ |i|
+                ScPerfMixer.setFxEnabled("ndef:benchV" ++ i, fxName, false);
+            }};
+            0.35.wait;
+        }};
+
+        CmdPeriod.run;
+        0.4.wait;
+        "BENCH_COMPLETE".postln;
+        s.quit;
+        0.2.wait;
+        0.exit;
+    }}).play(AppClock);
+}});
+)
+\x0c
+"""
+
+    p = subprocess.Popen(
+        [sclang, "-l", conf, "-i", "scqt", "-u", "57156"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    lines = []
+    threading.Thread(target=lambda: [lines.append(l) for l in p.stdout], daemon=True).start()
+    time.sleep(2.5)
+    p.stdin.write(sc_code)
+    p.stdin.flush()
+
+    deadline = time.time() + 45
+    while p.poll() is None and time.time() < deadline:
+        time.sleep(0.2)
+    if p.poll() is None:
+        p.kill()
+        pytest.fail("Benchmark timed out after 45s")
+
+    full_out = "".join(lines)
+    assert p.returncode == 0, full_out
+    assert "BENCH_COMPLETE" in full_out, full_out
+    assert "alloc failed" not in full_out.lower(), full_out
+    assert "FFTBase_Ctor error" not in full_out, full_out
+    assert "no buffer data" not in full_out, full_out
+
+    rows = {}
+    for l in lines:
+        if l.startswith("BENCH_ROW:"):
+            parts = l.strip().split(":")
+            name = parts[1]
+            rows[name] = {
+                "avg_cpu": float(parts[2]),
+                "peak_cpu": float(parts[3]),
+                "ugens": int(parts[4]),
+                "synths": int(parts[5]),
+                "bufs": int(parts[6]),
+            }
+
+    assert "dry_baseline" in rows and "core_strip_x8" in rows
+    dry = rows["dry_baseline"]
+    base = rows["core_strip_x8"]
+    print("\n=== EMPIRICAL PER-FX IMPACT (averaged over 8 stereo tracks) ===")
+    print(
+        f"  [dry x8]   | avgCPU={dry['avg_cpu']:.3f}% | peakCPU={dry['peak_cpu']:.3f}% "
+        f"| ugens={dry['ugens']} | synths={dry['synths']} | bufs={dry['bufs']}"
+    )
+    print(
+        f"  [core x8]  | avgCPU={base['avg_cpu']:.3f}% | peakCPU={base['peak_cpu']:.3f}% "
+        f"| ugens={base['ugens']} | synths={base['synths']} | bufs={base['bufs']} "
+        f"(delta/trk={(base['avg_cpu'] - dry['avg_cpu']) / 8.0:+.3f}%, {(base['ugens'] - dry['ugens']) / 8.0:+.1f} ugens)"
+    )
+    for fx in ["filter", "dist", "comp", "delay", "reverb", "stutter", "spectral", "pitch", "gate", "reson"]:
+        assert fx in rows, f"Missing benchmark row for {fx}"
+        r = rows[fx]
+        d_cpu = (r["avg_cpu"] - base["avg_cpu"]) / 8.0
+        d_peak = (r["peak_cpu"] - base["peak_cpu"]) / 8.0
+        d_ugens = (r["ugens"] - base["ugens"]) / 8.0
+        d_bufs = (r["bufs"] - base["bufs"]) / 8.0
+        print(
+            f"  {fx:10s} | delta_avgCPU/trk={d_cpu:+.3f}% | delta_peakCPU/trk={d_peak:+.3f}% "
+            f"| ugens/trk={d_ugens:+.1f} | bufs/trk={d_bufs:+.1f} | total_avgCPU={r['avg_cpu']:.2f}%"
+        )
+
+
 def test_perf_mixer_full_4_use_cases_and_stress(tmp_path):
-    """Full live scsynth E2E + high-load stress suite (12 voices x 5 FX = 60 FX synths + UDP sweeps + leak check)."""
+    """Full live scsynth E2E + extreme 10-FX stress suite (10 voices x 10 FX = 100 FX synths + UDP sweeps + leak check)."""
     sclang = _find_sclang()
     conf = _write_sclang_conf(str(tmp_path))
 
@@ -174,11 +336,12 @@ s.waitForBoot({{
     }};
 
     Routine({{
-        var tracks, t1, coreId, distId, filterId, compId, delayId, revId, baseBufs;
+        var tracks, t1, coreId, baseBufs;
+        var allFx = #["reverb", "stutter", "filter", "pitch", "dist", "spectral", "delay", "gate", "comp", "reson"];
         0.3.wait;
         baseBufs = s.bufferAllocator.blocks.size;
 
-        // === 1. APPEND (Ndef + bound Pbindef + hot-swap + all 5 FX) ===
+        // === 1. APPEND (Ndef + bound Pbindef + hot-swap + ALL 10 FX) ===
         Ndef(\\rioSena, {{ |amp=0.12, pan=0| Pan2.ar(PinkNoise.ar(amp), pan) }}).play;
         Ndef(\\lembranca, {{ |freq=440, amp=0.14, pan=0, t_trig=0|
             var env = Decay2.ar(K2A.ar(t_trig), 0.01, 0.25);
@@ -202,30 +365,32 @@ s.waitForBoot({{
         assertCond.("Append: strip survives live Ndef source hot-swap",
             ScPerfMixer.debugTracks['ndef:rioSena'][\\coreSynth].nodeID == coreId);
 
-        // Attach all 5 FX in scrambled order
-        [\\reverb, \\filter, \\dist, \\delay, \\comp].do {{ |fx|
-            ScPerfMixer.setFxEnabled("ndef:rioSena", fx.asString, true);
+        // Attach ALL 10 FX in scrambled order
+        allFx.do {{ |fx|
+            ScPerfMixer.setFxEnabled("ndef:rioSena", fx, true);
         }};
-        0.35.wait;
+        0.4.wait;
         t1 = ScPerfMixer.debugTracks['ndef:rioSena'];
-        coreId = t1[\\coreSynth].nodeID;
-        distId = t1[\\fxSynths][\\dist].nodeID;
-        filterId = t1[\\fxSynths][\\filter].nodeID;
-        compId = t1[\\fxSynths][\\comp].nodeID;
-        delayId = t1[\\fxSynths][\\delay].nodeID;
-        revId = t1[\\fxSynths][\\reverb].nodeID;
-        assertCond.("Append: all 5 FX synths active (Dist/Filter/Comp/Delay/Reverb)",
-            t1[\\fxSynths][\\dist].isPlaying
-            and: {{ t1[\\fxSynths][\\filter].isPlaying }}
-            and: {{ t1[\\fxSynths][\\comp].isPlaying }}
-            and: {{ t1[\\fxSynths][\\delay].isPlaying }}
-            and: {{ t1[\\fxSynths][\\reverb].isPlaying }});
+        assertCond.("Append: all 10 FX synths active simultaneously",
+            allFx.every {{ |fx| var syn = t1[\\fxSynths][fx.asSymbol]; syn.notNil and: {{ syn.isPlaying }} }});
 
-        ("UDP_SWEEP_NODES:" ++ coreId ++ ":" ++ distId ++ ":" ++ filterId ++ ":" ++ compId ++ ":" ++ delayId ++ ":" ++ revId).postln;
-        0.7.wait;
+        ("UDP_SWEEP_NODES:" ++ [
+            t1[\\coreSynth].nodeID,
+            t1[\\fxSynths][\\dist].nodeID,
+            t1[\\fxSynths][\\filter].nodeID,
+            t1[\\fxSynths][\\comp].nodeID,
+            t1[\\fxSynths][\\delay].nodeID,
+            t1[\\fxSynths][\\reverb].nodeID,
+            t1[\\fxSynths][\\stutter].nodeID,
+            t1[\\fxSynths][\\spectral].nodeID,
+            t1[\\fxSynths][\\pitch].nodeID,
+            t1[\\fxSynths][\\gate].nodeID,
+            t1[\\fxSynths][\\reson].nodeID
+        ].join(":")).postln;
+        0.8.wait;
 
         ScPerfMixer.stopTrack("ndef:rioSena");
-        0.3.wait;
+        0.35.wait;
         assertCond.("Append: Fade Out / stopTrack removes rioSena", ScPerfMixer.debugTracks['ndef:rioSena'].isNil);
 
         // === 2. COMPOSE (discrete Pbindef + continuous Ndef + submix + cue churn) ===
@@ -260,7 +425,7 @@ s.waitForBoot({{
         ScPerfMixer.reconcile;
         assertCond.("Compose: Append voice survives Compose teardown", ScPerfMixer.debugTracks['ndef:lembranca'].notNil);
 
-        // === 3. DESIGN (master instrument strip) ===
+        // === 3. DESIGN (master instrument strip + Creative FX) ===
         ~cavernaBus = Bus.audio(s, 2);
         ~synthGroup = Group.new(s);
         ~fxGroup = Group.after(~synthGroup);
@@ -270,42 +435,44 @@ s.waitForBoot({{
         0.45.wait;
         ScPerfMixer.reconcile;
         assertCond.("Design: master instrument strip detected", ScPerfMixer.debugTracks['design:cavernaFX'].notNil);
-        [\\filter, \\delay, \\reverb].do {{ |fx| ScPerfMixer.setFxEnabled("design:cavernaFX", fx.asString, true) }};
-        0.2.wait;
+        ["stutter", "spectral", "pitch", "reson"].do {{ |fx| ScPerfMixer.setFxEnabled("design:cavernaFX", fx, true) }};
+        0.25.wait;
         ScPerfMixer.stopTrack("design:cavernaFX");
-        0.3.wait;
+        0.35.wait;
         assertCond.("Design: stopTrack tears down Design strip", ScPerfMixer.debugTracks['design:cavernaFX'].isNil);
 
-        // === 4. HIGH-LOAD STRESS: 12 simultaneous voices x 5 FX = 60 FX + 12 Core synths ===
-        11.do {{ |i|
+        // === 4. EXTREME HIGH-LOAD STRESS: 10 voices x ALL 10 FX = 100 FX + 10 Core synths ===
+        9.do {{ |i|
             var nm = ("stressVoice" ++ i).asSymbol;
-            Ndef(nm, {{ |amp=0.03| Pan2.ar(Saw.ar(80 + (i * 35)) * amp, (i / 5.5) - 1.0) }}).play;
+            Ndef(nm, {{ |amp=0.03| Pan2.ar(Saw.ar(80 + (i * 35)) * amp, (i / 4.5) - 1.0) }}).play;
         }};
         0.7.wait;
         ScPerfMixer.reconcile;
-        assertCond.("Stress: 12 concurrent tracks active", ScPerfMixer.debugTracks.size == 12);
+        assertCond.("Stress: 10 concurrent tracks active", ScPerfMixer.debugTracks.size == 10);
 
         ScPerfMixer.debugTracks.keys.copy.do {{ |id|
-            [\\dist, \\filter, \\comp, \\delay, \\reverb].do {{ |fx|
-                ScPerfMixer.setFxEnabled(id.asString, fx.asString, true);
+            allFx.do {{ |fx|
+                ScPerfMixer.setFxEnabled(id.asString, fx, true);
             }};
         }};
-        0.6.wait;
-        ("HIGH_LOAD_STATS: tracks=" ++ ScPerfMixer.debugTracks.size
+        0.7.wait;
+        ("EXTREME_LOAD_STATS: tracks=" ++ ScPerfMixer.debugTracks.size
             ++ " numSynths=" ++ s.numSynths
+            ++ " numUGens=" ++ s.numUGens
+            ++ " numBufs=" ++ s.bufferAllocator.blocks.size
             ++ " avgCPU=" ++ s.avgCPU.round(0.01)
             ++ " peakCPU=" ++ s.peakCPU.round(0.01)).postln;
-        assertCond.("Stress: >=80 live synths (12 voices x 5 FX + Core) without alloc error", s.numSynths >= 80);
+        assertCond.("Stress: >=120 live synths (10 voices x 10 FX + Core) without alloc error", s.numSynths >= 120);
 
-        // === 5. CHURN STRESS: 30x rapid FX toggles + 8x global bypass/re-enable ===
+        // === 5. CHURN STRESS: 30x rapid buffer-backed FX toggles + 8x global bypass/re-enable ===
         30.do {{ |i|
             var on = ((i % 2) == 0);
+            ScPerfMixer.setFxEnabled("ndef:lembranca", "stutter", on);
+            ScPerfMixer.setFxEnabled("ndef:lembranca", "spectral", on);
             ScPerfMixer.setFxEnabled("ndef:lembranca", "delay", on);
-            ScPerfMixer.setFxEnabled("ndef:lembranca", "filter", on);
-            ScPerfMixer.setFxEnabled("ndef:lembranca", "reverb", on);
             0.025.wait;
         }};
-        0.3.wait;
+        0.35.wait;
 
         8.do {{
             ScPerfMixer.setEnabled(false);
@@ -313,11 +480,11 @@ s.waitForBoot({{
             ScPerfMixer.setEnabled(true);
             0.04.wait;
         }};
-        assertCond.("Stress: 8x bypass/re-enable restores all 12 tracks", ScPerfMixer.debugTracks.size == 12);
+        assertCond.("Stress: 8x bypass/re-enable restores all 10 tracks", ScPerfMixer.debugTracks.size == 10);
 
         // === 6. CLEANUP & BUFFER LEAK CHECK ===
         CmdPeriod.run;
-        0.7.wait;
+        0.8.wait;
         assertCond.("CmdPeriod: all tracks cleared cleanly", ScPerfMixer.debugTracks.isEmpty);
         assertCond.("Leak Check: bufferAllocator blocks returned to baseline", s.bufferAllocator.blocks.size <= baseBufs);
 
@@ -350,42 +517,61 @@ s.waitForBoot({{
             print(line, end="", flush=True)
             if line.startswith("UDP_SWEEP_NODES:"):
                 parts = [int(x) for x in line.strip().split(":")[1:]]
-                core_id, dist_id, filter_id, comp_id, delay_id, rev_id = parts
-                # Sweep all 4 Filter modes + Cutoff/Res/Drive/Mix
+                (
+                    core_id, dist_id, filter_id, comp_id, delay_id, rev_id,
+                    stutter_id, spectral_id, pitch_id, gate_id, reson_id
+                ) = parts
+
+                # Core FX sweeps
                 for m in range(4):
                     _send_n_set(test_port, filter_id, "mode", float(m))
                     _send_n_set(test_port, filter_id, "freq", 400.0 + m * 1200.0)
-                    _send_n_set(test_port, filter_id, "res", 0.45)
-                    _send_n_set(test_port, filter_id, "drive", 1.8)
-                    _send_n_set(test_port, filter_id, "mix", 0.9)
-                    udp_sweeps_sent += 5
-                # Sweep all 4 Distortion modes + Drive/Tone/Mix/Out
-                for m in range(4):
                     _send_n_set(test_port, dist_id, "mode", float(m))
                     _send_n_set(test_port, dist_id, "drive", 2.0 + m * 4.0)
-                    _send_n_set(test_port, dist_id, "tone", 3500.0)
-                    _send_n_set(test_port, dist_id, "mix", 0.6)
-                    _send_n_set(test_port, dist_id, "outGain", 0.9)
-                    udp_sweeps_sent += 5
-                # Compressor, Delay (high feedback stability), Reverb
+                    udp_sweeps_sent += 4
+
                 _send_n_set(test_port, comp_id, "thresh", -24.0)
                 _send_n_set(test_port, comp_id, "ratio", 8.0)
-                _send_n_set(test_port, comp_id, "attack", 0.005)
-                _send_n_set(test_port, comp_id, "release", 0.12)
-                _send_n_set(test_port, comp_id, "makeup", 1.5)
                 _send_n_set(test_port, delay_id, "time", 0.25)
                 _send_n_set(test_port, delay_id, "feedback", 0.92)
-                _send_n_set(test_port, delay_id, "damp", 3200.0)
-                _send_n_set(test_port, delay_id, "spread", 0.8)
                 _send_n_set(test_port, rev_id, "room", 0.85)
-                _send_n_set(test_port, rev_id, "damp", 0.35)
-                _send_n_set(test_port, rev_id, "preDelay", 0.04)
-                _send_n_set(test_port, rev_id, "lowCut", 180.0)
-                udp_sweeps_sent += 13
-                # 60Hz fader/pan drag burst (60 packets)
-                for k in range(30):
-                    _send_n_set(test_port, core_id, "amp", 0.2 + (k / 30.0) * 0.8)
-                    _send_n_set(test_port, core_id, "pan", -1.0 + (k / 15.0))
+                udp_sweeps_sent += 5
+
+                # Creative FX sweeps (Stutter, Spectral, Pitch/Shimmer, Gate/Mod, Resonator)
+                _send_n_set(test_port, stutter_id, "hold", 1.0)
+                _send_n_set(test_port, stutter_id, "slice", 0.08)
+                _send_n_set(test_port, stutter_id, "rate", -1.0)
+                _send_n_set(test_port, stutter_id, "jitter", 0.35)
+                _send_n_set(test_port, stutter_id, "mix", 0.85)
+
+                _send_n_set(test_port, spectral_id, "freeze", 1.0)
+                _send_n_set(test_port, spectral_id, "smear", 0.65)
+                _send_n_set(test_port, spectral_id, "scramble", 0.40)
+                _send_n_set(test_port, spectral_id, "tone", 5000.0)
+                _send_n_set(test_port, spectral_id, "mix", 0.75)
+
+                _send_n_set(test_port, pitch_id, "semis", 12.0)
+                _send_n_set(test_port, pitch_id, "freqShift", 45.0)
+                _send_n_set(test_port, pitch_id, "disp", 0.25)
+                _send_n_set(test_port, pitch_id, "feedback", 0.55)
+                _send_n_set(test_port, pitch_id, "mix", 0.60)
+                udp_sweeps_sent += 15
+
+                for m in range(4):
+                    _send_n_set(test_port, gate_id, "mode", float(m))
+                    _send_n_set(test_port, gate_id, "rate", 2.0 + m * 3.0)
+                    _send_n_set(test_port, gate_id, "depth", 0.85)
+                    _send_n_set(test_port, gate_id, "chaos", 0.25)
+                    _send_n_set(test_port, reson_id, "mode", float(m))
+                    _send_n_set(test_port, reson_id, "pitch", 48.0 + m * 5.0)
+                    _send_n_set(test_port, reson_id, "decay", 0.8)
+                    _send_n_set(test_port, reson_id, "sweep", 0.35)
+                    udp_sweeps_sent += 8
+
+                # 60Hz fader/pan drag burst (100 packets)
+                for k in range(50):
+                    _send_n_set(test_port, core_id, "amp", 0.2 + (k / 50.0) * 0.8)
+                    _send_n_set(test_port, core_id, "pan", -1.0 + (k / 25.0))
                     udp_sweeps_sent += 2
 
     threading.Thread(target=_reader, daemon=True).start()
@@ -394,7 +580,7 @@ s.waitForBoot({{
     p.stdin.write(sc_code)
     p.stdin.flush()
 
-    deadline = time.time() + 45
+    deadline = time.time() + 50
     while p.poll() is None and time.time() < deadline:
         time.sleep(0.2)
 
@@ -403,13 +589,15 @@ s.waitForBoot({{
 
     if p.poll() is None:
         p.kill()
-        pytest.fail("Stress test timed out after 45s")
+        pytest.fail("Stress test timed out after 50s")
 
     full_out = "".join(output_lines)
     assert p.returncode == 0, full_out
     assert "FULL_STRESS_SUITE_PASSED" in full_out, full_out
     assert "alloc failed" not in full_out.lower(), "scsynth RT memory allocation failed!"
-    assert udp_sweeps_sent >= 100, f"Expected >=100 UDP /n_set packets, sent {udp_sweeps_sent}"
+    assert "FFTBase_Ctor error" not in full_out, "FFT buffer initialization error detected!"
+    assert "no buffer data" not in full_out, "Buffer UGen missing buffer data!"
+    assert udp_sweeps_sent >= 150, f"Expected >=150 UDP /n_set packets, sent {udp_sweeps_sent}"
     assert len(meter_samples) >= 200, f"Expected >=200 live meter packets, got {len(meter_samples)}"
-    for mid, pkL, rmsL, pkR, rmsR in meter_samples[:50]:
+    for mid, pkL, rmsL, pkR, rmsR in meter_samples[:80]:
         assert all(math.isfinite(x) for x in (pkL, rmsL, pkR, rmsR)), "NaN/Inf in meter output!"

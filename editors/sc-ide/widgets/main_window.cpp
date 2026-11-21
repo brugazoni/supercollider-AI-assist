@@ -31,6 +31,7 @@
 #include "popup_text_input.hpp"
 #include "post_window.hpp"
 #include "perf_mixer_widget.hpp"
+#include "step_seq_widget.hpp"
 #include "ai_assist_widget.hpp"
 #include "session_switch_dialog.hpp"
 #include "sessions_dialog.hpp"
@@ -154,6 +155,38 @@ MainWindow::MainWindow(Main* main): mMain(main), mClockLabel(0), mDocDialog(0) {
     addDockWidget(Qt::BottomDockWidgetArea, mPerfMixerDocklet->dockWidget());
     connect(mPostDocklet->aiAssist(), &AiAssistWidget::xAppendEvaluated,
             mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::onXAppendEvaluated);
+    connect(mPostDocklet->aiAssist(), &AiAssistWidget::xAppendMultitrackRecRequested,
+            mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::ensureMultitrackRecordingForXAppend);
+    connect(mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::multitrackSessionStarted,
+            mPostDocklet->aiAssist(), &AiAssistWidget::onMultitrackSessionStarted);
+    connect(mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::multitrackSessionStopped,
+            mPostDocklet->aiAssist(), &AiAssistWidget::onMultitrackSessionStopped);
+    connect(mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::designSynthCleared,
+            mPostDocklet->aiAssist(), &AiAssistWidget::onDesignSynthClearedFromMixer);
+
+    mStepSeqDocklet = new StepSeqDocklet(main->scProcess(), main->scServer(), this);
+    mStepSeqDocklet->setObjectName("step-seq-dock");
+    addDockWidget(Qt::BottomDockWidgetArea, mStepSeqDocklet->dockWidget());
+    tabifyDockWidget(mPerfMixerDocklet->dockWidget(), mStepSeqDocklet->dockWidget());
+    mPerfMixerDocklet->dockWidget()->raise();
+    connect(mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::multitrackSessionStarted,
+            mStepSeqDocklet->stepSeqWidget(), &StepSeqWidget::onMultitrackSessionStarted);
+    connect(mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::multitrackSessionStopped,
+            mStepSeqDocklet->stepSeqWidget(), &StepSeqWidget::onMultitrackSessionStopped);
+    connect(mStepSeqDocklet->stepSeqWidget(), &StepSeqWidget::traceEventRecorded,
+            mPostDocklet->aiAssist(), [this](const QString& evtType, const QJsonObject& data, const QString& summary) {
+                mPostDocklet->aiAssist()->logPerformanceTraceEvent(evtType, data, summary, true);
+            });
+    connect(mPostDocklet->aiAssist(), &AiAssistWidget::xAppendEvaluated,
+            mStepSeqDocklet->stepSeqWidget(), &StepSeqWidget::onXAppendEvaluated);
+    connect(mPostDocklet->aiAssist(), &AiAssistWidget::designMidiSourcesUpdated,
+            mStepSeqDocklet->stepSeqWidget(), &StepSeqWidget::setMidiSourcesList);
+    connect(mPostDocklet->aiAssist(), &AiAssistWidget::designMidiControllerSelected,
+            mStepSeqDocklet->stepSeqWidget(), &StepSeqWidget::selectMidiControllerFromOutside);
+    connect(mStepSeqDocklet->stepSeqWidget(), &StepSeqWidget::midiControllerSelected,
+            mPostDocklet->aiAssist(), &AiAssistWidget::onSelectDesignMidiFromOutside);
+    connect(mStepSeqDocklet->stepSeqWidget(), &StepSeqWidget::refreshMidiControllersRequested,
+            mPostDocklet->aiAssist(), &AiAssistWidget::refreshDesignMidiControllers);
 
     // Layout
     QVBoxLayout* center_box = new QVBoxLayout;
@@ -493,6 +526,10 @@ void MainWindow::createActions() {
     action->setStatusTip(tr("Show/hide Performance Mixer docklet"));
     settings->addAction(mPerfMixerDocklet->toggleViewAction(), "ide-docklet-perf-mixer", ideCategory);
 
+    action = mStepSeqDocklet->toggleViewAction();
+    action->setStatusTip(tr("Show/hide Design Step Sequencer docklet"));
+    settings->addAction(mStepSeqDocklet->toggleViewAction(), "ide-docklet-step-seq", ideCategory);
+
     action = mDocumentsDocklet->toggleViewAction();
     action->setIcon(QIcon::fromTheme("text-x-generic"));
     action->setStatusTip(tr("Show/hide Documents docklet"));
@@ -611,6 +648,7 @@ void MainWindow::createMenus() {
     submenu = new QMenu(tr("&Docklets"), this);
     submenu->addAction(mPostDocklet->toggleViewAction());
     submenu->addAction(mPerfMixerDocklet->toggleViewAction());
+    submenu->addAction(mStepSeqDocklet->toggleViewAction());
     submenu->addAction(mDocumentsDocklet->toggleViewAction());
 #ifdef SC_USE_QTWEBENGINE
     submenu->addAction(mHelpBrowserDocklet->toggleViewAction());
@@ -681,6 +719,38 @@ void MainWindow::createMenus() {
     menu->addAction(mMain->scServer()->action(ScServer::DumpOSC));
     menu->addAction(mMain->scServer()->action(ScServer::Record));
     menu->addAction(mMain->scServer()->action(ScServer::PauseRecord));
+    menu->addSeparator();
+    if (mPerfMixerDocklet && mPerfMixerDocklet->mixerWidget()) {
+        PerfMixerWidget* pm = mPerfMixerDocklet->mixerWidget();
+        QAction* mtRecAct = menu->addAction(tr("Start Multitrack Recording (Mixer)"));
+        mtRecAct->setCheckable(true);
+        connect(mtRecAct, &QAction::triggered, pm, [pm](bool on) {
+            if (on)
+                pm->startMultitrackRecording();
+            else
+                pm->stopMultitrackRecording();
+        });
+        connect(pm, &PerfMixerWidget::multitrackRecordingChanged, mtRecAct, [mtRecAct](bool rec) {
+            mtRecAct->blockSignals(true);
+            mtRecAct->setChecked(rec);
+            mtRecAct->setText(rec ? MainWindow::tr("Stop Multitrack Recording (Mixer)")
+                                  : MainWindow::tr("Start Multitrack Recording (Mixer)"));
+            mtRecAct->blockSignals(false);
+        });
+
+        QAction* mtSaveAct = menu->addAction(tr("Save Multitrack Buffer Now..."));
+        mtSaveAct->setEnabled(false);
+        connect(mtSaveAct, &QAction::triggered, pm, [this, pm]() {
+            pm->promptAndSaveMultitrackBuffer(this, false);
+        });
+        connect(pm, &PerfMixerWidget::multitrackBufferAvailabilityChanged, mtSaveAct, &QAction::setEnabled);
+
+        QAction* mtBufDirAct = menu->addAction(tr("Multitrack Buffer Location..."));
+        connect(mtBufDirAct, &QAction::triggered, pm, [this, pm]() {
+            pm->showBufferLocationDialog(this);
+        });
+    }
+    menu->addSeparator();
     menu->addAction(mMain->scServer()->action(ScServer::VolumeUp));
     menu->addAction(mMain->scServer()->action(ScServer::VolumeDown));
     menu->addAction(mMain->scServer()->action(ScServer::VolumeRestore));
@@ -714,6 +784,7 @@ template <class T> void MainWindow::saveWindowState(T* settings) {
     QVariantMap detachedData;
     saveDetachedState(mPostDocklet, detachedData);
     saveDetachedState(mPerfMixerDocklet, detachedData);
+    saveDetachedState(mStepSeqDocklet, detachedData);
     saveDetachedState(mDocumentsDocklet, detachedData);
 #ifdef SC_USE_QTWEBENGINE
     saveDetachedState(mHelpBrowserDocklet, detachedData);
@@ -723,6 +794,7 @@ template <class T> void MainWindow::saveWindowState(T* settings) {
     settings->setValue("geometry", this->saveGeometry().toBase64());
     settings->setValue("state", this->saveState().toBase64());
     settings->setValue("detached", QVariant::fromValue(detachedData));
+    settings->setValue("stepSeqTabifiedV3", true);
     settings->endGroup();
 }
 
@@ -760,6 +832,7 @@ template <class T> void MainWindow::restoreWindowState(T* settings) {
 
     restoreDetachedState(mPostDocklet, detachedData);
     restoreDetachedState(mPerfMixerDocklet, detachedData);
+    restoreDetachedState(mStepSeqDocklet, detachedData);
     restoreDetachedState(mDocumentsDocklet, detachedData);
 #ifdef SC_USE_QTWEBENGINE
     restoreDetachedState(mHelpBrowserDocklet, detachedData);
@@ -769,6 +842,27 @@ template <class T> void MainWindow::restoreWindowState(T* settings) {
 
     if (!state.isEmpty())
         restoreState(state);
+
+    // One-time migration: ensure Performance Mixer and Design Step Sequencer
+    // start cleanly tabified in BottomDockWidgetArea when restoring older layouts.
+    // Note: stepSeqTabifiedV3 is only persisted by saveWindowState() so an early/killed exit
+    // before saving does not skip the migration on the next launch.
+    settings->beginGroup("mainWindow");
+    bool stepSeqTabMigrated = settings->value("stepSeqTabifiedV3").toBool();
+    settings->endGroup();
+
+    if (!stepSeqTabMigrated && mPerfMixerDocklet && mStepSeqDocklet
+        && !mPerfMixerDocklet->isDetached() && !mStepSeqDocklet->isDetached()) {
+        QDockWidget* mixerDock = mPerfMixerDocklet->dockWidget();
+        QDockWidget* seqDock = mStepSeqDocklet->dockWidget();
+        removeDockWidget(seqDock);
+        seqDock->setFloating(false);
+        addDockWidget(Qt::BottomDockWidgetArea, seqDock);
+        tabifyDockWidget(mixerDock, seqDock);
+        seqDock->show();
+        mixerDock->show();
+        mixerDock->raise();
+    }
 
     qDebug("setting dock area corners");
 
@@ -843,8 +937,16 @@ bool MainWindow::quit() {
     if (!promptSaveDocs())
         return false;
 
+    if (mPerfMixerDocklet && mPerfMixerDocklet->mixerWidget()) {
+        mPerfMixerDocklet->mixerWidget()->prepareShutdownRecording();
+    }
+
     if (mPostDocklet && mPostDocklet->aiAssist()) {
         mPostDocklet->aiAssist()->handleIdeShutdown();
+    }
+
+    if (mPerfMixerDocklet && mPerfMixerDocklet->mixerWidget()) {
+        mPerfMixerDocklet->mixerWidget()->handleIdeShutdown();
     }
 
     Main::instance()->documentManager()->deleteRestore();

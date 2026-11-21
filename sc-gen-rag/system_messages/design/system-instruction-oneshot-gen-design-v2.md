@@ -71,20 +71,44 @@ You are an expert SuperCollider programmer. You are tasked with generating compl
 )
 
 // ==========================================
-// STEP 1 & 2: DISCOVERY & CONNECTION
+// STEP 1 & 2: DISCOVERY & CONNECTION (Smart Device Discovery)
 // ==========================================
 (
 MIDIClient.init;
-// NOTE: User must replace "loopMIDI Port" with their actual device name if different
-~myInDevice = MIDIClient.sources.detect { |src| src.device == "loopMIDI Port" };
-
-if(~myInDevice.notNil) {
-    MIDIIn.connect(0, ~myInDevice);
-    "MIDI IN connected successfully to: ".post; ~myInDevice.device.postln;
-    ~myUid = ~myInDevice.uid;
-} {
-    "Warning: Target MIDI IN device not found! Listening to all ports...".warn;
+~myInDevice = nil;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
     ~myUid = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        ~myInDevice = MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid };
+    };
+    if(~myInDevice.isNil and: { ~scPreferredMidiLabel.notNil }) {
+        ~myInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(~myInDevice.isNil) {
+        ~myInDevice = MIDIClient.sources.detect { |src|
+            var d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not and: { d.contains("microsoft").not } and: { d.contains("wavetable").not }
+        };
+    };
+    if(~myInDevice.isNil) {
+        ~myInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(~myInDevice.isNil and: { MIDIClient.sources.notEmpty }) {
+        ~myInDevice = MIDIClient.sources.first;
+    };
+    if(~myInDevice.notNil) {
+        try { MIDIIn.connect(0, ~myInDevice); } { MIDIIn.connectAll; };
+        ~myUid = ~myInDevice.uid;
+    } {
+        MIDIIn.connectAll;
+        ~myUid = nil;
+    };
 };
 )
 
@@ -580,8 +604,9 @@ defer {
 )
 
 // ==========================================
-// STEP 5: CLEANUP
+// STEP 5: CLEANUP (Commented out so full-file evaluation does not immediately close the synth; evaluate manually or click "Clear Design" in the Performance Mixer UI)
 // ==========================================
+/*
 (
 if(~surWin.notNil and: { ~surWin.isClosed.not }) { ~surWin.close };
 if(~guiRoutine.notNil) { ~guiRoutine.stop };
@@ -608,3 +633,4 @@ if(~saturnSynth.notNil) { ~saturnSynth.set(\gate, 0); ~saturnSynth = nil; };
 
 "Sursock Bronze cleanup complete.".postln;
 )
+*/

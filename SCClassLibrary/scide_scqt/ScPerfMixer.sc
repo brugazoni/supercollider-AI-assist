@@ -16,6 +16,14 @@ ScPerfMixer {
 	classvar lastSyncSignature = "";
 	classvar synthDefsLoaded = false;
 	classvar initialized = false;
+	classvar <isRecording = false;
+	classvar <recDir = "";
+	classvar <recStartTime = 0.0;
+	classvar <recSampleRate = 48000;
+	classvar recTrackActive;
+	classvar recMasterActive;
+	classvar recHistory;
+	classvar recTakeCounter = 0;
 
 	*initClass {
 		Class.initClassTree(Server);
@@ -25,6 +33,8 @@ ScPerfMixer {
 		controllers = IdentityDictionary.new;
 		pbindOrigState = IdentityDictionary.new;
 		freedDesignIds = IdentitySet.new;
+		recTrackActive = IdentityDictionary.new;
+		recHistory = List.new;
 	}
 
 	*isIDEProcess {
@@ -102,6 +112,9 @@ ScPerfMixer {
 	}
 
 	*onServerQuit {
+		if(isRecording) {
+			this.abortRecordingOnServerQuit;
+		};
 		this.teardownAllTracks(restoreRouting: false);
 		pbindSourceGroup = nil;
 		pbindReturnGroup = nil;
@@ -110,11 +123,19 @@ ScPerfMixer {
 	}
 
 	*onCmdPeriod {
+		// Close any active DiskOut buffers cleanly before CmdPeriod teardown,
+		// keeping isRecording + recStartTime alive so recording resumes seamlessly.
+		if(isRecording) {
+			this.closeAllActiveRecorders;
+		};
 		// Reconcile shortly after CmdPeriod so persistent ServerTree/Ndefs settle
 		defer({
 			this.teardownAllTracks(restoreRouting: false);
 			if(server.notNil and: { server.serverRunning } and: { enabled }) {
 				this.ensureGroups;
+				if(isRecording) {
+					this.startMasterRecording;
+				};
 				this.reconcile;
 			} {
 				this.pushSync(force: true);
@@ -182,6 +203,7 @@ ScPerfMixer {
 			var gain = Lag.kr(amp.clip(0.0, 4.0) * (1.0 - mute.clip(0.0, 1.0)) * soloDim.clip(0.0, 1.0), 0.015);
 			sig = Balance2.ar(sig[0], sig[1], Lag.kr(pan.clip(-1.0, 1.0), 0.02), gain);
 			SendPeakRMS.kr(sig, 15, 3, '/perfMixerMeter', meterId);
+			ReplaceOut.ar(bus, sig);
 			Out.ar(outBus, sig);
 		}).send(server);
 
@@ -193,6 +215,17 @@ ScPerfMixer {
 			sig = sig * gain;
 			SendPeakRMS.kr([sig, sig], 15, 3, '/perfMixerMeter', meterId);
 			ReplaceOut.ar(bus, sig);
+		}).send(server);
+
+		// Multitrack DiskOut Recorders (Stereo & Mono, post-FX / post-fader)
+		SynthDef(\scPerfMixerRec2, {
+			|bus=0, bufnum=0|
+			DiskOut.ar(bufnum, In.ar(bus, 2));
+		}).send(server);
+
+		SynthDef(\scPerfMixerRec1, {
+			|bus=0, bufnum=0|
+			DiskOut.ar(bufnum, In.ar(bus, 1));
 		}).send(server);
 
 		// FX 1: Distortion (Stereo)
@@ -277,6 +310,124 @@ ScPerfMixer {
 			var pre = DelayN.ar(dry, 0.2, preDelay.clip(0.0, 0.18));
 			var verb = FreeVerb2.ar(pre[0], pre[1], 1.0, room.clip(0.0, 1.0), damp.clip(0.0, 1.0));
 			var wet = HPF.ar(verb, Lag.kr(lowCut.clip(20, 1000), 0.03));
+			var outSig = XFade2.ar(dry, wet, (Lag.kr(mix.clip(0.0, 1.0), 0.02) * 2.0) - 1.0);
+			XOut.ar(bus, env, outSig);
+		}).send(server);
+
+		// Creative FX 1: Stutter / Micro-Looper (Stereo, Non-RT Buffers, 0 KB memSize)
+		SynthDef(\scPerfFxStutter2, {
+			|bus=0, gate=1, bufL=0, bufR=0, hold=0, slice=0.125, rate=1.0, jitter=0.0, mix=1.0|
+			var dry = In.ar(bus, 2);
+			var env = Linen.kr(gate, 0.015, 1.0, 0.015, doneAction: 2);
+			var frames = BufFrames.kr(bufL).max(2048);
+			var sr = BufSampleRate.kr(bufL).max(44100);
+			var isHeld = (hold > 0.5);
+			var recRun = 1.0 - isHeld;
+			var wrPos = Phasor.ar(0, recRun, 0, frames);
+			var sliceSamps = (Lag.kr(slice.clip(0.02, 0.8), 0.02) * sr).clip(512, frames * 0.45);
+			var trig = Impulse.ar((sr / sliceSamps).clip(1.0, 60.0));
+			var jitOff = TRand.ar(0.0, jitter.clip(0.0, 1.0) * sliceSamps * 1.5, trig);
+			var anchor = (Latch.ar(wrPos, isHeld) - sliceSamps - jitOff).wrap(0, frames);
+			var rSpeed = Lag.kr(rate.clip(-2.0, 2.0), 0.02);
+			var safeRate = Select.kr(rSpeed.abs < 0.08, [rSpeed, 0.08]);
+			var localPhase = Phasor.ar(trig, safeRate, 0, sliceSamps);
+			var normPos = (localPhase / sliceSamps).clip(0.0, 1.0);
+			var win = (normPos * 14.0).min((1.0 - normPos) * 14.0).clip(0.0, 1.0);
+			var rdPos = (anchor + localPhase).wrap(0, frames);
+			var rdL, rdR, wet, activeMix, outSig;
+
+			BufWr.ar(dry[0], bufL, wrPos, loop: 1);
+			BufWr.ar(dry[1], bufR, wrPos, loop: 1);
+			rdL = BufRd.ar(1, bufL, rdPos, loop: 1, interpolation: 4) * win;
+			rdR = BufRd.ar(1, bufR, rdPos, loop: 1, interpolation: 4) * win;
+			wet = [rdL, rdR];
+			// When hold=0, pass dry cleanly; when hold=1, crossfade into live stutter slice
+			activeMix = Lag.kr(isHeld * mix.clip(0.0, 1.0), 0.015);
+			outSig = XFade2.ar(dry, wet, (activeMix * 2.0) - 1.0);
+			XOut.ar(bus, env, outSig);
+		}).send(server);
+
+		// Creative FX 2: Spectral Freeze / Smear / Scramble (Stereo 1024-pt FFT, Non-RT Buffers)
+		SynthDef(\scPerfFxSpectral2, {
+			|bus=0, gate=1, bufL=0, bufR=0, freeze=0, smear=0.25, scramble=0.0, tone=8000, mix=0.6|
+			var dry = In.ar(bus, 2);
+			var env = Linen.kr(gate, 0.015, 1.0, 0.015, doneAction: 2);
+			var frz = (freeze > 0.5);
+			var smBins = (smear.clip(0.0, 1.0) * 16.0).round(1);
+			var scr = scramble.clip(0.0, 1.0);
+			var scrTrig = Impulse.kr(6);
+			var cL = FFT(bufL, dry[0]);
+			var cR = FFT(bufR, dry[1]);
+			var wet, outSig;
+
+			cL = PV_MagFreeze(cL, frz);
+			cR = PV_MagFreeze(cR, frz);
+			cL = PV_MagSmear(cL, smBins);
+			cR = PV_MagSmear(cR, smBins);
+			cL = PV_BinScramble(cL, scr, 0.25, scrTrig);
+			cR = PV_BinScramble(cR, scr, 0.25, scrTrig);
+			wet = [IFFT(cL), IFFT(cR)];
+			wet = LPF.ar(LeakDC.ar(wet), Lag.kr(tone.clip(300, 18000), 0.03));
+			outSig = XFade2.ar(dry, wet, (Lag.kr(mix.clip(0.0, 1.0), 0.02) * 2.0) - 1.0);
+			XOut.ar(bus, env, outSig);
+		}).send(server);
+
+		// Creative FX 3: Pitch / Frequency Shifter + Shimmer Feedback (Stereo)
+		SynthDef(\scPerfFxPitch2, {
+			|bus=0, gate=1, semis=12.0, freqShift=0.0, disp=0.1, feedback=0.25, mix=0.4|
+			var dry = In.ar(bus, 2);
+			var env = Linen.kr(gate, 0.015, 1.0, 0.015, doneAction: 2);
+			var fbIn = LocalIn.ar(2);
+			var fb = LPF.ar(LeakDC.ar(fbIn), 8500) * Lag.kr(feedback.clip(0.0, 0.65), 0.02);
+			var ratio = Lag.kr(semis.clip(-24.0, 24.0).midiratio, 0.04);
+			var d = disp.clip(0.0, 1.0);
+			var shifted = PitchShift.ar(dry + fb, 0.15, ratio, d * 0.08, d * 0.12);
+			var outSig;
+			shifted = FreqShift.ar(shifted, Lag.kr(freqShift.clip(-450.0, 450.0), 0.03));
+			shifted = shifted.tanh;
+			LocalOut.ar(shifted);
+			outSig = XFade2.ar(dry, shifted, (Lag.kr(mix.clip(0.0, 1.0), 0.02) * 2.0) - 1.0);
+			XOut.ar(bus, env, outSig);
+		}).send(server);
+
+		// Creative FX 4: Rhythmic Gate / Tremolo / Auto-Pan / Ring-Mod (Stereo, 0 KB RT RAM)
+		SynthDef(\scPerfFxGate2, {
+			|bus=0, gate=1, mode=0, rate=4.0, depth=0.8, duty=0.5, chaos=0.0|
+			var dry = In.ar(bus, 2);
+			var env = Linen.kr(gate, 0.015, 1.0, 0.015, doneAction: 2);
+			var baseR = Lag.kr(rate.clip(0.25, 24.0), 0.02);
+			var r = (baseR * (1.0 + (LFNoise0.kr(baseR.clip(0.5, 16.0)) * chaos.clip(0.0, 1.0) * 0.6))).clip(0.15, 32.0);
+			var dep = Lag.kr(depth.clip(0.0, 1.0), 0.02);
+			var gateEnv = Lag.kr(LFPulse.kr(r, 0, duty.clip(0.08, 0.92)), 0.008);
+			var sigGate = dry * ((1.0 - dep) + (dep * gateEnv));
+			var sigTrem = dry * SinOsc.kr(r).range(1.0 - dep, 1.0);
+			var sigPan = Balance2.ar(dry[0], dry[1], SinOsc.kr(r) * dep);
+			var ringCar = SinOsc.ar((r * 40.0).clip(20.0, 2000.0));
+			var sigRing = (dry * (1.0 - dep)) + ((dry * ringCar) * dep);
+			var wet = Select.ar(mode.clip(0, 3), [sigGate, sigTrem, sigPan, sigRing]);
+			XOut.ar(bus, env, wet);
+		}).send(server);
+
+		// Creative FX 5: Modal Chord Resonator (Stereo, Minor / Major / Fifths / Metal)
+		SynthDef(\scPerfFxReson2, {
+			|bus=0, gate=1, mode=0, pitch=57.0, decay=0.6, sweep=0.15, mix=0.45|
+			var dry = In.ar(bus, 2);
+			var env = Linen.kr(gate, 0.015, 1.0, 0.015, doneAction: 2);
+			var sw = sweep.clip(0.0, 1.0);
+			var lfo = SinOsc.kr(0.35 + (sw * 2.5)).range(1.0 - (sw * 0.04), 1.0 + (sw * 0.04));
+			var baseF = Lag.kr(pitch.clip(24.0, 96.0).midicps, 0.03) * lfo;
+			var dec = Lag.kr(decay.clip(0.04, 3.0), 0.04);
+			var exc = dry * 0.12;
+			var makeChord = { |ratios|
+				var l = ratios.collect { |rt| Ringz.ar(exc[0], (baseF * rt).clip(30, 14000), dec) }.sum * 0.32;
+				var r = ratios.collect { |rt| Ringz.ar(exc[1], (baseF * rt * 1.004).clip(30, 14000), dec) }.sum * 0.32;
+				[l, r];
+			};
+			var minor = makeChord.([1.0, 1.1892, 1.4983, 2.0]);
+			var major = makeChord.([1.0, 1.2599, 1.4983, 2.0]);
+			var fifths = makeChord.([1.0, 1.4983, 2.0, 2.9966]);
+			var metal = makeChord.([1.0, 1.732, 2.714, 4.131]);
+			var wet = LeakDC.ar(Select.ar(mode.clip(0, 3), [minor, major, fifths, metal])).tanh;
 			var outSig = XFade2.ar(dry, wet, (Lag.kr(mix.clip(0.0, 1.0), 0.02) * 2.0) - 1.0);
 			XOut.ar(bus, env, outSig);
 		}).send(server);
@@ -411,6 +562,56 @@ ScPerfMixer {
 		};
 	}
 
+	*resolveDesignLabel { |env|
+		var lbl = "";
+		if(env.notNil) {
+			[\masterFx, \fxSynth, \masterSynth, \globalFx, \outSynth, \limiterSynth].do { |sym|
+				var s = env[sym];
+				if(lbl.isEmpty and: { s.isKindOf(Synth) }) {
+					lbl = s.defName.asString;
+				};
+			};
+			if(lbl.isEmpty) {
+				env.keysValuesDo { |k, v|
+					if(lbl.isEmpty and: { v.notNil } and: { v.class.name == \Window or: { v.respondsTo(\isClosed) and: { v.respondsTo(\name) } } }) {
+						try {
+							if(v.isClosed.not and: { v.name.asString.notEmpty }) {
+								lbl = v.name.asString;
+							};
+						} {};
+					};
+				};
+			};
+		};
+		if(lbl.isEmpty and: { MIDIdef.all.notNil }) {
+			MIDIdef.all.values.do { |mdef|
+				if(lbl.isEmpty and: { mdef.notNil } and: { mdef.enabled } and: { mdef.msgType == \noteOn }) {
+					lbl = mdef.key.asString;
+				};
+			};
+		};
+		if(lbl.isEmpty) { lbl = "Design Synth" };
+		^lbl;
+	}
+
+	*hasActiveDesignMarkers { |env|
+		var hasMidi = false;
+		if(MIDIdef.all.notNil) {
+			MIDIdef.all.values.do { |mdef|
+				if(mdef.notNil and: { mdef.enabled } and: { mdef.msgType == \noteOn or: { mdef.msgType == \control } }) {
+					hasMidi = true;
+				};
+			};
+		};
+		if(hasMidi) { ^true };
+		if(env.notNil) {
+			[\ccVals, \cc, \buses, \notes, \zoneNotes, \mainWin, \surWin, \win, \guiWin, \synthWin].do { |sym|
+				if(env[sym].notNil) { ^true };
+			};
+		};
+		^false;
+	}
+
 	*detectActiveDesign {
 		var env = currentEnvironment;
 		var termSynth, termGroup, busCandidate;
@@ -418,8 +619,8 @@ ScPerfMixer {
 
 		if(env.isNil) { ^nil };
 
-		// Check terminal FX synth in Design scripts (~masterFx, ~fxSynth)
-		[\masterFx, \fxSynth].do { |sym|
+		// 1. Check terminal FX synth in Design scripts (~masterFx, ~fxSynth, ~masterSynth, ~globalFx, ~outSynth, ~limiterSynth)
+		[\masterFx, \fxSynth, \masterSynth, \globalFx, \outSynth, \limiterSynth].do { |sym|
 			var candidate = env[sym];
 			if(termSynth.isNil
 				and: { candidate.isKindOf(Synth) }
@@ -451,31 +652,62 @@ ScPerfMixer {
 			};
 		};
 
-		// Fallback: Design script with ~synthGroup + an explicit audio bus
-		termGroup = env[\synthGroup];
-		if(termGroup.isKindOf(Group)
-			and: { termGroup.server === server }
-			and: { freedDesignIds.includes(termGroup.nodeID).not }
-		) {
-			if(termGroup.isPlaying.not) {
-				NodeWatcher.register(termGroup, true);
-				termGroup.onFree({ freedDesignIds.add(termGroup.nodeID) });
+		// 2. Fallback: Design script with ~masterGroup / ~fxGroup / ~synthGroup
+		[\masterGroup, \fxGroup, \synthGroup, \sourceGroup].do { |gsym|
+			var g = env[gsym];
+			if(termGroup.isNil
+				and: { g.isKindOf(Group) }
+				and: { g.server === server }
+				and: { freedDesignIds.includes(g.nodeID).not }
+			) {
+				if(g.isPlaying.not) {
+					NodeWatcher.register(g, true);
+					g.onFree({ freedDesignIds.add(g.nodeID) });
+				};
+				termGroup = g;
 			};
-			[\masterBus, \fxBus, \cavernaBus, \celestialBus, \ancientBus].do { |bsym|
+		};
+
+		if(termGroup.notNil) {
+			[\masterBus, \fxBus, \cavernaBus, \celestialBus, \ancientBus, \reverbBus, \delayBus, \auxBus, \modBus].do { |bsym|
 				var b = env[bsym];
 				if(busCandidate.isNil and: { b.isKindOf(Bus) } and: { b.rate == \audio } and: { b.index.notNil }) {
 					busCandidate = b;
 				};
 			};
+			if(busCandidate.isNil) {
+				env.keysValuesDo { |k, b|
+					if(busCandidate.isNil
+						and: { k != \synthBus }
+						and: { b.isKindOf(Bus) }
+						and: { b.rate == \audio }
+						and: { b.index.notNil }
+					) {
+						busCandidate = b;
+					};
+				};
+			};
 			if(busCandidate.notNil) {
 				^(
 					id: \design_instrument,
-					label: "Design Synth",
+					label: this.resolveDesignLabel(env),
 					kind: "design",
 					mode: "inPlaceBus",
 					group: termGroup,
 					bus: busCandidate,
 					numChannels: busCandidate.numChannels.clip(1, 2)
+				)
+			};
+			// 3. Direct-to-Out Design synth (e.g. MIDI-triggered polyphonic voices in ~synthGroup outputting directly to bus 0)
+			if(this.hasActiveDesignMarkers(env)) {
+				^(
+					id: \design_instrument,
+					label: this.resolveDesignLabel(env),
+					kind: "design",
+					mode: "inPlaceBus",
+					group: termGroup,
+					bus: Bus(\audio, 0, 2, server),
+					numChannels: 2
 				)
 			};
 		};
@@ -523,6 +755,7 @@ ScPerfMixer {
 				fxBuffers: IdentityDictionary.new
 			);
 			this.attachProxyController(id, proxy);
+			if(isRecording) { this.startTrackRecording(id, tracks[id]) };
 			^true;
 		};
 
@@ -530,14 +763,16 @@ ScPerfMixer {
 			var pdef = spec[\pdef];
 			var pkey = spec[\pkey];
 			var src = pdef.source;
-			var curOut, curGroup;
+			var curOut, curGroup, outBusIndex;
 
 			this.ensureGroups;
 			trackBus = Bus.audio(server, 2);
 			if(trackBus.isNil) { ^false };
 
 			curOut = src.at(\out);
+			if(curOut.isKindOf(PatternProxy)) { curOut = curOut.source };
 			curGroup = src.at(\group);
+			if(curGroup.isKindOf(PatternProxy)) { curGroup = curGroup.source };
 			if(pbindOrigState[pkey].isNil) {
 				origOut = curOut ?? { 0 };
 				origGroup = curGroup;
@@ -547,6 +782,10 @@ ScPerfMixer {
 				pbindOrigState[pkey][\trackBus] = trackBus;
 			};
 
+			outBusIndex = if(origOut.isKindOf(Bus)) { origOut.index ? 0 } {
+				if(origOut.isNumber) { origOut.asInteger } { 0 }
+			};
+
 			// Redirect pattern events onto private trackBus inside pbindSourceGroup
 			pdef.set(\out, trackBus.index, \group, pbindSourceGroup.nodeID);
 
@@ -554,7 +793,7 @@ ScPerfMixer {
 			NodeWatcher.register(stripGroup);
 			coreSynth = Synth.tail(stripGroup, \scPerfMixerCoreOut2, [
 				\bus, trackBus.index,
-				\outBus, origOut.asControlInput,
+				\outBus, outBusIndex,
 				\amp, 1.0,
 				\pan, 0.0,
 				\mute, 0.0,
@@ -579,6 +818,7 @@ ScPerfMixer {
 				fxSynths: IdentityDictionary.new,
 				fxBuffers: IdentityDictionary.new
 			);
+			if(isRecording) { this.startTrackRecording(id, tracks[id]) };
 			^true;
 		};
 
@@ -618,6 +858,7 @@ ScPerfMixer {
 					fxSynths: IdentityDictionary.new,
 					fxBuffers: IdentityDictionary.new
 				);
+				if(isRecording) { this.startTrackRecording(id, tracks[id]) };
 				^true;
 			} {
 				var grp = spec[\group];
@@ -648,6 +889,7 @@ ScPerfMixer {
 					fxSynths: IdentityDictionary.new,
 					fxBuffers: IdentityDictionary.new
 				);
+				if(isRecording) { this.startTrackRecording(id, tracks[id]) };
 				^true;
 			};
 		};
@@ -668,6 +910,8 @@ ScPerfMixer {
 	*removeTrack { |id, restoreRouting = true|
 		var tr = tracks.removeAt(id);
 		if(tr.isNil) { ^this };
+
+		this.stopTrackRecording(id);
 
 		if(controllers[id].notNil) {
 			controllers[id].remove;
@@ -692,15 +936,35 @@ ScPerfMixer {
 			};
 		};
 
-		if(tr[\stripGroup].notNil and: { tr[\stripGroup].isPlaying }) {
-			try { tr[\stripGroup].free } {};
-		};
-
 		if(tr[\fxBuffers].notNil) {
-			var bufs = tr[\fxBuffers].values.copy;
+			var recs = tr[\fxBuffers].values.copy;
+			tr[\fxBuffers].clear;
+			recs.do { |rec|
+				if(rec.isKindOf(Event)) {
+					rec[\cancelled] = true;
+				};
+			};
+			if(tr[\stripGroup].notNil and: { tr[\stripGroup].isPlaying }) {
+				try { tr[\stripGroup].free } {};
+			};
 			defer({
-				bufs.do { |b| if(b.notNil) { try { b.free } {} } };
-			}, 0.2);
+				recs.do { |rec|
+					if(rec.isKindOf(Event)) {
+						if(rec[\freed].not) {
+							if(rec[\synth].notNil and: { rec[\synth].isPlaying }) {
+								try { rec[\synth].free } {};
+							};
+							defer({ rec[\freeFn].value }, 0.05);
+						};
+					} {
+						if(rec.notNil) { try { rec.free } {} };
+					};
+				};
+			}, 0.35);
+		} {
+			if(tr[\stripGroup].notNil and: { tr[\stripGroup].isPlaying }) {
+				try { tr[\stripGroup].free } {};
+			};
 		};
 
 		if(tr[\trackBus].notNil) {
@@ -719,47 +983,69 @@ ScPerfMixer {
 
 	*setFxEnabled { |idStr, fxSlotStr, enableFlag|
 		var id = idStr.asSymbol;
-		var slot = fxSlotStr.asSymbol; // \dist, \comp, \delay, \reverb
+		var slot = fxSlotStr.asSymbol;
 		var tr = tracks[id];
 		var enable = enableFlag.asBoolean;
-		var fxOrder = #[\dist, \filter, \comp, \delay, \reverb];
+		var fxOrder = #[\dist, \filter, \comp, \gate, \reson, \pitch, \stutter, \spectral, \delay, \reverb];
 		var defMap = (
 			dist: \scPerfFxDist2,
 			filter: \scPerfFxFilter2,
 			comp: \scPerfFxComp2,
+			gate: \scPerfFxGate2,
+			reson: \scPerfFxReson2,
+			pitch: \scPerfFxPitch2,
+			stutter: \scPerfFxStutter2,
+			spectral: \scPerfFxSpectral2,
 			delay: \scPerfFxDelay2,
 			reverb: \scPerfFxReverb2
 		);
+		var bufBacked = #[\delay, \stutter, \spectral];
 		var existing;
 
 		if(tr.isNil or: { tr[\stripGroup].isNil } or: { tr[\stripGroup].isPlaying.not }) { ^this };
 		if(tr[\numChannels] == 1) { ^this }; // stereo FX only on stereo tracks
+		if(defMap[slot].isNil) { ^this };
 
 		existing = tr[\fxSynths][slot];
 
 		if(enable.not) {
+			var bufRec = tr[\fxBuffers].removeAt(slot);
 			if(existing.notNil) {
-				try { existing.set(\gate, 0) } {};
 				tr[\fxSynths].removeAt(slot);
-				if(slot == \delay) {
-					var bL = tr[\fxBuffers].removeAt(\delayL);
-					var bR = tr[\fxBuffers].removeAt(\delayR);
+				if(bufRec.notNil) {
+					bufRec[\cancelled] = true;
+					if(existing.isPlaying) {
+						try { existing.set(\gate, 0) } {};
+					};
+					// Safety fallback if /n_go never arrives (e.g. targetNode freed in flight)
 					defer({
-						if(bL.notNil) { try { bL.free } {} };
-						if(bR.notNil) { try { bR.free } {} };
-					}, 0.15);
+						if(bufRec[\freed].not) {
+							if(existing.isPlaying) {
+								try { existing.set(\gate, 0) } {};
+							} {
+								if(bufRec[\started].not) {
+									bufRec[\freeFn].value;
+								};
+							};
+						};
+					}, 0.35);
+				} {
+					try { existing.set(\gate, 0) } {};
 				};
 				this.pushSync(force: true);
 			};
 			^this;
 		};
 
-		if(existing.notNil and: { existing.isPlaying }) {
+		if(existing.notNil and: {
+			existing.isPlaying or: {
+				tr[\fxBuffers][slot].notNil and: { tr[\fxBuffers][slot][\cancelled].not }
+			}
+		}) {
 			^this;
 		};
 
-		// Determine insertion target to preserve strict DAW chain order:
-		// dist -> comp -> delay -> reverb -> coreSynth
+		// Determine insertion target to preserve strict DAW chain order
 		{
 			var targetNode = tr[\coreSynth];
 			var addAct = \addBefore;
@@ -776,21 +1062,190 @@ ScPerfMixer {
 				};
 			};
 
-			if(slot == \delay) {
+			if(bufBacked.includes(slot)) {
 				var sr = server.sampleRate ? 48000;
-				var bufFrames = (sr * 2.0).asInteger;
-				var bL = Buffer.alloc(server, bufFrames, 1);
-				var bR = Buffer.alloc(server, bufFrames, 1);
-				tr[\fxBuffers][\delayL] = bL;
-				tr[\fxBuffers][\delayR] = bR;
+				var bufFrames = if(slot == \spectral) { 1024 } { (sr * 2.0).asInteger };
+				var bL = Buffer.new(server, bufFrames, 1);
+				var bR = Buffer.new(server, bufFrames, 1);
+				var bufRec, ctrl, freeBufsOnce, spawnMsg;
+
+				newSynth = Synth.basicNew(defMap[slot], server);
+				NodeWatcher.register(newSynth);
+
+				bufRec = (
+					bL: bL,
+					bR: bR,
+					synth: newSynth,
+					freed: false,
+					cancelled: false,
+					started: false
+				);
+				freeBufsOnce = {
+					if(bufRec[\freed].not) {
+						bufRec[\freed] = true;
+						if(ctrl.notNil) { ctrl.remove; ctrl = nil };
+						if(bL.notNil) { try { bL.free } {} };
+						if(bR.notNil) { try { bR.free } {} };
+					};
+				};
+				bufRec[\freeFn] = freeBufsOnce;
+
+				ctrl = SimpleController(newSynth)
+					.put(\n_go, {
+						bufRec[\started] = true;
+						if(bufRec[\cancelled]) {
+							try { newSynth.set(\gate, 0) } {};
+						};
+					})
+					.put(\n_end, {
+						// Release non-RT buffers strictly after scsynth confirms node termination
+						defer({ freeBufsOnce.value }, 0.03);
+					});
+
+				tr[\fxSynths][slot] = newSynth;
+				tr[\fxBuffers][slot] = bufRec;
+
 				args = args ++ [\bufL, bL.bufnum, \bufR, bR.bufnum];
+				spawnMsg = newSynth.newMsg(targetNode, args, addAct);
+
+				// Atomic server-side completion chain: alloc bL -> alloc bR -> spawn Synth
+				bL.alloc({ bR.allocMsg({ spawnMsg }) });
+				this.pushSync(force: true);
+			} {
+				newSynth = Synth(defMap[slot], args, targetNode, addAct);
+				NodeWatcher.register(newSynth);
+				tr[\fxSynths][slot] = newSynth;
+				this.pushSync(force: true);
+			};
+		}.value;
+	}
+
+	*freeNestedSynths { |item|
+		if(item.isNil) { ^this };
+		if(item.isKindOf(Synth) or: { item.isKindOf(Group) }) {
+			if(item.nodeID.notNil) { freedDesignIds.add(item.nodeID) };
+			try { item.free } {};
+		} {
+			if(item.isKindOf(Collection)) {
+				item.do { |sub| this.freeNestedSynths(sub) };
+			};
+		};
+	}
+
+	*clearDesignSynth {
+		var env = currentEnvironment;
+		var designTrackIds = List.new;
+
+		try { ScStepSeq.onDesignStopped } {};
+
+		// 1. Stop any Design GUI/polling routines
+		if(env.notNil) {
+			[\guiRoutine, \pollRoutine, \meterRoutine, \animRoutine, \updateRoutine].do { |rsym|
+				if(env[rsym].notNil) {
+					try { env[rsym].stop } {};
+					env[rsym] = nil;
+				};
+			};
+		};
+
+		// 2. Close all Design GUI windows (both known symbols and any Window instance in currentEnvironment)
+		if(env.notNil) {
+			var winKeys = IdentitySet.new;
+			[\mainWin, \surWin, \win, \guiWin, \synthWin, \designWin].do { |wSym|
+				if(env[wSym].notNil) { winKeys.add(wSym) };
+			};
+			env.keysValuesDo { |k, v|
+				if(v.notNil and: { v.class.name == \Window or: { v.respondsTo(\isClosed) and: { v.respondsTo(\close) } } }) {
+					winKeys.add(k);
+				};
+			};
+			winKeys.do { |wSym|
+				var w = env[wSym];
+				env[wSym] = nil;
+				if(w.notNil) {
+					defer {
+						try { if(w.isClosed.not) { w.close } } {};
+					};
+				};
+			};
+		};
+
+		// 3. Free all MIDIdefs
+		try { MIDIdef.freeAll } {};
+
+		if(env.notNil) {
+			// 4. Release/free active note arrays & voice slots
+			if(env[\releaseAll].notNil) { try { env[\releaseAll].value } {} };
+			[\notes, \zoneNotes, \activeNotes, \voices, \polyNotes].do { |nsym|
+				if(env[nsym].notNil) {
+					this.freeNestedSynths(env[nsym]);
+					env[nsym] = nil;
+				};
 			};
 
-			newSynth = Synth(defMap[slot], args, targetNode, addAct);
-			NodeWatcher.register(newSynth);
-			tr[\fxSynths][slot] = newSynth;
-			this.pushSync(force: true);
-		}.value;
+			// 5. Free monophonic synths, FX synths, and groups
+			[\subSynth, \saturnSynth, \monoSynth, \leadSynth, \droneSynth, \synth,
+			 \fxSynth, \masterFx, \masterSynth, \globalFx, \outSynth, \limiterSynth,
+			 \celestialFx, \ancientFx, \reverbSynth, \delaySynth,
+			 \synthGroup, \fxGroup, \masterGroup, \sourceGroup].do { |sym|
+				var node = env[sym];
+				if(node.notNil) {
+					if(node.respondsTo(\nodeID) and: { node.nodeID.notNil }) {
+						freedDesignIds.add(node.nodeID);
+					};
+					try { node.free } {};
+					env[sym] = nil;
+				};
+			};
+
+			// 6. Free control buses dictionary (~buses)
+			if(env[\buses].notNil) {
+				try {
+					env[\buses].do { |b|
+						if(b.isKindOf(Bus)) { try { b.free } {} };
+					};
+				} {};
+				env[\buses] = nil;
+			};
+
+			// 7. Free Design audio buses (preserving ~synthBus if shared with Compose)
+			[\celestialBus, \ancientBus, \masterBus, \fxBus, \cavernaBus,
+			 \reverbBus, \delayBus, \modBus, \auxBus].do { |bsym|
+				var b = env[bsym];
+				if(b.isKindOf(Bus)) {
+					try { b.free } {};
+					env[bsym] = nil;
+				};
+			};
+
+			// 8. Clear Design state dictionaries
+			[\cc, \ccVals, \ui, \zoneRanges, \patchState, \saturnNote, \releaseAll].do { |dsym|
+				env[dsym] = nil;
+			};
+		};
+
+		// 9. Clear Design subtractive fallback Ndef if running
+		if(server.notNil) {
+			var ndefDict = Ndef.dictFor(server);
+			if(ndefDict.notNil and: { ndefDict[\subtractiveDesign].notNil }) {
+				try { Pbindef(\subtractiveDesignSeq).stop; Pbindef(\subtractiveDesignSeq).clear; } {};
+				try { Ndef(\subtractiveDesign).clear(0.15); } {};
+			};
+		};
+
+		// 10. Remove all Design tracks from mixer and notify IDE
+		tracks.keysValuesDo { |tid, tr|
+			if(tr[\kind] == "design" or: { tid == 'ndef:subtractiveDesign' }) {
+				designTrackIds.add(tid);
+			};
+		};
+		designTrackIds.do { |tid|
+			this.removeTrack(tid, restoreRouting: false);
+		};
+		this.pushSync(force: true);
+		if(ScIDE.connected) {
+			ScIDE.send(\perfMixerDesignCleared, ["ok"]);
+		};
 	}
 
 	*stopTrack { |idStr|
@@ -798,14 +1253,23 @@ ScPerfMixer {
 		var tr = tracks[id];
 		var sName = idStr.asString;
 
+		if(sName == "design" or: { sName == "design:*" } or: { sName == "clear_design" }) {
+			this.clearDesignSynth;
+			^this;
+		};
+
 		if(tr.notNil) {
 			var kind = tr[\kind];
 			if(kind == "ndef" or: { kind == "submix" }) {
 				var proxy = tr[\proxy];
+				if(id == 'ndef:subtractiveDesign') {
+					this.clearDesignSynth;
+					^this;
+				};
 				if(proxy.notNil) {
 					proxy.objects.do { |ctrl|
 						var src = ctrl.tryPerform(\source);
-						if(src.isKindOf(Pbindef)) {
+						if(src.isKindOf(Pbindef) or: { src.isKindOf(PbindProxy) }) {
 							try { src.stop } {};
 						};
 					};
@@ -821,30 +1285,8 @@ ScPerfMixer {
 					};
 				} {
 					if(kind == "design") {
-						var env = currentEnvironment;
-						try { MIDIdef.freeAll } {};
-						if(env[\releaseAll].notNil) { try { env[\releaseAll].value } {} };
-						if(env[\notes].notNil) {
-							try {
-								env[\notes].do { |item|
-									if(item.notNil) {
-										if(item.isKindOf(Collection)) {
-											item.do { |sn| if(sn.notNil) { try { sn.free } {} } };
-										} {
-											try { item.free } {};
-										};
-									};
-								};
-							} {};
-						};
-						[\subSynth, \monoSynth, \leadSynth, \droneSynth, \synth,
-						 \fxSynth, \masterFx, \celestialFx, \ancientFx, \reverbSynth, \delaySynth,
-						 \synthGroup, \fxGroup, \masterGroup, \sourceGroup].do { |sym|
-							if(env[sym].notNil) { try { env[sym].free } {}; env[sym] = nil };
-						};
-						[\mainWin, \surWin, \win, \guiWin, \synthWin].do { |wSym|
-							if(env[wSym].notNil) { try { env[wSym].close } {}; env[wSym] = nil };
-						};
+						this.clearDesignSynth;
+						^this;
 					};
 				};
 			};
@@ -854,8 +1296,16 @@ ScPerfMixer {
 		};
 
 		// Fallback by prefix if track already vanished
+		if(sName.beginsWith("design:")) {
+			this.clearDesignSynth;
+			^this;
+		};
 		if(sName.beginsWith("ndef:")) {
 			var key = sName.copyToEnd(5).asSymbol;
+			if(key == \subtractiveDesign) {
+				this.clearDesignSynth;
+				^this;
+			};
 			try { Ndef(key).fadeTime = 1.5; Ndef(key).clear(1.5); } {};
 		};
 		if(sName.beginsWith("pbindef:")) {
@@ -882,7 +1332,12 @@ ScPerfMixer {
 				fx[\comp].tryPerform(\nodeID) ? -1,
 				fx[\delay].tryPerform(\nodeID) ? -1,
 				fx[\reverb].tryPerform(\nodeID) ? -1,
-				fx[\filter].tryPerform(\nodeID) ? -1
+				fx[\filter].tryPerform(\nodeID) ? -1,
+				fx[\stutter].tryPerform(\nodeID) ? -1,
+				fx[\spectral].tryPerform(\nodeID) ? -1,
+				fx[\pitch].tryPerform(\nodeID) ? -1,
+				fx[\gate].tryPerform(\nodeID) ? -1,
+				fx[\reson].tryPerform(\nodeID) ? -1
 			]
 		};
 
@@ -896,6 +1351,299 @@ ScPerfMixer {
 	}
 
 	*debugTracks { ^tracks }
+	*debugRecHistory { ^recHistory }
+
+	// ========================================================================
+	// Multitrack Performance Recording (DiskOut per voice + Master Mix)
+	// ========================================================================
+
+	*sanitizeFileName { |str|
+		var out = "";
+		str.asString.do { |ch|
+			if(ch.isAlphaNum or: { ch == $_ } or: { ch == $- }) {
+				out = out ++ ch;
+			} {
+				out = out ++ "_";
+			};
+		};
+		if(out.isEmpty) { out = "track" };
+		^out;
+	}
+
+	*startRecording { |dirPath|
+		if(server.isNil or: { server.serverRunning.not }) {
+			this.pushRecState(\perfMixerRecState);
+			^false;
+		};
+		if(isRecording) {
+			this.pushRecState(\perfMixerRecState);
+			^true;
+		};
+		if(dirPath.isNil or: { dirPath.asString.isEmpty }) { ^false };
+
+		this.ensureSynthDefs;
+		this.ensureGroups;
+
+		recDir = dirPath.asString.replace("\\", "/");
+		if(recDir.endsWith("/")) { recDir = recDir.copyRange(0, recDir.size - 2) };
+		File.mkdir(recDir);
+		recStartTime = Main.elapsedTime;
+		recSampleRate = (server.sampleRate ? 48000).asFloat;
+		recTakeCounter = 0;
+		recTrackActive = IdentityDictionary.new;
+		recMasterActive = nil;
+		recHistory = List.new;
+		isRecording = true;
+
+		this.startMasterRecording;
+
+		// Attach recorders to all currently active tracks immediately (offset = 0)
+		tracks.values.asArray.sort { |a, b| a[\meterId] < b[\meterId] }.do { |tr|
+			this.startTrackRecording(tr[\id], tr);
+		};
+
+		this.pushRecState(\perfMixerRecState);
+		^true;
+	}
+
+	*startMasterRecording {
+		var offsetSec, takeIdx, rawPath, buf, recSynth, entry, ctrl, closeBufOnce;
+		if(isRecording.not or: { server.isNil } or: { server.serverRunning.not }) { ^this };
+		if(recMasterActive.notNil) {
+			this.stopRecEntry(recMasterActive);
+			recMasterActive = nil;
+		};
+
+		offsetSec = (Main.elapsedTime - recStartTime).max(0.0);
+		takeIdx = recTakeCounter;
+		recTakeCounter = recTakeCounter + 1;
+
+		rawPath = recDir ++ "/raw_" ++ takeIdx.asString.padLeft(2, "0") ++ "_master_mix.wav";
+		buf = Buffer.new(server, 65536, 2);
+		recSynth = Synth.basicNew(\scPerfMixerRec2, server);
+		NodeWatcher.register(recSynth);
+
+		entry = (
+			takeIdx: takeIdx,
+			id: \master_mix,
+			label: "master_mix",
+			kind: "master",
+			rawPath: rawPath,
+			offsetSec: offsetSec,
+			startElapsed: Main.elapsedTime,
+			endElapsed: nil,
+			numChannels: 2,
+			sampleRate: recSampleRate,
+			buf: buf,
+			synth: recSynth,
+			started: false,
+			cancelled: false,
+			closed: false
+		);
+
+		closeBufOnce = {
+			if(entry[\closed].not) {
+				entry[\closed] = true;
+				if(ctrl.notNil) { ctrl.remove; ctrl = nil };
+				if(buf.notNil) { try { buf.close({ |b| b.freeMsg }) } {} };
+			};
+		};
+		entry[\closeFn] = closeBufOnce;
+
+		ctrl = SimpleController(recSynth)
+			.put(\n_go, {
+				entry[\started] = true;
+				if(entry[\cancelled]) {
+					try { recSynth.free } {};
+				};
+			})
+			.put(\n_end, {
+				if(entry[\endElapsed].isNil) { entry[\endElapsed] = Main.elapsedTime };
+				defer({ closeBufOnce.value }, 0.03);
+			});
+
+		recMasterActive = entry;
+		recHistory.add(entry);
+
+		// Add at very tail of RootNode(server) so it captures all voices & Ndef monitors on bus 0
+		buf.alloc({
+			buf.writeMsg(rawPath, "wav", "float", 0, 0, true, {
+				recSynth.newMsg(RootNode(server), [\bus, 0, \bufnum, buf.bufnum], \addToTail)
+			})
+		});
+	}
+
+	*startTrackRecording { |id, tr|
+		var offsetSec, takeIdx, safeLabel, rawPath, numCh, defName, buf, recSynth, entry, ctrl, closeBufOnce;
+		if(isRecording.not or: { server.isNil } or: { server.serverRunning.not }) { ^this };
+		if(tr.isNil or: { tr[\coreSynth].isNil }) { ^this };
+
+		// Stop any previous recorder for the same track id
+		if(recTrackActive[id].notNil) {
+			this.stopTrackRecording(id);
+		};
+
+		offsetSec = (Main.elapsedTime - recStartTime).max(0.0);
+		takeIdx = recTakeCounter;
+		recTakeCounter = recTakeCounter + 1;
+
+		safeLabel = this.sanitizeFileName(tr[\label]);
+		rawPath = recDir ++ "/raw_" ++ takeIdx.asString.padLeft(2, "0") ++ "_" ++ safeLabel ++ ".wav";
+		numCh = tr[\numChannels].clip(1, 2);
+		defName = if(numCh == 1) { \scPerfMixerRec1 } { \scPerfMixerRec2 };
+
+		buf = Buffer.new(server, 65536, numCh);
+		recSynth = Synth.basicNew(defName, server);
+		NodeWatcher.register(recSynth);
+
+		entry = (
+			takeIdx: takeIdx,
+			id: id,
+			label: tr[\label].asString,
+			kind: tr[\kind].asString,
+			rawPath: rawPath,
+			offsetSec: offsetSec,
+			startElapsed: Main.elapsedTime,
+			endElapsed: nil,
+			numChannels: numCh,
+			sampleRate: recSampleRate,
+			buf: buf,
+			synth: recSynth,
+			started: false,
+			cancelled: false,
+			closed: false
+		);
+
+		closeBufOnce = {
+			if(entry[\closed].not) {
+				entry[\closed] = true;
+				if(ctrl.notNil) { ctrl.remove; ctrl = nil };
+				if(buf.notNil) { try { buf.close({ |b| b.freeMsg }) } {} };
+			};
+		};
+		entry[\closeFn] = closeBufOnce;
+
+		ctrl = SimpleController(recSynth)
+			.put(\n_go, {
+				entry[\started] = true;
+				if(entry[\cancelled]) {
+					try { recSynth.free } {};
+				};
+			})
+			.put(\n_end, {
+				if(entry[\endElapsed].isNil) { entry[\endElapsed] = Main.elapsedTime };
+				defer({ closeBufOnce.value }, 0.03);
+			});
+
+		recTrackActive[id] = entry;
+		recHistory.add(entry);
+
+		// Place strictly after coreSynth so we capture post-FX, post-fader, post-pan audio
+		buf.alloc({
+			buf.writeMsg(rawPath, "wav", "float", 0, 0, true, {
+				recSynth.newMsg(tr[\coreSynth], [\bus, tr[\busIndex], \bufnum, buf.bufnum], \addAfter)
+			})
+		});
+
+		this.pushRecState(\perfMixerRecState);
+	}
+
+	*stopRecEntry { |entry|
+		var syn;
+		if(entry.isNil) { ^this };
+		entry[\cancelled] = true;
+		if(entry[\endElapsed].isNil) { entry[\endElapsed] = Main.elapsedTime };
+		syn = entry[\synth];
+		if(syn.notNil and: { syn.isPlaying }) {
+			try { syn.free } {};
+		};
+		// Safety fallback to ensure buffer is always closed & freed even if /n_end already passed or never arrives
+		defer({
+			if(entry[\closed].not) {
+				entry[\closeFn].value;
+			};
+		}, 0.12);
+	}
+
+	*stopTrackRecording { |id|
+		var entry = recTrackActive.removeAt(id);
+		if(entry.notNil) {
+			this.stopRecEntry(entry);
+		};
+	}
+
+	*closeAllActiveRecorders {
+		recTrackActive.keys.copy.do { |id|
+			this.stopTrackRecording(id);
+		};
+		if(recMasterActive.notNil) {
+			this.stopRecEntry(recMasterActive);
+			recMasterActive = nil;
+		};
+	}
+
+	*abortRecordingOnServerQuit {
+		isRecording = false;
+		recTrackActive.do { |entry|
+			entry[\cancelled] = true;
+			entry[\closed] = true;
+			if(entry[\endElapsed].isNil) { entry[\endElapsed] = Main.elapsedTime };
+		};
+		recTrackActive.clear;
+		if(recMasterActive.notNil) {
+			recMasterActive[\cancelled] = true;
+			recMasterActive[\closed] = true;
+			if(recMasterActive[\endElapsed].isNil) { recMasterActive[\endElapsed] = Main.elapsedTime };
+			recMasterActive = nil;
+		};
+		this.pushRecState(\perfMixerRecStopped);
+	}
+
+	*stopRecording {
+		if(isRecording.not) {
+			this.pushRecState(\perfMixerRecStopped);
+			^this;
+		};
+		isRecording = false;
+		this.closeAllActiveRecorders;
+		// Allow scsynth ~0.25s to complete /b_close + /b_free and flush WAV headers
+		defer({
+			this.pushRecState(\perfMixerRecStopped);
+		}, 0.25);
+	}
+
+	*recHistoryPayload {
+		var now = Main.elapsedTime;
+		^recHistory.asArray.collect { |e|
+			var endT = e[\endElapsed] ? now;
+			var dur = (endT - e[\startElapsed]).max(0.0);
+			[
+				e[\takeIdx].asInteger,
+				e[\id].asString,
+				e[\label].asString,
+				e[\kind].asString,
+				e[\rawPath].asString,
+				e[\offsetSec].asFloat,
+				dur.asFloat,
+				e[\numChannels].asInteger,
+				e[\sampleRate].asFloat
+			]
+		};
+	}
+
+	*pushRecState { |selector = \perfMixerRecState|
+		var payload;
+		if(this.isIDEProcess.not) { ^this };
+		payload = [
+			if(isRecording) { 1 } { 0 },
+			recDir.asString,
+			if(isRecording) { (Main.elapsedTime - recStartTime).max(0.0) } { 0.0 },
+			this.recHistoryPayload
+		];
+		if(ScIDE.connected) {
+			ScIDE.send(selector, payload);
+		};
+	}
 
 	// ScIDE.request entry points
 	*requestInit { |id, data|
@@ -928,5 +1676,17 @@ ScPerfMixer {
 
 	*requestStopTrack { |id, data|
 		this.stopTrack(data.asString);
+	}
+
+	*requestClearDesign { |id, data|
+		this.clearDesignSynth;
+	}
+
+	*requestStartRec { |id, data|
+		this.startRecording(data.asString);
+	}
+
+	*requestStopRec { |id, data|
+		this.stopRecording;
 	}
 }

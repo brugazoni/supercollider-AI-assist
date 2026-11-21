@@ -400,7 +400,7 @@ QSize Style::sizeFromContents(ContentsType type, const QStyleOption* option, con
 
     switch (type) {
     case QStyle::CT_TabBarTab:
-        return contentsSize; //+ QSize(10, 10);
+        return contentsSize + QSize(5, 0);
     case QStyle::CT_ToolButton:
         return contentsSize + QSize(10, 10);
     default:

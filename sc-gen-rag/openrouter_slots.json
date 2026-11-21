@@ -1,0 +1,26 @@
+{
+    "better_model": "openai/gpt-6.1-sol",
+    "fast_model": "openai/gpt-6-luna",
+    "x_append_modes": {
+        "append": {
+            "active_slot": 0,
+            "better_model": "openai/gpt-6.1-sol",
+            "fast_model": "openai/gpt-6-luna"
+        },
+        "compose": {
+            "active_slot": -1,
+            "better_model": "openai/gpt-6.1-sol",
+            "fast_model": "openai/gpt-6-luna"
+        },
+        "design": {
+            "active_slot": -1,
+            "better_model": "openai/gpt-6.1-sol",
+            "fast_model": "openai/gpt-6-luna"
+        },
+        "generate": {
+            "active_slot": -1,
+            "better_model": "openai/gpt-6.1-sol",
+            "fast_model": "openai/gpt-6-luna"
+        }
+    }
+}

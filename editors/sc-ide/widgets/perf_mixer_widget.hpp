@@ -16,12 +16,14 @@
 #include <QFrame>
 #include <QHash>
 #include <QHBoxLayout>
+#include <QJsonArray>
 #include <QLabel>
 #include <QMap>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSlider>
 #include <QSplitter>
+#include <QTabWidget>
 #include <QTimer>
 #include <QUdpSocket>
 #include <QWidget>
@@ -48,6 +50,11 @@ struct PerfTrackState {
     int compNodeId = -1;
     int delayNodeId = -1;
     int revNodeId = -1;
+    int stutterNodeId = -1;
+    int spectralNodeId = -1;
+    int pitchNodeId = -1;
+    int gateNodeId = -1;
+    int resonNodeId = -1;
 
     // Core channel strip
     float volumeDb = 0.0f; // -60.0 (-inf) .. +12.0
@@ -95,6 +102,46 @@ struct PerfTrackState {
     float revPreDelayMs = 15.0f;
     float revLowCutHz = 120.0f;
     float revMix = 0.30f;
+
+    // Creative FX 1: Stutter / Micro-Looper
+    bool stutterEnabled = false;
+    bool stutterHold = false;
+    float stutterSliceMs = 125.0f;
+    float stutterRate = 1.0f;
+    float stutterJitter = 0.0f;
+    float stutterMix = 1.0f;
+
+    // Creative FX 2: Spectral Freeze / Smear
+    bool spectralEnabled = false;
+    bool spectralFreeze = false;
+    float spectralSmear = 0.25f;
+    float spectralScramble = 0.0f;
+    float spectralToneHz = 8000.0f;
+    float spectralMix = 0.60f;
+
+    // Creative FX 3: Pitch / Freq Shifter + Shimmer
+    bool pitchEnabled = false;
+    float pitchSemis = 12.0f;
+    float pitchFreqShiftHz = 0.0f;
+    float pitchDisp = 0.10f;
+    float pitchFeedback = 0.25f;
+    float pitchMix = 0.40f;
+
+    // Creative FX 4: Gate / Tremolo / Auto-Pan / Ring-Mod
+    bool gateEnabled = false;
+    int gateMode = 0; // 0=Gate, 1=Trem, 2=Pan, 3=Ring
+    float gateRateHz = 4.0f;
+    float gateDepth = 0.80f;
+    float gateDuty = 0.50f;
+    float gateChaos = 0.0f;
+
+    // Creative FX 5: Modal Resonator
+    bool resonEnabled = false;
+    int resonMode = 0; // 0=Minor, 1=Major, 2=5ths, 3=Metal
+    float resonPitchMidi = 57.0f;
+    float resonDecaySec = 0.60f;
+    float resonSweep = 0.15f;
+    float resonMix = 0.45f;
 
     // Metering
     float peakL = 0.0f;
@@ -193,7 +240,7 @@ private:
     QString mTrackId;
     QLabel* mBadgeLabel;
     QLabel* mNameLabel;
-    QPushButton* mFxBtns[5]; // FLT, DST, CMP, DLY, REV
+    QPushButton* mFxBtns[10]; // Core: FLT, DST, CMP, DLY, REV | Creative: STT, SPC, PIT, GAT, RES
     MixerRotaryKnob* mPanKnob;
     QSlider* mFader;
     StereoLevelMeter* mMeter;
@@ -209,6 +256,7 @@ class MixerFxInspector : public QWidget {
 public:
     explicit MixerFxInspector(QWidget* parent = nullptr);
     void setTrack(const PerfTrackState* state);
+    void showCreativeTab(bool creative);
 
 signals:
     void fxToggleRequested(const QString& trackId, const QString& fxSlot, bool enable);
@@ -221,12 +269,18 @@ private:
     QWidget* createCompCard();
     QWidget* createDelayCard();
     QWidget* createRevCard();
+    QWidget* createStutterCard();
+    QWidget* createSpectralCard();
+    QWidget* createPitchCard();
+    QWidget* createGateCard();
+    QWidget* createResonCard();
 
     QString mTrackId;
     bool mUpdatingUi = false;
     QLabel* mHeaderLabel;
-    QScrollArea* mCardsScroll;
-    QWidget* mCardsContainer;
+    QTabWidget* mFxTabs;
+    QWidget* mCoreContainer;
+    QWidget* mCreativeContainer;
     QLabel* mEmptyLabel;
 
     // Filter controls
@@ -269,6 +323,58 @@ private:
     MixerRotaryKnob* mRevPreKnob;
     MixerRotaryKnob* mRevLowCutKnob;
     MixerRotaryKnob* mRevMixKnob;
+
+    // Creative 1: Stutter controls
+    QPushButton* mStutterEnableBtn;
+    QPushButton* mStutterHoldBtn;
+    MixerRotaryKnob* mStutterSliceKnob;
+    MixerRotaryKnob* mStutterRateKnob;
+    MixerRotaryKnob* mStutterJitterKnob;
+    MixerRotaryKnob* mStutterMixKnob;
+
+    // Creative 2: Spectral controls
+    QPushButton* mSpectralEnableBtn;
+    QPushButton* mSpectralFreezeBtn;
+    MixerRotaryKnob* mSpectralSmearKnob;
+    MixerRotaryKnob* mSpectralScrambleKnob;
+    MixerRotaryKnob* mSpectralToneKnob;
+    MixerRotaryKnob* mSpectralMixKnob;
+
+    // Creative 3: Pitch / Shimmer controls
+    QPushButton* mPitchEnableBtn;
+    MixerRotaryKnob* mPitchSemisKnob;
+    MixerRotaryKnob* mPitchFreqKnob;
+    MixerRotaryKnob* mPitchDispKnob;
+    MixerRotaryKnob* mPitchFbKnob;
+    MixerRotaryKnob* mPitchMixKnob;
+
+    // Creative 4: Gate / Mod controls
+    QPushButton* mGateEnableBtn;
+    QComboBox* mGateModeCombo;
+    MixerRotaryKnob* mGateRateKnob;
+    MixerRotaryKnob* mGateDepthKnob;
+    MixerRotaryKnob* mGateDutyKnob;
+    MixerRotaryKnob* mGateChaosKnob;
+
+    // Creative 5: Modal Resonator controls
+    QPushButton* mResonEnableBtn;
+    QComboBox* mResonModeCombo;
+    MixerRotaryKnob* mResonPitchKnob;
+    MixerRotaryKnob* mResonDecayKnob;
+    MixerRotaryKnob* mResonSweepKnob;
+    MixerRotaryKnob* mResonMixKnob;
+};
+
+struct PerfRecTrackInfo {
+    int takeIdx = 0;
+    QString id;
+    QString label;
+    QString kind;
+    QString rawPath;
+    double offsetSec = 0.0;
+    double durationSec = 0.0;
+    int numChannels = 2;
+    double sampleRate = 48000.0;
 };
 
 class PerfMixerWidget : public QWidget {
@@ -276,17 +382,48 @@ class PerfMixerWidget : public QWidget {
 public:
     explicit PerfMixerWidget(ScProcess* scLang, ScServer* scServer, QWidget* parent = nullptr);
 
+    static QString defaultMultitrackBufferDir();
+    QString multitrackBufferDir() const;
+    void setMultitrackBufferDir(const QString& dir);
+
+    bool isMultitrackRecording() const { return mRecActive; }
+    bool hasPendingMultitrackRecordings() const;
+
+    void startMultitrackRecording();
+    void stopMultitrackRecording();
+    void toggleMultitrackRecording();
+    void showBufferLocationDialog(QWidget* parent = nullptr);
+    bool promptAndSaveMultitrackBuffer(QWidget* parent = nullptr, bool isShutdown = false);
+    void prepareShutdownRecording();
+    void handleIdeShutdown();
+    void requestClearDesignSynth();
+
+signals:
+    void multitrackRecordingChanged(bool recording);
+    void multitrackBufferAvailabilityChanged(bool hasBuffer);
+    void multitrackSessionStarted(const QString& sessionDir, qint64 startedEpochMs);
+    void multitrackSessionStopped(const QString& sessionDir);
+    void designSynthCleared();
+
 public slots:
     void onXAppendEvaluated(const QString& mode, int promptIndex, const QString& code);
+    void ensureMultitrackRecordingForXAppend();
 
 private slots:
     void onScLangResponse(const QString& selector, const QString& data);
     void onServerRunningChanged(bool running, const QString& hostName, int port, bool unresponsive);
     void onMeterDatagrams();
     void onMeterDecayTick();
+    void onRecElapsedTick();
 
 private:
     void handleSyncPayload(const QString& yamlData);
+    void handleRecStatePayload(const QString& yamlData, bool isStopped);
+    void updateRecUi();
+    void cleanupSessionBufferDir();
+    QVector<PerfRecTrackInfo> collectAllSessionTracks(QJsonArray* outTranscripts = nullptr) const;
+    bool exportMultitrackToDirectory(const QString& destDir, QWidget* parent);
+    QString buildExportFileName(const PerfRecTrackInfo& info) const;
     void rebuildStripsLayout();
     void selectTrack(const QString& trackId);
     void applySoloDims();
@@ -306,10 +443,23 @@ private:
     bool mMixerEnabled = true;
     QString mSelectedTrackId;
 
+    // Multitrack Recording state
+    bool mRecActive = false;
+    bool mRecStopPending = false;
+    bool mRecBufferSaved = false;
+    bool mPendingXAppendRec = false;
+    qint64 mRecStartedMs = 0;
+    QString mRecSessionDir;
+    QVector<PerfRecTrackInfo> mRecTracks;
+    QTimer* mRecElapsedTimer = nullptr;
+
     QLabel* mCountLabel;
     QPushButton* mEnableBtn;
+    QPushButton* mRecBtn;
+    QPushButton* mSaveRecBtn;
     QPushButton* mClearSoloBtn;
     QPushButton* mResetAllBtn;
+    QPushButton* mClearDesignBtn = nullptr;
     QPushButton* mFxToggleBtn;
     QPushButton* mSyncBtn;
     QLabel* mMasterVolLabel;

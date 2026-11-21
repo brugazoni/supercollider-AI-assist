@@ -8,14 +8,11 @@ def mock_llm_client(monkeypatch):
         def __init__(self, *args, **kwargs):
             pass
         def generate(self, prompt, sys_prompt, *args, **kwargs):
-            if "TASK: Output the UPDATED composition state" in prompt:
-                return "Mocked state update", {"tokens": 10}
-            return "(SinOsc.ar).play", {"tokens": 50}
+            return "(\nNdef(\\testTone, { SinOsc.ar(440) * 0.1 ! 2 }).play;\n)", {"tokens": 50}
             
     import gui_backend
     monkeypatch.setattr(gui_backend, '_resolve_model', lambda x: ("mock", "mock-model"))
     
-    # We must patch the LLMClient inside the function scope or globally
     import sys
     import types
     fake_module = types.ModuleType("llm_engine")
@@ -39,7 +36,7 @@ def test_append_returns_code(mock_llm_client, capture_daemon_stdout, monkeypatch
         "use_kb": False
     })
     
-    assert res["code"] == "(SinOsc.ar).play"
+    assert "Ndef(\\testTone" in res["code"]
     assert "last_stats" in res
 
 
@@ -49,26 +46,23 @@ def test_append_with_composition_state_caching(mock_llm_client, capture_daemon_s
     monkeypatch.setattr(gui_backend, 'utils', type('obj', (object,), {'append_to_session_log': lambda *args, **kwargs: None}))
     monkeypatch.setattr(gui_backend, '_read_scd', lambda x: "")
     
-    # Pre-populate cache
-    gui_backend._composition_states["test.scd"] = "Cached State"
+    # Pre-populate cache with an existing Ndef
+    gui_backend._composition_states["test.scd"] = "Active Ndefs:\n- \\cachedPad"
     
-
-    # Check what the mock received. Since we don't have easy spy access, 
-    # we can just test the return value which includes new_composition_state
-    # Wait, new_composition_state returns the OLD state before the background update
-    # In cmd_append: 
-    # return {"code": code, "new_composition_state": composition_state, "last_stats": stats_dict}
-    # It should return "Cached State" not "Old State"
     res = gui_backend.cmd_append({
         "prompt": "test",
         "active_file": "test.scd",
-        "composition_state": "Active Ndefs: \\kick",
+        "composition_state": "Active Ndefs:\n- \\kick",
+        "use_kb": False,
     })
     
-    assert res["new_composition_state"] == "Cached State"
+    # Should preserve the cached state (\cachedPad) rather than the overridden payload (\kick), plus add \testTone
+    assert "\\cachedPad" in res["new_composition_state"]
+    assert "\\testTone" in res["new_composition_state"]
+    assert "\\kick" not in res["new_composition_state"]
 
 
-def test_append_fires_background_state_update(mock_llm_client, capture_daemon_stdout, monkeypatch):
+def test_append_fires_deterministic_state_update(mock_llm_client, capture_daemon_stdout, monkeypatch):
     import gui_backend
     monkeypatch.setattr(gui_backend, 'config', type('obj', (object,), {'AVAILABLE_MODELS': {}}))
     monkeypatch.setattr(gui_backend, 'utils', type('obj', (object,), {'append_to_session_log': lambda *args, **kwargs: None}))
@@ -82,8 +76,5 @@ def test_append_fires_background_state_update(mock_llm_client, capture_daemon_st
         "use_kb": False
     })
     
-    # The background thread updates the state
-    time.sleep(0.5)
-    
     assert "test2.scd" in gui_backend._composition_states
-    assert gui_backend._composition_states["test2.scd"] == "Mocked state update"
+    assert "\\testTone" in gui_backend._composition_states["test2.scd"]

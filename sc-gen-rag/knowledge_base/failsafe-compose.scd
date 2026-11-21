@@ -16692,3 +16692,322 @@ s.waitForBoot({
     Tdef(\masterScore).play;
 });
 )
+
+
+// Source: session_2026-11-19_13-43-47
+// MODE: compose
+// THEME: Resumo: Entre 14h15 e 15h00 de 05/06/2026, 15% das requisições de autenticação falharam com HTTP 503. Causa raiz: nova consulta liberada sem fechamento de co...
+(
+s.waitForBoot({
+    ~enableRecording = false;
+    if (~synthBus.isNil) { ~synthBus = Bus.audio(s, 2); };
+
+    SynthDef(\safetyLimiter, {
+        var sig = In.ar(0, 2);
+        sig = LeakDC.ar(sig);
+        sig = Limiter.ar(sig, 0.85, 0.01);
+        ReplaceOut.ar(0, sig);
+    }).add;
+    s.sync;
+    ServerTree.add({ Synth.tail(RootNode(s), \safetyLimiter) });
+    if (s.serverRunning) { Synth.tail(RootNode(s), \safetyLimiter); };
+
+    SynthDef(\redisPoolTick, { |out=0, freq=440, amp=0.1, pan=0, decay=0.2, grit=0.2|
+        var env = EnvGen.ar(Env.perc(0.001, decay, 1, -6), doneAction: 2);
+        var exc = (WhiteNoise.ar(grit) + SinOsc.ar(freq * 2, 0, 0.35)) * env;
+        var reson = Ringz.ar(exc, [freq, freq * 1.47, freq * 2.13], [decay, decay * 0.7, decay * 0.45]).sum;
+        Out.ar(out, Pan2.ar((reson + (exc * 0.2)).tanh, pan, amp));
+    }).add;
+
+    SynthDef(\redis503Burst, { |out=0, freq=180, amp=0.1, pan=0, dur=0.4, cutoff=1800|
+        var env = EnvGen.ar(Env.perc(0.003, dur.max(0.05), 1, -4), doneAction: 2);
+        var noise = BPF.ar(WhiteNoise.ar, freq * [1, 2.3], [0.25, 0.18]).sum * 5;
+        var tone = SinOsc.ar(freq + (SinOsc.ar(freq * 1.31) * freq * 0.08));
+        var sig = LPF.ar((noise + tone) * env, cutoff).tanh;
+        Out.ar(out, Pan2.ar(sig, pan, amp));
+    }).add;
+    s.sync;
+
+    Ndef(\redisPoolPressure, { |amp=0, pressure=0.2, cutoff=900|
+        var drift = LFNoise2.kr(0.12).range(0.94, 1.06);
+        var bed = (SinOsc.ar([47, 48.3] * drift, 0, 0.45) + Saw.ar([pressure * 83, pressure * 89], 0.07));
+        var filtered = LPF.ar(bed, cutoff);
+        Splay.ar(filtered, 0.35, amp);
+    });
+    Ndef(\redisAlertThreshold, { |amp=0, rate=2, edge=0.5|
+        var tick = Decay2.ar(K2A.ar(Impulse.kr(rate)), 0.003, 0.12);
+        var carrier = SinOsc.ar([880, 884] * (1 + (SinOsc.kr(0.17) * 0.004)));
+        Splay.ar(carrier * tick * edge, 0.7, amp);
+    });
+    Ndef(\incidentMix, {
+        var dry = In.ar(~synthBus, 2);
+        var bed = Ndef.ar(\redisPoolPressure, 2);
+        var alert = Ndef.ar(\redisAlertThreshold, 2);
+        dry + bed + alert;
+    });
+    Ndef(\incidentMix)[10] = \filter -> { |in|
+        FreeVerb2.ar(in[0], in[1], 1.0, 0.82, 0.22);
+    };
+    Ndef(\incidentMix)[11] = \filter -> { |in|
+        LPF.ar(in, 7800);
+    };
+    Ndef(\incidentMix).set(\wet10, 0.18, \wet11, 0.25);
+    Ndef(\incidentMix).play;
+    s.sync;
+
+    Pbindef(\redisPoolClicks,
+        \instrument, \redisPoolTick,
+        \out, ~synthBus,
+        \dur, Pseq([0.75, 0.25, 0.5, 0.25, 1], inf),
+        \freq, Pseq([440, 523, 392, 622, 440, 330], inf),
+        \decay, Pseq([0.18, 0.12, 0.28, 0.1], inf),
+        \grit, Pseq([0.12, 0.3, 0.16, 0.42], inf),
+        \amp, 0.09,
+        \pan, Pwhite(-0.7, 0.7)
+    );
+    Pbindef(\redis503Calls,
+        \instrument, \redis503Burst,
+        \out, ~synthBus,
+        \dur, Pseq([0.5, 0.25, 0.25, 1.25], inf),
+        \freq, Pseq([174, 233, 155, 311, 196], inf),
+        \dur, Pseq([0.3, 0.12, 0.18, 0.55], inf),
+        \cutoff, Pseq([1200, 2400, 900, 3100], inf),
+        \amp, 0.08,
+        \pan, Pwhite(-0.85, 0.85)
+    );
+
+    Tdef(\masterScore, {
+        0.5.wait;
+        "0:00 - [Cue 1: pool in quiet operation; a low, contained hum]".postln;
+        Ndef(\redisPoolPressure).fadeTime = 3;
+        Ndef(\redisPoolPressure).xset(\amp, 0.11, \pressure, 0.2, \cutoff, 700);
+        Pbindef(\redisPoolClicks).play;
+        5.wait;
+
+        "0:05 - [Cue 2: new query released; connections accumulate]".postln;
+        Ndef(\redisPoolPressure).xset(\pressure, 0.55, \cutoff, 1400, \amp, 0.14);
+        Pbindef(\redisPoolClicks).set(\dur, Pseq([0.25, 0.25, 0.5, 0.125, 0.375], inf));
+        4.do { |i|
+            Pbindef(\redisPoolClicks).set(\grit, Pseq([0.16 + (i * 0.07), 0.34], inf));
+            Synth(\redisPoolTick, [\out, ~synthBus, \freq, [622, 740, 554, 830][i], \amp, 0.12, \decay, 0.16, \pan, [-0.7, 0.5, -0.25, 0.75][i]]);
+            2.wait;
+        };
+
+        "0:13 - [Cue 3: pool crosses 80%; threshold alert begins]".postln;
+        Ndef(\redisAlertThreshold).fadeTime = 1;
+        Ndef(\redisAlertThreshold).xset(\amp, 0.12, \rate, 2, \edge, 0.45);
+        Ndef(\redisPoolPressure).xset(\pressure, 0.82, \cutoff, 2300, \amp, 0.13);
+        Pbindef(\redis503Calls).play;
+        4.do { |i|
+            Ndef(\redisAlertThreshold).xset(\rate, 2 + (i * 0.7), \edge, 0.35 + (i * 0.12));
+            2.wait;
+        };
+
+        "0:21 - [Cue 4: 503 failures; abrupt bursts interrupt the pulse]".postln;
+        Pbindef(\redisPoolClicks).stop;
+        Ndef(\redisPoolPressure).xset(\pressure, 1.0, \cutoff, 3200, \amp, 0.1);
+        5.do { |i|
+            Synth(\redis503Burst, [\out, ~synthBus, \freq, [155, 233, 196, 311, 174][i], \amp, 0.13, \dur, 0.35, \cutoff, 900 + (i * 420), \pan, [-0.8, 0.6, -0.3, 0.75, 0][i]]);
+            1.5.wait;
+        };
+
+        "0:29 - [Cue 5: failures peak; complexity collapses to the stranded pool]".postln;
+        Pbindef(\redis503Calls).stop;
+        Ndef(\redisAlertThreshold).xset(\amp, 0.04, \rate, 0.7, \edge, 0.25);
+        Ndef(\redisPoolPressure).xset(\pressure, 0.95, \cutoff, 480, \amp, 0.16);
+        4.do { |i|
+            Ndef(\redisPoolPressure).xset(\cutoff, 480 + (i * 110), \pressure, 0.95 - (i * 0.06));
+            2.wait;
+        };
+
+        "0:37 - [Cue 6: context manager enforced; connections return cleanly]".postln;
+        Ndef(\redisAlertThreshold).xset(\amp, 0.08, \rate, 1.4, \edge, 0.3);
+        Ndef(\redisPoolPressure).xset(\pressure, 0.32, \cutoff, 1200, \amp, 0.11);
+        Pbindef(\redisPoolClicks).play;
+        Pbindef(\redisPoolClicks).set(\dur, Pseq([0.75, 0.5, 1, 0.5], inf), \grit, Pseq([0.12, 0.18], inf));
+        4.do { |i|
+            Ndef(\redisPoolPressure).xset(\pressure, 0.32 - (i * 0.045), \cutoff, 1200 - (i * 120));
+            2.wait;
+        };
+
+        "0:45 - [Cue 7: resolve on the opening pitch; alert becomes a memory]".postln;
+        Pbindef(\redisPoolClicks).stop;
+        Ndef(\redisAlertThreshold).xset(\amp, 0.025, \rate, 0.5, \edge, 0.2);
+        Ndef(\redisPoolPressure).xset(\pressure, 0.2, \cutoff, 700, \amp, 0.06);
+        Synth(\redisPoolTick, [\out, ~synthBus, \freq, 440, \amp, 0.09, \decay, 1.4, \grit, 0.08, \pan, 0]);
+        4.wait;
+
+        "0:49 - [Cue 8: extrinsic cut; monitoring rule remains]".postln;
+        Pbindef(\redisPoolClicks).stop;
+        Pbindef(\redisPoolClicks).clear;
+        Pbindef(\redis503Calls).stop;
+        Pbindef(\redis503Calls).clear;
+        Ndef(\redisPoolPressure).clear(2);
+        Ndef(\redisAlertThreshold).clear(2);
+        Ndef(\incidentMix).clear(2);
+        "Score Complete.".postln;
+        Tdef(\masterScore).stop;
+    });
+    Tdef(\masterScore).play;
+});
+)
+
+
+// Source: session_2026-11-21_16-34-55
+// MODE: compose
+// THEME: Fotografia macro de altíssima definição de uma orquídea lilás silvestre presa ao tronco musgoso de uma árvore na Mata Atlântica. Dezenas de gotículas esféric...
+(
+s.waitForBoot({
+    var scoreGroup;
+
+    ~enableRecording = false;
+    if (~synthBus.isNil) { ~synthBus = Bus.audio(s, 2); };
+
+    SynthDef(\safetyLimiter, {
+        var sig = In.ar(0, 2);
+        sig = LeakDC.ar(sig);
+        sig = Limiter.ar(sig, 0.85, 0.01);
+        ReplaceOut.ar(0, sig);
+    }).add;
+    s.sync;
+    ServerTree.add({ Synth.tail(RootNode(s), \safetyLimiter); });
+    if (s.serverRunning) { Synth.tail(RootNode(s), \safetyLimiter); };
+
+    SynthDef(\orquideaGota, { |out=0, freq=1800, amp=0.08, pan=0, decay=1.2, shine=0.5|
+        var env, exc, modes, sig;
+        env = EnvGen.ar(Env.perc(0.001, decay, 1, -5), doneAction: 2);
+        exc = Decay2.ar(Impulse.ar(0), 0.001, 0.025) * WhiteNoise.ar;
+        modes = DynKlank.ar(
+            Ref([[1, 2.71, 4.16, 6.8], [1, 0.55, 0.3, 0.16], [decay, decay * 0.7, decay * 0.5, decay * 0.3]]),
+            exc,
+            freq
+        );
+        sig = (modes * (1 + shine)).tanh * env * amp;
+        Out.ar(out, Pan2.ar(sig, pan));
+    }).add;
+
+    SynthDef(\orquideaToque, { |out=0, freq=240, amp=0.07, pan=0, decay=0.5, foldAmt=1.4|
+        var env, tone, rasp, sig;
+        env = EnvGen.ar(Env.perc(0.002, decay, 1, -7), doneAction: 2);
+        tone = SinOsc.ar(freq + (SinOsc.ar(freq * 2.17) * freq * 0.18));
+        rasp = BPF.ar(WhiteNoise.ar, freq * 5, 0.22) * 4;
+        sig = Fold.ar((tone + rasp * 0.14) * foldAmt, -0.8, 0.8);
+        sig = LPF.ar(sig, freq * 12) * env * amp;
+        Out.ar(out, Pan2.ar(sig, pan));
+    }).add;
+    s.sync;
+
+    Ndef(\orquideaBruma, { |amp=0, cutoff=1800, breath=0.12|
+        var n, shimmer, sig;
+        n = PinkNoise.ar(breath);
+        shimmer = SinOsc.ar([0.19, 0.23]).range(0.8, 1);
+        sig = LPF.ar(n, cutoff) * shimmer;
+        Splay.ar([sig, DelayC.ar(sig, 0.04, [0.013, 0.019])]) * amp;
+    });
+    Ndef(\orquideaSol, { |amp=0, freq=660, drift=0.08|
+        var partials, sig;
+        partials = SinOsc.ar([freq, freq * 2.01, freq * 3.97],
+            0, [0.5, 0.18, 0.07]).sum;
+        sig = LPF.ar(partials, 2200 + (SinOsc.kr(0.07).range(0, 900)));
+        Splay.ar([sig, sig * SinOsc.kr(drift).range(0.7, 1)]) * amp;
+    });
+
+    Ndef(\masterMix, {
+        var dry;
+        dry = In.ar(~synthBus, 2) + Ndef.ar(\orquideaBruma, 2) + Ndef.ar(\orquideaSol, 2);
+        dry;
+    });
+    Ndef(\masterMix)[10] = \filter -> { |in|
+        FreeVerb2.ar(in[0], in[1], 1.0, 0.82, 0.24);
+    };
+    Ndef(\masterMix)[11] = \filter -> { |in|
+        Limiter.ar(LeakDC.ar(in), 0.82, 0.02);
+    };
+    Ndef(\masterMix).set(\wet10, 0, \wet11, 0);
+    Ndef(\masterMix).play;
+    s.sync;
+
+    Pbindef(\orquideaGotas,
+        \instrument, \orquideaGota, \out, ~synthBus,
+        \dur, Pseq([0.34, 0.22, 0.48, 0.29, 0.62, 0.25], inf),
+        \freq, Pseq([1760, 2217, 2637, 1976, 1480, 2349], inf),
+        \decay, Pwhite(0.55, 1.4, inf),
+        \shine, Pwhite(0.25, 0.8, inf),
+        \amp, Pwhite(0.025, 0.055, inf),
+        \pan, Pwhite(-0.85, 0.85, inf)
+    );
+    Pbindef(\orquideaCasca,
+        \instrument, \orquideaToque, \out, ~synthBus,
+        \dur, Pseq([1.4, 0.7, 1.1, 0.55], inf),
+        \freq, Pseq([196, 247, 294, 220, 330], inf),
+        \decay, Pwhite(0.25, 0.7, inf),
+        \foldAmt, Pwhite(1.1, 1.8, inf),
+        \amp, Pwhite(0.025, 0.05, inf),
+        \pan, Pwhite(-0.55, 0.55, inf)
+    );
+
+    Tdef(\masterScore, {
+        0.5.wait;
+        "0:00 - Orvalho: a primeira gota acende no silêncio úmido.".postln;
+        Ndef(\orquideaBruma).fadeTime = 5;
+        Ndef(\orquideaBruma).xset(\amp, 0.055, \cutoff, 1300, \breath, 0.1);
+        Ndef(\masterMix).set(\wet10, 0.22);
+        4.wait;
+
+        "0:04 - Lentes de cristal: pequenas refrações em ritmos irregulares.".postln;
+        Pbindef(\orquideaGotas).play;
+        4.do({ |i|
+            Ndef(\orquideaBruma).xset(\cutoff, 900 + (i * 520), \breath, 0.09 + (i * 0.018));
+            3.wait;
+        });
+
+        "0:16 - Madeira viva: o tronco responde sob o musgo.".postln;
+        Pbindef(\orquideaCasca).play;
+        Ndef(\orquideaSol).fadeTime = 4;
+        Ndef(\orquideaSol).xset(\amp, 0.025, \freq, 587, \drift, 0.06);
+        4.do({ |i|
+            Ndef(\orquideaSol).xset(\freq, 587 + (i * 31));
+            Ndef(\masterMix).set(\wet10, 0.25 + (i * 0.08));
+            2.5.wait;
+        });
+
+        "0:30 - Limite de brilho: a luz sobe até a borda das pétalas.".postln;
+        4.do({ |i|
+            Ndef(\orquideaBruma).xset(\cutoff, 1900 + (i * 550), \breath, 0.16);
+            Ndef(\orquideaSol).xset(\freq, 700 + (i * 95));
+            2.wait;
+        });
+
+        "0:38 - Recuo súbito: resta uma gota, frágil e suspensa.".postln;
+        Pbindef(\orquideaCasca).stop;
+        Ndef(\orquideaBruma).xset(\amp, 0.018, \breath, 0.045, \cutoff, 850);
+        Ndef(\orquideaSol).xset(\amp, 0.012, \freq, 587);
+        Pbindef(\orquideaGotas).stop;
+        3.wait;
+
+        "0:41 - Flashback: o motivo retorna em gotas douradas.".postln;
+        Pbindef(\orquideaGotas).play;
+        Ndef(\orquideaSol).xset(\amp, 0.022, \freq, 587);
+        4.wait;
+
+        "0:45 - Resolução: a luz repousa na mesma nota.".postln;
+        Pbindef(\orquideaGotas).stop;
+        Ndef(\orquideaBruma).fadeTime = 4;
+        Ndef(\orquideaBruma).xset(\amp, 0.008);
+        Ndef(\orquideaSol).xset(\amp, 0.006, \freq, 587);
+        5.wait;
+
+        "0:50 - Corte: a manhã já atravessou a folhagem.".postln;
+        Pbindef(\orquideaGotas).stop;
+        Pbindef(\orquideaGotas).clear;
+        Pbindef(\orquideaCasca).stop;
+        Pbindef(\orquideaCasca).clear;
+        Ndef(\orquideaBruma).clear(2);
+        Ndef(\orquideaSol).clear(2);
+        Ndef(\masterMix).clear(2);
+        "Score Complete.".postln;
+        Tdef(\masterScore).stop;
+    });
+    Tdef(\masterScore).play;
+});
+)

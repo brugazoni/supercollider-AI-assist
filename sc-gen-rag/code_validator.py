@@ -1147,11 +1147,22 @@ def _scan_to_statement_semicolon(code: str, start_pos: int) -> int:
 
 
 def _build_midi_fallback_sc(dev_var: str = "~myInDevice", uid_var: str = "~myUid", include_if_connect: bool = True, has_var_kw: bool = False) -> str:
-    """Build SuperCollider MIDI input discovery with loopMIDI default + BeatStep Pro & hardware fallback."""
+    """Build SuperCollider MIDI input discovery with IDE dropdown preference + loopMIDI + BeatStep Pro & hardware fallback."""
     detect_chain = (
-        f"MIDIClient.sources.detect {{ |src|\n"
-        f"    var label = (src.device.asString ++ \" \" ++ src.name.asString).toLower;\n"
-        f"    label.contains(\"loopmidi\")\n"
+        f"if(~scPreferredMidiUid.notNil) {{\n"
+        f"    MIDIClient.sources.detect {{ |src| src.uid == ~scPreferredMidiUid }}\n"
+        f"}} ?? {{\n"
+        f"    if(~scPreferredMidiLabel.notNil and: {{ ~scPreferredMidiLabel.asString.size > 0 }}) {{\n"
+        f"        var pref = ~scPreferredMidiLabel.asString.toLower;\n"
+        f"        MIDIClient.sources.detect {{ |src|\n"
+        f"            (src.device.asString ++ \" \" ++ src.name.asString).toLower.contains(pref)\n"
+        f"        }}\n"
+        f"    }}\n"
+        f"}} ?? {{\n"
+        f"    MIDIClient.sources.detect {{ |src|\n"
+        f"        var label = (src.device.asString ++ \" \" ++ src.name.asString).toLower;\n"
+        f"        label.contains(\"loopmidi\")\n"
+        f"    }}\n"
         f"}} ?? {{\n"
         f"    // Fallback 1: Arturia BeatStep Pro (skip secondary MIDIIN2 sysex port)\n"
         f"    MIDIClient.sources.detect {{ |src|\n"
@@ -1181,21 +1192,28 @@ def _build_midi_fallback_sc(dev_var: str = "~myInDevice", uid_var: str = "~myUid
     )
 
     if has_var_kw:
-        assign_stmt = f"var {dev_var} = (if(MIDIClient.initialized.not) {{ MIDIClient.init }}; {detect_chain});"
+        assign_stmt = f"var {dev_var} = (if(MIDIClient.initialized.not) {{ MIDIClient.init(verbose: false) }}; {detect_chain});"
     else:
-        assign_stmt = f"if(MIDIClient.initialized.not) {{ MIDIClient.init }};\n{dev_var} = {detect_chain};"
+        assign_stmt = f"if(MIDIClient.initialized.not) {{ MIDIClient.init(verbose: false) }};\n{dev_var} = {detect_chain};"
 
     if not include_if_connect:
         return assign_stmt
 
     connect_block = (
-        f"\nif({dev_var}.notNil) {{\n"
-        f"    MIDIIn.connect(0, {dev_var});\n"
-        f"    (\"MIDI IN connected to: \" ++ {dev_var}.device ++ \" (\" ++ {dev_var}.name ++ \")\").postln;\n"
-        f"    {uid_var} = {dev_var}.uid;\n"
-        f"}} {{\n"
-        f"    \"Warning: No MIDI input devices detected.\".warn;\n"
+        f"\nif(~scPreferredMidiOmni == true) {{\n"
+        f"    try {{ MIDIIn.connectAll(false); }} {{}};\n"
+        f"    {dev_var} = MIDIClient.sources.first;\n"
         f"    {uid_var} = nil;\n"
+        f"    \"MIDI IN connected to: All MIDI Controllers (Omni)\".postln;\n"
+        f"}} {{\n"
+        f"    if({dev_var}.notNil) {{\n"
+        f"        try {{ MIDIIn.connect(0, {dev_var}); }} {{}};\n"
+        f"        (\"MIDI IN connected to: \" ++ {dev_var}.device ++ \" (\" ++ {dev_var}.name ++ \")\").postln;\n"
+        f"        {uid_var} = {dev_var}.uid;\n"
+        f"    }} {{\n"
+        f"        \"Warning: No MIDI input devices detected.\".warn;\n"
+        f"        {uid_var} = nil;\n"
+        f"    }};\n"
         f"}};"
     )
     return assign_stmt + connect_block
@@ -1205,13 +1223,14 @@ def _inject_midi_device_fallback(code: str) -> tuple[str, bool]:
     """
     Upgrade Design-mode MIDI device lookup (which typically hardcodes `"loopMIDI Port"`
     or `"Midi"` and leaves ports unconnected when `loopMIDI` is not running) so it:
+      0. Honors IDE dropdown selection (`~scPreferredMidiOmni`, `~scPreferredMidiUid`, `~scPreferredMidiLabel`);
       1. Connects to `loopMIDI` if active;
       2. Otherwise falls back to Arturia BeatStep Pro (skipping its dead `MIDIIN2` sysex port);
       3. Otherwise falls back to any connected external/hardware MIDI device (skipping BMT/Bome/GS Wavetable);
       4. Calls `MIDIIn.connect(0, dev)` and assigns `~myUid = dev.uid`.
     """
     low = code.lower()
-    if "beatstep" in low and "midiin2" in low:
+    if "~scPreferredMidiUid" in code and "beatstep" in low and "midiin2" in low:
         return code, False
 
     m = re.search(r'(?P<var_kw>\bvar\s+)?(?P<dev>~?[a-zA-Z_]\w*)\s*=\s*MIDIClient\.sources\.detect\b', code)
@@ -1611,6 +1630,20 @@ def normalize_for_xappend(
         code, midi_injected = _inject_midi_device_fallback(code)
         if midi_injected:
             fixes.append("injected hardware MIDI fallback (BeatStep Pro / external MIDI when loopMIDI is absent)")
+        # Guard bare MIDIIn.connect / MIDIIn.connectAll calls with try { ... } {} so
+        # re-connecting an already-open Windows PortMidi input does not throw _ConnectMIDIIn.
+        def _wrap_bare_midi_connect(m: re.Match) -> str:
+            prefix = m.group(1)
+            stmt = m.group(2)
+            return f"{prefix}try {{ {stmt} }} {{}};"
+        guarded, n_guarded = re.subn(
+            r'(?m)^([ \t]*)(MIDIIn\.connect(?:All)?\([^;\n]*\);)',
+            _wrap_bare_midi_connect,
+            code,
+        )
+        if n_guarded > 0:
+            code = guarded
+            fixes.append("wrapped bare MIDIIn.connect call(s) in try block for safe re-connection")
 
     # If s.waitForBoot is present, comment out redundant standalone `s.boot;` so it doesn't
     # print "server already booting / running"

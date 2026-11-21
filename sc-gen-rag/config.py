@@ -69,13 +69,57 @@ else:
 AUTO_EXECUTE_ENABLED = False
 MAX_SYNTAX_RETRIES = 3
 
+# Jev (TypeSafe System One / Decisions API on OpenRouter) for X-Append Auto Switch Case
+JEV_DECISION_MODEL = "~typesafe/jev-latest"
+OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions"
+
 # Available models for the UI dropdown
 AVAILABLE_MODELS = {
-    "gemini/gemini-3.8-flash": {"provider": "gemini", "model": GEMINI_FLASH_35_MODEL, "min_temp": 0.0, "max_temp": 2.0, "default_temp": 0.7},
-    "gemini/gemini-3.1-pro-preview": {"provider": "gemini", "model": GEMINI_PRO_MODEL, "min_temp": 0.0, "max_temp": 2.0, "default_temp": 0.7},
-    "anthropic/claude-3-7-sonnet": {"provider": "anthropic", "model": ANTHROPIC_MODEL, "min_temp": 0.0, "max_temp": 1.0, "default_temp": 0.5},
-    "openai/gpt-4o": {"provider": "openai", "model": OPENAI_MODEL, "min_temp": 0.0, "max_temp": 2.0, "default_temp": 0.7},
+    "gemini/gemini-3.8-flash": {
+        "provider": "gemini",
+        "model": GEMINI_FLASH_35_MODEL,
+        "supports_temperature": True,
+        "min_temp": 0.0,
+        "max_temp": 2.0,
+        "default_temp": 0.7,
+        "reasoning_mode": "budget",
+        "reasoning_mandatory": False,
+    },
+    "gemini/gemini-3.1-pro-preview": {
+        "provider": "gemini",
+        "model": GEMINI_PRO_MODEL,
+        "supports_temperature": True,
+        "min_temp": 0.0,
+        "max_temp": 2.0,
+        "default_temp": 0.7,
+        "reasoning_mode": "budget",
+        "reasoning_mandatory": False,
+    },
+    "anthropic/claude-3-7-sonnet": {
+        "provider": "anthropic",
+        "model": ANTHROPIC_MODEL,
+        "supports_temperature": True,
+        "min_temp": 0.0,
+        "max_temp": 1.0,
+        "default_temp": 0.5,
+        "reasoning_mode": "budget",
+        "reasoning_mandatory": False,
+        "thinking_forces_temp": 1.0,
+    },
+    "openai/gpt-4o": {
+        "provider": "openai",
+        "model": OPENAI_MODEL,
+        "supports_temperature": True,
+        "min_temp": 0.0,
+        "max_temp": 2.0,
+        "default_temp": 0.7,
+        "reasoning_mode": "none",
+        "reasoning_mandatory": False,
+    },
 }
+
+# Dynamic OpenRouter model capability cache (populated from /api/v1/models)
+OPENROUTER_MODEL_CAPS = {}
 
 # Pricing schema (USD per 1M tokens) - Fallback if Logfire native tracking misses
 PRICING_PER_1M_TOKENS = {
@@ -101,6 +145,9 @@ PRICING_PER_1M_TOKENS = {
     "openai/gpt-4o": {"in": 2.50, "out": 10.00},
     "openai/gpt-6-luna": {"in": 0.10, "out": 0.50},
     "openai/gpt-6.1-sol": {"in": 2.00, "out": 10.00},
+    "~typesafe/jev-latest": {"in": 0.042, "out": 0.0},
+    "typesafe/jev-1.14": {"in": 0.042, "out": 0.0},
+    "typesafe/jev-1.14-20261014": {"in": 0.042, "out": 0.0},
 }
 
 # Context Window Bounds
@@ -127,4 +174,7 @@ CONTEXT_WINDOW_SIZES = {
     "~google/gemini-pro-latest": 1048576,
     "anthropic/claude-3-7-sonnet": 200000,
     "openai/gpt-4o": 128000,
+    "~typesafe/jev-latest": 1000000,
+    "typesafe/jev-1.14": 1000000,
+    "typesafe/jev-1.14-20261014": 1000000,
 }

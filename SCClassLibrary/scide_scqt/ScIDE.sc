@@ -121,6 +121,7 @@ ScIDE {
 		this.send( \serverAmp, server.volume.volume.asString );
 
 		ScPerfMixer.initForIDE(server);
+		ScStepSeq.initForIDE(server);
 	}
 
 	*perfMixerInit { |id, data| ScPerfMixer.requestInit(id, data) }
@@ -129,6 +130,23 @@ ScIDE {
 	*perfMixerSetEnabled { |id, data| ScPerfMixer.requestSetEnabled(id, data) }
 	*perfMixerSetFxEnabled { |id, data| ScPerfMixer.requestSetFxEnabled(id, data) }
 	*perfMixerStopTrack { |id, data| ScPerfMixer.requestStopTrack(id, data) }
+	*perfMixerClearDesign { |id, data| ScPerfMixer.requestClearDesign(id, data) }
+	*perfMixerStartRec { |id, data| ScPerfMixer.requestStartRec(id, data) }
+	*perfMixerStopRec { |id, data| ScPerfMixer.requestStopRec(id, data) }
+
+	*stepSeqInit { |id, data| ScStepSeq.requestInit(id, data) }
+	*stepSeqSyncNow { |id, data| ScStepSeq.requestSyncNow(id, data) }
+	*stepSeqSetOscPort { |id, data| ScStepSeq.requestSetOscPort(id, data) }
+	*stepSeqSetPlaying { |id, data| ScStepSeq.requestSetPlaying(id, data) }
+	*stepSeqSetTransport { |id, data| ScStepSeq.requestSetTransport(id, data) }
+	*stepSeqSetStep { |id, data| ScStepSeq.requestSetStep(id, data) }
+	*stepSeqSetFx { |id, data| ScStepSeq.requestSetFx(id, data) }
+	*stepSeqSetDesignContext { |id, data| ScStepSeq.requestSetDesignContext(id, data) }
+	*stepSeqAdaptToDesign { |id, data| ScStepSeq.requestAdaptToDesign(id, data) }
+	*stepSeqPreset { |id, data| ScStepSeq.requestPreset(id, data) }
+	*stepSeqPanic { |id, data| ScStepSeq.allNotesOff }
+	*designMidiList { |id, data| ScStepSeq.requestListMidiSources(id, data) }
+	*designMidiSelect { |id, data| ScStepSeq.requestSelectMidiSource(id, data) }
 
 	*request { |id, command, data|
 		this.tryPerform(command, id, data);

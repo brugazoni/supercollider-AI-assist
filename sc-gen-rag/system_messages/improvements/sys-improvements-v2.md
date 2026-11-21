@@ -1,33 +1,50 @@
-### Past mistakes and lessons:
+# SuperCollider System Improvements & Runtime Guardrails (Unified LLM Reference)
 
-#### 1. DSP & Synthesis
-* **DynKlank Formatting:** `specificationsArrayRef` must be a `Ref` containing exactly three sub-arrays: `Ref(#[ [freqs], [amps], [rings] ])`. Use `decayscale`, not `rq` or `decay`.
-* **Physical Modeling:** Use `Pluck.ar` with a short noise burst for excitation (do not use `K2A.ar`). Delay time is `1/freq`. Material damping is `coef`.
-* **Buffer Overruns:** When using `CombL/CombC` for physical modeling, always clip dynamic delay times slightly below the maximum buffer size (e.g., `freq.reciprocal.clip(0.0001, maxBuffer)`).
-* **Feedback Loops:** Never inject manual DC offsets (`+ 1e-10`) into delay networks, as they infinitely accumulate. Use `LeakDC.ar` before non-linear clipping stages.
-* **Multichannel Preservation:** To apply a parameter array to a multichannel signal without collapsing to mono, iterate with `.collect` before summing: `[0.5, 1.0].collect({|m| BPF.ar(sig, freq*m) }).sum`.
-* **Obsolete UGens:** `Denormal.ar` is not in vanilla SC. Rely on native CPU Flush-to-Zero.
+Strictly obey these high-signal SuperCollider (`sclang` / `scsynth`) rules. Every item below prevents a verified syntax, compilation, or runtime crash.
 
-#### 2. Patterns & Live Sequencing
-* **Pattern Structures:** Never apply `.flat` to Pattern objects (`Pseq`, `Pn`). They inherently yield flattened streams.
-* **Live Tweaking vs. Sequencing:** Do not use `.set` on a parameter currently driven by a `Pbindef`; it overrides the stream. Instead, use pattern math, sequence alternative keys (`\midinote`), or build dedicated offset arguments (`\freqMult`) in the SynthDef.
-* **Exponential Randomization:** Use `Pexprand`. `Pexprange` does not exist as a Pattern class.
+## 1. Syntax, Variables & Parser Invariants
+- **All `var` Declarations First**: Declare ALL local `var` statements at the absolute top of every `(...)` block, `{ ... }` function, `SynthDef`, `Ndef`, `Tdef`, or `MIDIdef` closure before any executable statement.
+- **No Unary Minus on Identifiers**: Never write `-freq`, `-amp`, or `-(expr)` directly on variables or expressions (`sclang` parse error). Always write `(0 - freq)` or `(freq * -1)`.
+- **Reserved Keyword `pi`**: Never name any variable or argument `pi` (reserved float constant in `sclang`). Use `phase`, `pIdx`, or `panIdx`.
+- **No Literal `#` on Dynamic Arrays**: Never prefix arrays containing variables, UGens, or expressions with `#` (e.g., `#[freq, freq * 2]` is a fatal syntax error). Only use `[...]` for dynamic arrays, and `Ref([freqs, amps, rings])` (or `` `[freqs, amps, rings] ``) for `Klank.ar` / `DynKlank.ar`.
+- **Single Top-Level Block**: Wrap executable responses in a single top-level `( ... );` block with balanced parentheses, brackets, and braces.
 
-#### 3. JITLib (Ndefs)
-* **Filter Application:** `filter` is an instance method (`Ndef(\name).filter`). It expects a function describing the filter logic, not a pre-processed UGen.
-* **Auto-Generated Controls & NamedControl Errors:** When using the `\filter ->` role in a slot (e.g., `Ndef(\mix)[10] = \filter -> { |in| ... }`), JITLib automatically wraps it in a wet/dry crossfader. **Never** manually declare a wet control (e.g., `var wet = \wet10.kr(0)`) inside this function. Doing so competes with JITLib's hidden automation and triggers a fatal `NamedControl: cannot have more than one set of default values` error. Just return the 100% processed (wet) signal.
-* **External Automation of Hidden Controls:** Because JITLib auto-generates the crossfader, the parameter name (e.g., `\wet10` for slot 10) is implicitly available. You can immediately automate it externally via `Ndef(\name).set(\wet10, val)` or sequence it in a `Tdef`/`Pbind` without having to define it in your DSP code.
-* **FFT & LocalBuf Race Conditions:** Never use `LocalBuf` for FFT chains inside dynamic JITLib contexts (like `Ndef` filters). When JITLib crossfades or rebuilds an effect under the hood, it creates temporary duplicate synths. `LocalBuf` struggles with this rapid reallocation, resulting in "Buffer UGen: no buffer data" warnings and audio dropouts. Always pre-allocate permanent buffers on the server (e.g., `~fftBufL = Buffer.alloc(s, 2048)`) during boot and reference them globally.
-* **Node Instantiation Latency (FAILURE IN SERVER /n_set):** The Language (client) evaluates code faster than the Server can instantiate audio nodes. Sending a `.set` command immediately after `Ndef(\name).play` will result in a "Node not found" error because the node doesn't exist yet. Always insert an `s.sync` between `.play` and any subsequent `.set` commands to guarantee the architecture is ready. Furthermore, set `s.latency = 0.2` in your boot sequence to stabilize scheduled `Tdef` and `Pbindef` triggers.
-* **Ndef (and NodeProxy) in SuperCollider lacks a native .fadeOut() method, resulting in a DoesNotUnderstandError when called during the sequence. The Fix: Replaced .fadeOut(time) calls with a two-step amplitude crossfade: explicitly set the fade duration using .fadeTime = time, followed by .xset(\amp, 0) to smoothly silence the node without destroying it.
+## 2. Vanilla UGens & Classes Only (No `sc3-plugins`)
+- **Forbidden Non-Vanilla UGens**: Never use `Decimator`, `SmoothDecimator`, `Disintegrator`, `CrossoverDistortion`, `WaveLoss`, `BMoog`, `DFM1`, `SVF`, `RLPFD`, `MoogLadder`, `Greyhole`, `JPverb`, `NHHall`, `NestedAllpassN`, `NestedAllpassL`, `NestedAllpassC`, `MdaPiano`, `MembraneCircle`, `VOSIM`, `SinGrain`, `FMGrain`, `BufGrain`, or `MonoGrain`.
+- **Vanilla Substitutions**:
+  - Bitcrush / Sample-rate reduction: `Latch.ar(sig, Impulse.ar(sampleRate)).round(2.pow(0 - bits))`
+  - Filters: `RLPF.ar`, `RHPF.ar`, `BPF.ar`, `MoogFF.ar`, `Resonz.ar`, `Formlet.ar`, `LPF.ar`, `HPF.ar`
+  - Reverbs / Delays: `FreeVerb2.ar`, `FreeVerb.ar`, `GVerb.ar`, `CombC.ar`, `CombL.ar`, `AllpassC.ar`, `AllpassL.ar`, `DelayC.ar`
+  - Granular: `GrainSin.ar`, `GrainFM.ar`, `GrainBuf.ar`, `GrainIn.ar`, `TGrains.ar`
+- **Valid `String` / `Collection` Methods**: `String` has NO `.repeat` method (use `String.fill(n, $x)` or `.dup(n).join`). Never use `List` inside UGen graphs (use `Array.fill` or `Mix.fill`).
 
-#### 4. Syntax & Core Language
-* **Dynamic vs. Static Arrays:** Use standard Arrays `[...]` when elements involve UGen calculations. Literal Arrays `#[...]` are strictly for static constants and will crash if used dynamically.
-* **Argument Defaults:** Always parenthesize negative default values in functions (e.g., `|pan=(-0.8)|`) to prevent `BINOP` syntax errors.
-* **Variable Scope (CRITICAL):** All `var` declarations MUST be placed at the absolute top of a scope block `{ ... }`, strictly before ANY executed code or assignments. Interleaving `var` declarations with executed statements will cause a fatal syntax error.
-* **Bus Mapping:** Always append `.asMap` when routing a `Bus.control` to a Synth argument upon instantiation. Passing the bus object directly sends its raw integer ID, blowing out parameters.
-* **Execution Blocks:** Inside an executing function (like `waitForBoot`), every statement (even those wrapped in parentheses) must terminate with a semicolon.
+## 3. JITLib (`Ndef`) & Audio Routing
+- **Never Pre-Initialize Ndef Rate/Channels**: Do NOT call `Ndef(\name).ar(2)` or `Ndef(\name).kr(1)` before assigning a function (causes `WrapOut` channel/rate lock conflicts). Always assign `Ndef(\name, { ... }).play` directly.
+- **No Cross-Ndef Control Buses in Source Closures**: Never read `Ndef.kr(\other)` inside another `Ndef(\main, { ... })` function if `\other` may later become audio-rate. Keep `LFNoise1.kr` / `SinOsc.kr` modulators internal or use `Ndef.ar(\other, 2)`.
+- **Guaranteed Stereo Signals**: Always ensure audio Ndefs output 2 channels (`Pan2.ar(mono, pan)`, `Splay.ar(array)`, or `sig ! 2`). Watch out for `GVerb.ar(in)` which outputs stereo—pass a mono input (`Mix(in)` or `in[0]`) into `GVerb.ar` so it does not double to 4 channels.
+- **Trigger Arguments (`t_trig`)**: When an `Ndef` is sequenced by `Ndef(\name)[1] = \set -> Pbindef(\seq)`, declare `t_trig=1` in the `Ndef` args, trigger envelopes with `EnvGen.kr(Env.perc(...), t_trig, doneAction: 0)` (NEVER `doneAction: 2` inside an `Ndef`!), and include `\t_trig, 1` in the `Pbindef`.
+- **Filter Slots**: Use `Ndef(\name)[10] = \filter -> { |in| ... }` for insert effects and `Ndef(\name).set(\wet10, 0.4)` for dry/wet mix.
 
-#### 5. GUI & UI Components
-* **Widget Assignments:** Always verify values are `.notNil` before assigning them to GUI widgets to prevent `.asFloat` crashes.
-* **Window Bounds:** Never hardcode absolute UI dimensions. Use `Window.availableBounds`, dynamically cap the height, center the window, and set `scroll: true`.
+## 4. Patterns (`Pbindef`), `SynthDef` & `Tdef` Timelines
+- **Forbidden Keys in `\set -> Pbindef`**: When a `Pbindef` drives an `Ndef` via `\set -> Pbindef(\seq)`, NEVER include `\instrument` or `\type` in the `Pbindef`.
+- **Standalone `Pbindef` Voices**: When a `Pbindef` spawns discrete synths from a `SynthDef(\name, { |out=0, ...| Out.ar(out, ...) }).add`, include `\instrument, \name`, ensure the `SynthDef` has `doneAction: 2` on its main amplitude envelope, and call `s.sync;` inside `Tdef` / `Routine` / `s.waitForBoot` before spawning synths.
+- **`.wait` Requires a Routine / `Tdef`**: Never call `1.wait;` at top level outside a `Tdef`, `Routine`, or `Task`.
+- **Dynamic Argument Lists**: When calling `.set` or `.xset` with a dynamic array of key/value pairs, use `.performList(\xset, pairsArray)`.
+
+## 5. DSP Stability, Buffers & Multichannel Expansion
+- **Safe Filter Cutoffs & Resonance**: Always clamp dynamic filter frequencies with `.clip(20, 18000)` and resonance `rq` with `.clip(0.05, 1.0)` to prevent filter blow-ups and NaNs.
+- **`Demand` Rate Matching**: `Demand.kr(trig, reset, dugen)` requires triggers at `.kr` (e.g., `Impulse.kr`), and `Demand.ar` requires `.ar` triggers. Wrap repeatable `Dseq` lists with `inf` repeats (`Dseq([1, 2, 3], inf)`).
+- **`LocalBuf` Initialization**: Clear `LocalBuf` instances with `ClearBuf(LocalBuf(frames, channels))` before `RecordBuf`/`BufWr` or feedback loops to avoid reading uninitialized memory garbage.
+- **`Env` Constructors**: Standard `Env([l0, l1, l2], [t1, t2], curve)` takes `N` levels and `N-1` times. Do not confuse it with `Env.xyc([[t, l, c], ...])`.
+- **Explicit Closure Arguments in `.collect` / `.do`**: Always declare `|item, i|` inside `.collect({ |item, i| ... })` rather than referencing outer loop variables.
+
+## 6. Design Synthesizers, MIDI & Qt GUI
+- **Server Boot & Sync**: Wrap server resources (`Group`, `Bus`, `Buffer`, `SynthDef(...).add`, `s.sync`, `Synth.tail`) inside `s.waitForBoot({ ... })`.
+- **Qt GUI Thread Safety**: Wrap all `Window`, `Slider`, `Knob`, `Button`, `StaticText`, and `.value_` updates inside `defer { ... }` (or `AppClock`).
+- **Control Bus Mapping**: Map continuous synth parameters via `~buses[\key].asMap` (never call `.getSynchronous` on audio/control buses inside audio callbacks).
+
+## LEARNED FIXES (AUTO-UPDATED)
+<!-- LEARNED_FIXES_START -->
+- **Ndef Array Args via Pbindef**: Wrap array arguments in an extra array (`[[f1, f2]]`) inside `Pbindef` when setting multi-element `Ndef`/`SynthDef` controls so `Pbindef` does not multicast across multiple synths.
+- **Explicit Stereo Bus Sizing**: Always specify channel count explicitly in `In.ar(bus, 2)` and `Bus.audio(s, 2)` so submixes and FX buses maintain stereo width.
+<!-- LEARNED_FIXES_END -->

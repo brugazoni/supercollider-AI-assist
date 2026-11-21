@@ -10,6 +10,7 @@ Returns JSON on stdout. Logs all interactions to session_log.md.
 
 import sys
 import os
+import time
 import traceback
 
 # Suppress HuggingFace Hub symlink warnings on Windows without Developer Mode.
@@ -89,6 +90,7 @@ import utils
 
 # Daemon-mode composition state cache (thread-safe via GIL for simple dict ops)
 _composition_states = {}  # active_file -> latest composition state
+_pre_turn_composition_states = {}  # active_file -> composition state prior to latest unvalidated turn
 _composition_state_events = {}  # active_file -> threading.Event (signals when bg state update is done)
 _design_ran_in_session = {}  # active_file -> bool (tracks whether a design block has already run)
 
@@ -174,6 +176,33 @@ def _wait_event_cancellable(evt, timeout=30.0):
     _check_cancelled()
 
 
+def _observability_scope(command, active_file=None):
+    """Context manager attaching command/session metadata to OpenRouter & LangSmith traces."""
+    import contextlib
+    try:
+        import llm_engine
+        ctx_fn = getattr(llm_engine, "observability_context", None)
+        if ctx_fn is None:
+            return contextlib.nullcontext()
+        session_id = None
+        get_log_path = getattr(utils, "_get_active_session_log_path", None)
+        if callable(get_log_path):
+            try:
+                log_path = get_log_path(active_file)
+                if log_path:
+                    session_id = os.path.basename(log_path).replace(".md", "")
+            except Exception:
+                pass
+        return ctx_fn(
+            command=command,
+            trace_name=f"SC: {command}",
+            generation_name=command,
+            session_id=session_id,
+        )
+    except Exception:
+        return contextlib.nullcontext()
+
+
 def _make_llm_client(provider, model_name):
     """Instantiate LLMClient and bind it to the current request's CancellationContext."""
     from llm_engine import LLMClient
@@ -220,6 +249,19 @@ _dictation_thread = None
 _dictation_active = False  # guards against race between start/stop during model load
 _dictation_muted = False   # skips transcription final output when muted
 _dictation_session_id = 0  # incremented on each start; prevents stale callbacks
+_dictation_stt_meta = {}   # resolved mic/model/language provenance for active dictation
+_dictation_utterances_count = 0
+
+# Performer voice multitrack recording state (taps RealtimeSTT microphone chunks)
+_voice_rec_lock = threading.Lock()
+_voice_rec_active = False
+_voice_rec_dir = ""
+_voice_rec_start_epoch = 0.0
+_voice_rec_wav = None
+_voice_rec_current_take = None
+_voice_rec_takes = []
+_voice_rec_transcripts = []
+_voice_rec_take_seq = 0
 
 # Pre-loaded dictation recorder (created at startup, reused across sessions)
 _preloaded_recorder = None
@@ -258,14 +300,15 @@ def _load_system_instruction_file(filepath):
 
 
 DEFAULT_SYS_MSGS_BY_KEY = {
-    "append": ["append/system-instruction-incremental-v3.md"],
+    "append": ["append/system-instruction-incremental-v3.md", "improvements/system-improvements.md"],
     "compose_plan": ["compose/plan-v5.md"],
-    "compose_code": ["compose/implement-v3.md", "improvements/sys-improvements-v2.md"],
+    "compose_code": ["compose/implement-v3.md", "improvements/system-improvements.md"],
+    "custom": ["base/system-instruction.md", "improvements/system-improvements.md"],
     "design_plan": ["design/system-instruction-oneshot-plan-design-v2.md"],
-    "design_code": ["design/system-instruction-oneshot-gen-design-v2.md", "fix/system-instruction-fix.md"],
+    "design_code": ["design/system-instruction-oneshot-gen-design-v2.md", "improvements/system-improvements.md"],
     "gen_plan": ["base/system-instruction.md", "generate/system-instruction-oneshot-plan.md"],
     "gen_code": ["base/system-instruction.md", "improvements/system-improvements.md", "generate/system-instruction-oneshot-gen.md"],
-    "fix": ["fix/system-instruction-fix.md"],
+    "fix": ["fix/system-instruction-fix.md", "improvements/system-improvements.md"],
     "remake": ["base/system-instruction.md", "improvements/system-improvements.md", "remake/system-instruction-remake.md"],
     "learn": ["base/system-instruction.md", "learn/system-instruction-learn.md"],
 }
@@ -369,6 +412,7 @@ def cmd_list_openrouter_models(data):
             raise
         return {"error": str(e), "models": []}
     
+    import llm_engine as _llm_engine
     models = []
     for m in raw.get("data", []):
         output_modalities = m.get("architecture", {}).get("output_modalities", [])
@@ -386,6 +430,8 @@ def cmd_list_openrouter_models(data):
         model_id = m["id"]
         config.PRICING_PER_1M_TOKENS[model_id] = {"in": prompt_price, "out": completion_price}
         config.CONTEXT_WINDOW_SIZES[model_id] = m.get("context_length", 0)
+        caps = _llm_engine.extract_openrouter_model_caps(m)
+        config.OPENROUTER_MODEL_CAPS[model_id] = caps
         
         models.append({
             "id": model_id,
@@ -393,11 +439,31 @@ def cmd_list_openrouter_models(data):
             "context_length": m.get("context_length", 0),
             "price_in": round(prompt_price, 3),
             "price_out": round(completion_price, 3),
-            "default_temp": 0.7,
-            "max_temp": 2.0,
+            "supports_temperature": caps["supports_temperature"],
+            "min_temp": caps["min_temp"],
+            "default_temp": caps["default_temp"],
+            "max_temp": caps["max_temp"],
+            "reasoning_mode": caps["reasoning_mode"],
+            "reasoning_mandatory": caps["reasoning_mandatory"],
+            "default_enabled": caps["default_enabled"],
+            "supported_efforts": caps["supported_efforts"],
+            "default_effort": caps["default_effort"],
+            "supports_max_tokens": caps["supports_max_tokens"],
         })
     
     return {"models": models}
+
+
+def _extract_llm_params(data, model_key):
+    """Extract (temperature, thinking_budget, thinking_effort) from a command payload."""
+    default_temp = config.AVAILABLE_MODELS.get(model_key, {}).get("default_temp", 0.7)
+    if "temperature" in data:
+        temperature = data["temperature"]  # May be None when model does not support temperature
+    else:
+        temperature = default_temp
+    thinking_budget = data.get("thinking", 0) or 0
+    thinking_effort = data.get("thinking_effort")
+    return temperature, thinking_budget, thinking_effort
 
 
 def _build_plan_user_prompt(prompt, mode="generate", include_ending=True, is_cross_append=False, composition_state=""):
@@ -421,7 +487,9 @@ def _build_plan_user_prompt(prompt, mode="generate", include_ending=True, is_cro
 
     comp_section = ""
     if is_cross_append or (composition_state and composition_state.strip() and composition_state.strip() != "(Empty)"):
-        state_body = composition_state.strip() if (composition_state and composition_state.strip()) else "(Empty — this is the first block)"
+        import sc_state_parser
+        compact_state = sc_state_parser.format_state_for_llm(composition_state)
+        state_body = compact_state if (compact_state and compact_state != "(Empty)") else "(Empty — this is the first block)"
         comp_section = (
             f"\n\n=== CURRENT COMPOSITION STATE ===\n{state_body}\n"
             f"(Avoid name collisions with existing Ndefs, Pbindefs, SynthDefs, Tdefs, and MIDIdefs; "
@@ -433,8 +501,18 @@ def _build_plan_user_prompt(prompt, mode="generate", include_ending=True, is_cro
 
 def _build_code_user_prompt(prompt, plan, mode="generate", active_file=None, include_ending=True, is_cross_append=False, composition_state=""):
     """Construct the complete user prompt + subtext for code generation from a plan."""
-    prev_len = 4000 if is_cross_append else 800
-    prev_content = _read_scd(active_file)[-prev_len:] if active_file and os.path.exists(active_file) else ""
+    import sc_state_parser
+    raw_file = _read_scd(active_file) if active_file and os.path.exists(active_file) else ""
+    if is_cross_append and (not composition_state or composition_state.strip() in ("", "(Empty)")) and raw_file.strip():
+        composition_state = sc_state_parser.update_composition_state("(Empty)", raw_file).strip()
+    compact_state = sc_state_parser.format_state_for_llm(composition_state)
+    has_active_state = bool(compact_state and compact_state != "(Empty)")
+    if is_cross_append:
+        prev_content = sc_state_parser.extract_compact_recent_code(
+            raw_file, has_structured_state=has_active_state, max_chars_with_state=1200, max_chars_without_state=3500
+        )
+    else:
+        prev_content = raw_file[-800:] if raw_file else ""
 
     if mode == "design":
         if is_cross_append:
@@ -467,8 +545,8 @@ def _build_code_user_prompt(prompt, plan, mode="generate", active_file=None, inc
             )
 
     comp_section = ""
-    if is_cross_append or (composition_state and composition_state.strip() and composition_state.strip() != "(Empty)"):
-        state_body = composition_state.strip() if (composition_state and composition_state.strip()) else "(Empty — this is the first block)"
+    if is_cross_append or has_active_state:
+        state_body = compact_state if has_active_state else "(Empty — this is the first block)"
         comp_section = f"\n\n=== CURRENT COMPOSITION STATE ===\n{state_body}"
 
     plan_section = f"\n\n=== APPROVED COMPOSITION PLAN ===\n{plan}" if plan else ""
@@ -510,11 +588,21 @@ def cmd_generate_plan(data):
     )
 
     print("Generating composition plan...", flush=True)
-    temperature = data.get("temperature", config.AVAILABLE_MODELS.get(model_key, {}).get("default_temp", 0.7))
-    thinking_budget = data.get("thinking", 0)
-    plan, stats_dict = client.generate(user_prompt, full_sys, temperature=temperature, thinking_budget=thinking_budget)
-    
+    temperature, thinking_budget, thinking_effort = _extract_llm_params(data, model_key)
     active_file = data.get("active_file")
+    plan_delta_cb = None if is_cross_append else (lambda d: _emit_stream_delta("plan", d))
+    obs_cmd = f"cross_append_{mode}_plan" if is_cross_append else "generate_plan"
+    with _observability_scope(obs_cmd, active_file=active_file):
+        plan, stats_dict = _call_llm_generate(
+            client,
+            user_prompt,
+            full_sys,
+            temperature=temperature,
+            thinking_budget=thinking_budget,
+            thinking_effort=thinking_effort,
+            on_delta=plan_delta_cb,
+        )
+    
     if not is_cross_append:
         utils.append_to_session_log("generate_plan", full_sys, user_prompt, plan, stats_dict, f"{provider}/{model_name}", active_file=active_file)
 
@@ -568,9 +656,18 @@ def cmd_generate_code(data):
     )
 
     print("Generating SuperCollider code...", flush=True)
-    temperature = data.get("temperature", config.AVAILABLE_MODELS.get(model_key, {}).get("default_temp", 0.7))
-    thinking_budget = data.get("thinking", 0)
-    code, stats_dict = client.generate(user_prompt, full_sys, temperature=temperature, thinking_budget=thinking_budget)
+    temperature, thinking_budget, thinking_effort = _extract_llm_params(data, model_key)
+    obs_cmd = f"cross_append_{mode}" if is_cross_append else "generate_code"
+    with _observability_scope(obs_cmd, active_file=active_file):
+        code, stats_dict = _call_llm_generate(
+            client,
+            user_prompt,
+            full_sys,
+            temperature=temperature,
+            thinking_budget=thinking_budget,
+            thinking_effort=thinking_effort,
+            on_delta=lambda d: _emit_stream_delta("code", d),
+        )
 
     # NOTE: We do NOT write to the file here. The C++ side (AiAssistWidget)
     # inserts the code into the document via QTextCursor and handles saving.
@@ -626,9 +723,17 @@ def cmd_custom_generate(data):
     )
 
     print("Generating SuperCollider code...", flush=True)
-    temperature = data.get("temperature", config.AVAILABLE_MODELS.get(model_key, {}).get("default_temp", 0.7))
-    thinking_budget = data.get("thinking", 0)
-    code, stats_dict = client.generate(user_prompt, full_sys, temperature=temperature, thinking_budget=thinking_budget)
+    temperature, thinking_budget, thinking_effort = _extract_llm_params(data, model_key)
+    with _observability_scope("custom_generate", active_file=active_file):
+        code, stats_dict = _call_llm_generate(
+            client,
+            user_prompt,
+            full_sys,
+            temperature=temperature,
+            thinking_budget=thinking_budget,
+            thinking_effort=thinking_effort,
+            on_delta=lambda d: _emit_stream_delta("code", d),
+        )
 
     # NOTE: We do NOT write to the file here. The C++ side (AiAssistWidget)
     # inserts the code into the document via QTextCursor and handles saving.
@@ -959,37 +1064,55 @@ Pbindef(\\subtractiveDesignSeq,
 );
 Ndef(\\subtractiveDesign)[1] = \\set -> Pbindef(\\subtractiveDesignSeq);
 
-// Live MIDI control (loopMIDI -> BeatStep Pro -> any external hardware MIDI)
-if(MIDIClient.initialized.not) {{ MIDIClient.init }};
-~myInDevice = MIDIClient.sources.detect {{ |src|
-    var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
-    label.contains("loopmidi")
-}} ?? {{
-    MIDIClient.sources.detect {{ |src|
-        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
-        label.contains("beatstep") and: {{ label.contains("midiin2").not }} and: {{ label.contains("midiin 2").not }}
-    }}
-}} ?? {{
-    MIDIClient.sources.detect {{ |src|
-        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
-        label.contains("bmt").not
-            and: {{ label.contains("bome").not }}
-            and: {{ label.contains("midiin2").not }}
-            and: {{ label.contains("midiin 2").not }}
-            and: {{ label.contains("microsoft gs").not }}
-            and: {{ label.contains("wavetable").not }}
-            and: {{ label.contains("midi through").not }}
-            and: {{ label.contains("iac ").not }}
-    }}
-}} ?? {{
-    MIDIClient.sources.first
-}};
-if(~myInDevice.notNil) {{
-    MIDIIn.connect(0, ~myInDevice);
-    ~myUid = ~myInDevice.uid;
-    ("Design Fallback MIDI connected to: " ++ ~myInDevice.device ++ " (" ++ ~myInDevice.name ++ ")").postln;
-}} {{
+// Live MIDI control (Dropdown preference -> loopMIDI -> BeatStep Pro -> any external hardware MIDI)
+if(MIDIClient.initialized.not) {{ MIDIClient.init(verbose: false) }};
+if(~scPreferredMidiOmni == true) {{
+    MIDIIn.connectAll(false);
+    ~myInDevice = MIDIClient.sources.first;
     ~myUid = nil;
+    "Design Fallback MIDI connected to: All MIDI Controllers (Omni)".postln;
+}} {{
+    ~myInDevice = if(~scPreferredMidiUid.notNil) {{
+        MIDIClient.sources.detect {{ |src| src.uid == ~scPreferredMidiUid }}
+    }} ?? {{
+        if(~scPreferredMidiLabel.notNil and: {{ ~scPreferredMidiLabel.asString.size > 0 }}) {{
+            var pref = ~scPreferredMidiLabel.asString.toLower;
+            MIDIClient.sources.detect {{ |src|
+                (src.device.asString ++ " " ++ src.name.asString).toLower.contains(pref)
+            }}
+        }}
+    }} ?? {{
+        MIDIClient.sources.detect {{ |src|
+            var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+            label.contains("loopmidi")
+        }}
+    }} ?? {{
+        MIDIClient.sources.detect {{ |src|
+            var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+            label.contains("beatstep") and: {{ label.contains("midiin2").not }} and: {{ label.contains("midiin 2").not }}
+        }}
+    }} ?? {{
+        MIDIClient.sources.detect {{ |src|
+            var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+            label.contains("bmt").not
+                and: {{ label.contains("bome").not }}
+                and: {{ label.contains("midiin2").not }}
+                and: {{ label.contains("midiin 2").not }}
+                and: {{ label.contains("microsoft gs").not }}
+                and: {{ label.contains("wavetable").not }}
+                and: {{ label.contains("midi through").not }}
+                and: {{ label.contains("iac ").not }}
+        }}
+    }} ?? {{
+        MIDIClient.sources.first
+    }};
+    if(~myInDevice.notNil) {{
+        MIDIIn.connect(0, ~myInDevice);
+        ~myUid = ~myInDevice.uid;
+        ("Design Fallback MIDI connected to: " ++ ~myInDevice.device ++ " (" ++ ~myInDevice.name ++ ")").postln;
+    }} {{
+        ~myUid = nil;
+    }};
 }};
 MIDIdef.noteOn(\\subtractiveDesignMidiOn, {{ |vel, noteNum|
     Pbindef(\\subtractiveDesignSeq).stop;
@@ -1013,21 +1136,53 @@ def _lookup_design_fallback(prompt=""):
 
 
 def _merge_stats(stats1, stats2):
-    """Merge two stats_dict objects by summing numeric fields.
-    Used by cross_append to combine plan + code generation stats."""
+    """Merge two stats_dict objects cleanly across multi-stage pipelines (e.g. plan + code)."""
     if not stats1:
         return stats2 or {}
     if not stats2:
         return stats1 or {}
+
+    additive_keys = {
+        "in_tokens", "out_tokens", "total_tokens",
+        "reasoning_tokens", "cached_tokens", "cache_write_tokens",
+        "time_s", "cost", "prompt_cost", "completion_cost",
+        "energy_kwh", "gwp_kg", "adpe_kg", "pe_mj", "wcf_l", "wcf_m3",
+    }
+    or_bool_keys = {"cost_fb", "context_fb", "eco_fb"}
+
     merged = {}
     for key in set(list(stats1.keys()) + list(stats2.keys())):
-        v1 = stats1.get(key, 0)
-        v2 = stats2.get(key, 0)
-        if isinstance(v1, (int, float)) and isinstance(v2, (int, float)):
-            merged[key] = v1 + v2
+        v1 = stats1.get(key)
+        v2 = stats2.get(key)
+        if key in or_bool_keys:
+            merged[key] = bool(v1) or bool(v2)
+        elif key in additive_keys:
+            n1 = 0 if isinstance(v1, bool) or not isinstance(v1, (int, float)) else v1
+            n2 = 0 if isinstance(v2, bool) or not isinstance(v2, (int, float)) else v2
+            merged[key] = n1 + n2
+        elif key == "impact_ranges" and isinstance(v1, dict) and isinstance(v2, dict):
+            ranges = {}
+            for rk in set(list(v1.keys()) + list(v2.keys())):
+                r1, r2 = v1.get(rk), v2.get(rk)
+                if isinstance(r1, dict) and isinstance(r2, dict):
+                    ranges[rk] = {
+                        "min": float(r1.get("min", 0.0)) + float(r2.get("min", 0.0)),
+                        "max": float(r1.get("max", 0.0)) + float(r2.get("max", 0.0)),
+                    }
+                else:
+                    ranges[rk] = r2 if r2 is not None else r1
+            merged[key] = ranges
+        elif key == "eco_warnings":
+            combined = list(v1 or []) + [w for w in (v2 or []) if w not in (v1 or [])]
+            if combined:
+                merged[key] = combined
         else:
-            # For non-numeric (strings, bools), take from stats2 (the later stage)
             merged[key] = v2 if key in stats2 else v1
+
+    ctx_limit = merged.get("context_limit", 0) or 0
+    total_tok = (merged.get("in_tokens", 0) or 0) + (merged.get("out_tokens", 0) or 0)
+    if ctx_limit > 0:
+        merged["context_usage_pct"] = round((total_tok / ctx_limit) * 100.0, 2)
     return merged
 
 def cmd_append(data):
@@ -1074,14 +1229,28 @@ def cmd_append(data):
             pass
     _check_cancelled()
 
-    # Build user prompt with composition context
-    comp_section = f"\n\n=== CURRENT COMPOSITION STATE ===\n{composition_state}" if composition_state else \
-        "\n\n=== CURRENT COMPOSITION STATE ===\n(Empty — this is the first block)"
+    # Build user prompt with token-optimized composition context + compact recent code
+    import sc_state_parser
+    raw_file = _read_scd(active_file) if active_file else ""
+    if (not composition_state or composition_state.strip() in ("", "(Empty)")) and raw_file.strip():
+        composition_state = sc_state_parser.update_composition_state("(Empty)", raw_file).strip()
+    _pre_turn_composition_states[state_key] = composition_state
 
-    # Always include up to 6000 characters of the active file as fallback context.
-    # 2000 was too small — by block 4 of a typical session (~6000 chars total),
-    # only the last block was visible, causing the LLM to lose track of earlier instruments.
-    prev_content = _read_scd(active_file)[-6000:] if active_file else ""
+    compact_state = sc_state_parser.format_state_for_llm(composition_state)
+    has_active_state = bool(compact_state and compact_state != "(Empty)")
+    comp_section = (
+        f"\n\n=== CURRENT COMPOSITION STATE ===\n{compact_state}"
+        if has_active_state
+        else "\n\n=== CURRENT COMPOSITION STATE ===\n(Empty — this is the first block)"
+    )
+
+    prev_content = (
+        sc_state_parser.extract_compact_recent_code(
+            raw_file, has_structured_state=has_active_state, max_chars_with_state=1200, max_chars_without_state=3500
+        )
+        if raw_file
+        else ""
+    )
     prev_section = f"\n\n=== PREVIOUS CODE ===\n{prev_content}" if prev_content else ""
 
     user_prompt = (
@@ -1093,13 +1262,24 @@ def cmd_append(data):
     )
 
     print(f"Generating next block... (including {len(prev_content)} chars of previous code context)", flush=True)
-    temperature = data.get("temperature", config.AVAILABLE_MODELS.get(model_key, {}).get("default_temp", 0.7))
-    thinking_budget = data.get("thinking", 0)
+    temperature, thinking_budget, thinking_effort = _extract_llm_params(data, model_key)
+
+    def _run_append_generate():
+        with _observability_scope("append", active_file=active_file):
+            return _call_llm_generate(
+                client,
+                user_prompt,
+                full_sys,
+                temperature=temperature,
+                thinking_budget=thinking_budget,
+                thinking_effort=thinking_effort,
+                on_delta=lambda d: _emit_stream_delta("code", d),
+            )
 
     (code, stats_dict), rag_fallback = _run_with_parallel_fallback(
         _rag_failsafe_lookup,
         (prompt,),
-        lambda: client.generate(user_prompt, full_sys, temperature=temperature, thinking_budget=thinking_budget),
+        _run_append_generate,
     )
 
     validator_fixes = []
@@ -1135,6 +1315,10 @@ def cmd_append(data):
         except Exception as e:
             print(f"Composition state update failed: {e}", flush=True)
 
+    done_evt = threading.Event()
+    done_evt.set()
+    _composition_state_events[state_key] = done_evt
+
     utils.append_to_session_log("append", full_sys, user_prompt, code, stats_dict, f"{provider}/{model_name}", active_file=active_file)
     return {
         "code": code,
@@ -1143,6 +1327,7 @@ def cmd_append(data):
         "design_cleanup_applied": False,
         "validator_fixes": validator_fixes,
         "composition_state": updated_state,
+        "new_composition_state": updated_state,
         "patch_state_json": patch_state_json,
     }
 
@@ -1153,6 +1338,426 @@ LEAN_XAPPEND_SYS_MSGS = {
     "generate": ["xappend_lean/generate-lean-v1.md"],
 }
 
+XAPPEND_MODES = ("append", "compose", "design", "generate")
+
+_JEV_XAPPEND_INSTRUCTIONS = (
+    "Classify the user prompt into the best SuperCollider X-Append use case. "
+    "Consider both explicit musical/technical instructions and implicit poetic, narrative, or descriptive prompts."
+)
+
+_JEV_XAPPEND_CRITERIA = {
+    "append": (
+        "Incremental edit or small single addition to an ALREADY RUNNING SuperCollider composition "
+        "(e.g., adding one drum/bass/pad layer, adding or adjusting reverb/delay/filter effects on existing instruments, "
+        "tweaking parameters like tempo/cutoff/volume, muting/fading out a layer or ending the piece, "
+        "or modifying all active layers when composition state is non-empty). "
+        "Do NOT choose append when the user asks for a full multi-layer piece from scratch, a timeline composition, or a MIDI synthesizer."
+    ),
+    "generate": (
+        "Open-ended, continuously running multi-layer live-coding soundscape, ambient texture, or rhythmic groove "
+        "(built from looping Ndef/Pbindef layers that play indefinitely without a fixed timeline or ending). "
+        "Also best for static environmental/atmospheric descriptions, encyclopedia facts, or spatial scenes without a chronological narrative arc or playable MIDI instrument."
+    ),
+    "compose": (
+        "Fixed-timeline musical composition or structured multi-movement piece with chronological progression, "
+        "dramatic arc, cues, transitions, specified duration, or an explicit beginning, climax, and ending (Tdef score). "
+        "Also best for stories, chronicles, multi-stage narratives, incident timelines, or sequential poems with temporal development."
+    ),
+    "design": (
+        "Playable MIDI synthesizer or interactive software instrument with SynthDefs, MIDI note/CC bindings, "
+        "keyboard zones, envelopes, character FX, and a GUI window with sliders/knobs. "
+        "Choose this when the user asks to design, build, or play a synth, instrument, keyboard patch, or sound-sculpture with interactive controls."
+    ),
+}
+
+
+_jev_http_lock = threading.Lock()
+_jev_http_client = None
+_jev_http_client_cls = None
+
+
+def _acquire_jev_http_client(httpx_mod, timeout):
+    """Reuse a keep-alive httpx.Client for OpenRouter Decisions API to avoid per-call TLS handshakes."""
+    global _jev_http_client, _jev_http_client_cls
+    client_cls = httpx_mod.Client
+    with _jev_http_lock:
+        if _jev_http_client is not None and _jev_http_client_cls is client_cls:
+            if not getattr(_jev_http_client, "is_closed", False):
+                return _jev_http_client
+        _jev_http_client = client_cls(timeout=timeout)
+        _jev_http_client_cls = client_cls
+        return _jev_http_client
+
+
+def _reset_jev_http_client(target=None):
+    """Close and clear the shared keep-alive client (used on cancellation or socket errors)."""
+    global _jev_http_client, _jev_http_client_cls
+    with _jev_http_lock:
+        client = target if target is not None else _jev_http_client
+        if target is None or target is _jev_http_client:
+            _jev_http_client = None
+            _jev_http_client_cls = None
+    if client is not None and hasattr(client, "close"):
+        try:
+            client.close()
+        except Exception:
+            pass
+
+
+class _CancellableHttpxClient:
+    """Wraps an httpx.Client so daemon CancellationContext.cancel() aborts in-flight HTTP calls."""
+
+    def __init__(self, http_client, cancel_event=None):
+        self._http_client = http_client
+        self._cancel_event = cancel_event
+
+    def cancel(self):
+        if self._cancel_event is not None:
+            self._cancel_event.set()
+        _reset_jev_http_client(self._http_client)
+
+
+def _read_shared_composition_state(active_file, fallback_state=""):
+    """Read cached composition state, waiting cleanly on any in-flight update."""
+    state_key = active_file if active_file else "__unsaved__"
+    if state_key in _composition_state_events:
+        evt = _composition_state_events[state_key]
+        if not evt.is_set():
+            print("Waiting for previous composition state update...", flush=True)
+            _wait_event_cancellable(evt, timeout=30)
+
+    if state_key in _composition_states:
+        return _composition_states[state_key]
+    return fallback_state
+
+
+def classify_xappend_mode_with_jev(
+    prompt,
+    composition_state="",
+    active_file="",
+    fallback_mode="append",
+    model=None,
+    timeout=15.0,
+    max_retries=1,
+):
+    """Classify an X-Append prompt into ('generate', 'design', 'compose', 'append') using Jev via OpenRouter."""
+    import llm_engine
+    from llm_engine import RequestCancelledError
+
+    if fallback_mode not in XAPPEND_MODES:
+        fallback_mode = "append"
+
+    clean_prompt = (prompt or "").strip()
+    if not clean_prompt:
+        return {
+            "mode": fallback_mode,
+            "probabilities": {m: (1.0 if m == fallback_mode else 0.0) for m in XAPPEND_MODES},
+            "confidence": 0.0,
+            "model": model or getattr(config, "JEV_DECISION_MODEL", "~typesafe/jev-latest"),
+            "openrouter_id": None,
+            "time_s": 0.0,
+            "cost": 0.0,
+            "in_tokens": 0,
+            "out_tokens": 0,
+            "energy_kwh": 0.0,
+            "gwp_kg": 0.0,
+            "jev_stats": {},
+            "fallback": True,
+            "jev_error": "Empty prompt",
+        }
+
+    api_key = getattr(config, "OPENROUTER_API_KEY", None)
+    if not api_key:
+        raise ValueError("OpenRouter API key missing. Configure OPENROUTER_API_KEY via API Keys.")
+
+    jev_model = model or getattr(config, "JEV_DECISION_MODEL", "~typesafe/jev-latest")
+    decisions_url = getattr(config, "OPENROUTER_DECISIONS_URL", "https://openrouter.ai/api/alpha/decisions")
+
+    comp_clean = (composition_state or "").strip()
+    has_active = bool(comp_clean and comp_clean != "(Empty)")
+    comp_summary = comp_clean[:600] if has_active else "(Empty)"
+
+    payload = {
+        "model": jev_model,
+        "state": {
+            "user_prompt": clean_prompt,
+            "has_active_composition": has_active,
+            "current_composition_state": comp_summary,
+        },
+        "questions": {
+            "use_case": {
+                "type": "choice",
+                "instructions": _JEV_XAPPEND_INSTRUCTIONS,
+                "criteria": _JEV_XAPPEND_CRITERIA,
+            }
+        },
+    }
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://github.com/brugazoni/supercollider-AI-assist",
+        "X-Title": "SuperCollider AI Assist",
+    }
+
+    _check_cancelled()
+    ctx = _get_current_cancel_ctx()
+    cancel_event = ctx.cancel_event if ctx is not None else None
+
+    import httpx
+
+    t0 = time.monotonic()
+    last_exc = None
+    res_json = None
+
+    with _observability_scope("classify_xappend_mode", active_file=active_file):
+        for attempt in range(max_retries + 1):
+            _check_cancelled()
+            http_client = _acquire_jev_http_client(httpx, timeout)
+            is_real_client = type(http_client).__module__.startswith("httpx")
+            wrapper = _CancellableHttpxClient(http_client, cancel_event=cancel_event)
+            if ctx is not None:
+                ctx.register_client(wrapper)
+            try:
+                resp = http_client.post(decisions_url, headers=headers, json=payload)
+                if cancel_event is not None and cancel_event.is_set():
+                    raise RequestCancelledError("Request cancelled")
+                if resp.status_code >= 500 and attempt < max_retries:
+                    last_exc = RuntimeError(f"OpenRouter HTTP {resp.status_code}: {resp.text[:200]}")
+                    continue
+                if resp.status_code >= 400:
+                    raise RuntimeError(f"OpenRouter HTTP {resp.status_code}: {resp.text[:300]}")
+                res_json = resp.json()
+                break
+            except RequestCancelledError:
+                raise
+            except Exception as exc:
+                _reset_jev_http_client(http_client)
+                if cancel_event is not None and cancel_event.is_set():
+                    raise RequestCancelledError("Request cancelled") from exc
+                last_exc = exc
+                if attempt >= max_retries:
+                    raise
+            finally:
+                # Close mocked/fake clients (unit tests), keep real keep-alive pool warm
+                if not is_real_client:
+                    _reset_jev_http_client(http_client)
+
+    if res_json is None:
+        raise RuntimeError(f"Jev classification failed: {last_exc}")
+
+    elapsed = round(time.monotonic() - t0, 3)
+    answer = (res_json.get("answers") or {}).get("use_case") or {}
+    raw_probs = answer.get("probabilities") or {}
+
+    probs = {}
+    for m in XAPPEND_MODES:
+        try:
+            probs[m] = round(float(raw_probs.get(m, 0.0) or 0.0), 4)
+        except (TypeError, ValueError):
+            probs[m] = 0.0
+
+    raw_choice = str(answer.get("choice") or "").strip().lower()
+    if raw_choice in XAPPEND_MODES:
+        chosen_mode = raw_choice
+    elif any(v > 0.0 for v in probs.values()):
+        chosen_mode = max(XAPPEND_MODES, key=lambda m: probs[m])
+    else:
+        chosen_mode = fallback_mode
+
+    try:
+        confidence = round(float(answer.get("confidence", probs.get(chosen_mode, 0.0)) or 0.0), 4)
+    except (TypeError, ValueError):
+        confidence = probs.get(chosen_mode, 0.0)
+
+    usage = res_json.get("usage") or {}
+    in_tok = int(usage.get("input_tokens", usage.get("prompt_tokens", 0)) or 0)
+    out_tok = int(usage.get("output_tokens", usage.get("completion_tokens", 0)) or 0)
+    total_tok = in_tok + out_tok
+    raw_cost = usage.get("cost")
+    cost_details = usage.get("cost_details") or {}
+    prompt_cost = cost_details.get("upstream_inference_prompt_cost")
+    completion_cost = cost_details.get("upstream_inference_completions_cost")
+    cost_fb = False
+    if raw_cost is not None:
+        cost = float(raw_cost)
+        cost_source = "openrouter_api"
+    else:
+        pricing = config.PRICING_PER_1M_TOKENS.get(jev_model, {"in": 0.042, "out": 0.0})
+        prompt_cost = (in_tok / 1_000_000.0) * pricing["in"]
+        completion_cost = (out_tok / 1_000_000.0) * pricing["out"]
+        cost = prompt_cost + completion_cost
+        cost_source = "config_pricing_fallback"
+        cost_fb = True
+
+    resolved_model = res_json.get("model") or jev_model
+    openrouter_id = res_json.get("id")
+    upstream_provider = res_json.get("provider") or "TypeSafe"
+    is_byok = usage.get("is_byok")
+
+    ctx_limit = int(
+        config.CONTEXT_WINDOW_SIZES.get(resolved_model)
+        or config.CONTEXT_WINDOW_SIZES.get(jev_model, 1000000)
+    )
+    ctx_pct = round((total_tok / ctx_limit) * 100.0, 4) if ctx_limit > 0 else 0.0
+
+    # Compute EcoLogits / environmental impacts consistently with LLMClient
+    (
+        impact_data,
+        impact_ranges,
+        environmental_flag,
+        eco_source,
+        eco_model,
+        eco_warnings,
+        eco_fb,
+    ) = llm_engine._compute_ecologits_impacts(
+        "openrouter",
+        resolved_model,
+        in_tok,
+        out_tok,
+        elapsed,
+        None,
+    )
+
+    stats_dict = {
+        "in_tokens": in_tok,
+        "out_tokens": out_tok,
+        "total_tokens": total_tok,
+        "time_s": elapsed,
+        "cost": round(cost, 8),
+        "cost_fb": cost_fb,
+        "cost_source": cost_source,
+        "context_limit": ctx_limit,
+        "context_fb": False,
+        "context_usage_pct": ctx_pct,
+        "environmental_estimated_flag": environmental_flag,
+        "eco_fb": eco_fb,
+        "eco_source": eco_source,
+        "temperature": 0.0,
+        "provider": "openrouter",
+        "model_name": resolved_model,
+        "upstream_provider": upstream_provider,
+        **impact_data,
+    }
+    if prompt_cost is not None:
+        stats_dict["prompt_cost"] = round(float(prompt_cost), 8)
+    if completion_cost is not None:
+        stats_dict["completion_cost"] = round(float(completion_cost), 8)
+    if openrouter_id:
+        stats_dict["openrouter_id"] = openrouter_id
+    if is_byok is not None:
+        stats_dict["is_byok"] = bool(is_byok)
+    if eco_model:
+        stats_dict["eco_model"] = eco_model
+    if eco_warnings:
+        stats_dict["eco_warnings"] = eco_warnings
+    if impact_ranges:
+        stats_dict["impact_ranges"] = impact_ranges
+
+    try:
+        from langsmith import run_helpers
+        rt = run_helpers.get_current_run_tree()
+        if rt:
+            rt.set(
+                usage_metadata={
+                    "input_tokens": in_tok,
+                    "output_tokens": out_tok,
+                    "total_tokens": total_tok,
+                    "total_cost": float(stats_dict["cost"]),
+                },
+                metadata={
+                    "provider": "openrouter",
+                    "model_name": resolved_model,
+                    "jev_choice": chosen_mode,
+                    "jev_confidence": confidence,
+                    "cost_usd": stats_dict["cost"],
+                    "cost_source": cost_source,
+                    "energy_kwh": stats_dict.get("energy_kwh", 0.0),
+                    "gwp_kg": stats_dict.get("gwp_kg", 0.0),
+                    "eco_source": eco_source,
+                    "eco_fb": eco_fb,
+                    "openrouter_id": openrouter_id,
+                },
+            )
+    except Exception:
+        pass
+
+    try:
+        utils.append_to_session_log(
+            "classify_xappend_mode",
+            json.dumps({"instructions": _JEV_XAPPEND_INSTRUCTIONS, "criteria": _JEV_XAPPEND_CRITERIA}, ensure_ascii=False),
+            json.dumps(payload["state"], ensure_ascii=False),
+            json.dumps({"mode": chosen_mode, "confidence": confidence, "probabilities": probs}, ensure_ascii=False),
+            stats_dict,
+            f"openrouter/{resolved_model}",
+            active_file=active_file,
+        )
+    except Exception as log_err:
+        print(f"Jev session log warning: {log_err}", flush=True)
+
+    return {
+        "mode": chosen_mode,
+        "probabilities": probs,
+        "confidence": confidence,
+        "model": resolved_model,
+        "openrouter_id": openrouter_id,
+        "time_s": elapsed,
+        "cost": round(cost, 8),
+        "in_tokens": in_tok,
+        "out_tokens": out_tok,
+        "energy_kwh": float(stats_dict.get("energy_kwh", 0.0) or 0.0),
+        "gwp_kg": float(stats_dict.get("gwp_kg", 0.0) or 0.0),
+        "jev_stats": stats_dict,
+        "fallback": False,
+    }
+
+
+def cmd_classify_xappend_mode(data):
+    """Daemon command: classify an X-Append prompt via Jev (~typesafe/jev-latest on OpenRouter)."""
+    from llm_engine import RequestCancelledError
+
+    prompt = data.get("prompt", "")
+    active_file = data.get("active_file", "")
+    fallback_mode = data.get("fallback_mode", "append")
+    if fallback_mode not in XAPPEND_MODES:
+        fallback_mode = "append"
+    jev_model = data.get("jev_model") or getattr(config, "JEV_DECISION_MODEL", "~typesafe/jev-latest")
+
+    composition_state = _read_shared_composition_state(
+        active_file, fallback_state=data.get("composition_state", "")
+    )
+
+    try:
+        print(f"Classifying X-Append prompt with Jev ({jev_model})...", flush=True)
+        res = classify_xappend_mode_with_jev(
+            prompt=prompt,
+            composition_state=composition_state,
+            active_file=active_file,
+            fallback_mode=fallback_mode,
+            model=jev_model,
+        )
+        print(
+            f"Jev chose '{res['mode']}' (conf={res['confidence']:.2f}, {res['time_s']:.2f}s)",
+            flush=True,
+        )
+        return res
+    except RequestCancelledError:
+        raise
+    except Exception as exc:
+        print(f"Jev classification fallback -> '{fallback_mode}': {exc}", flush=True)
+        return {
+            "mode": fallback_mode,
+            "probabilities": {m: (1.0 if m == fallback_mode else 0.0) for m in XAPPEND_MODES},
+            "confidence": 0.0,
+            "model": jev_model,
+            "openrouter_id": None,
+            "time_s": 0.0,
+            "cost": 0.0,
+            "in_tokens": 0,
+            "out_tokens": 0,
+            "fallback": True,
+            "jev_error": str(exc),
+        }
+
 
 def cmd_cross_append(data):
     """Cross-Append: route voice transcription or prompt through the selected mode's pipeline.
@@ -1161,33 +1766,62 @@ def cmd_cross_append(data):
       - Standard (default, lean_prompt=False): two-stage plan→code pipeline using original tab prompts.
       - Lean Prompt (optional, lean_prompt=True): single-step leaned-out prompt (like append mode),
         completely independent of the original two-step prompts and other tabs.
+    When `auto_switch=True` is passed directly, Jev classifies the prompt into
+    ('generate', 'design', 'compose', 'append') before routing.
     All modes update the shared composition state for cross-mode awareness.
     """
-    mode = data.get("mode", "append")
+    initial_mode = data.get("mode", "append")
+    mode = initial_mode
     active_file = data.get("active_file", "")
     state_key = active_file if active_file else "__unsaved__"
-    
+
+    # Read shared composition state upfront for BOTH Jev auto-switch and generation
+    composition_state = _read_shared_composition_state(
+        active_file, fallback_state=data.get("composition_state", "")
+    )
+
+    jev_classification = None
+    if bool(data.get("auto_switch", False)):
+        jev_classification = cmd_classify_xappend_mode({
+            "prompt": data.get("prompt", ""),
+            "active_file": active_file,
+            "composition_state": composition_state,
+            "fallback_mode": initial_mode if initial_mode in XAPPEND_MODES else "append",
+            "jev_model": data.get("jev_model"),
+        })
+        mode = jev_classification.get("mode", initial_mode)
+        if mode != initial_mode:
+            data = dict(data)
+            per_mode = data.get("per_mode_sys_msgs") or {}
+            mode_cfg = per_mode.get(mode) if isinstance(per_mode, dict) else None
+            if isinstance(mode_cfg, dict):
+                if mode == "append":
+                    data["sys_msgs"] = mode_cfg.get("sys_msgs")
+                else:
+                    data["plan_sys_msgs"] = mode_cfg.get("plan_sys_msgs")
+                    data["code_sys_msgs"] = mode_cfg.get("code_sys_msgs")
+            else:
+                data.pop("sys_msgs", None)
+                data.pop("plan_sys_msgs", None)
+                data.pop("code_sys_msgs", None)
+            if mode == "compose":
+                data.setdefault("include_ending", True)
+
     if mode == "append":
         # Delegate directly — cmd_append already handles state tracking
         result = cmd_append(data)
+        if jev_classification is not None and isinstance(result, dict):
+            result["resolved_mode"] = mode
+            result["jev_classification"] = jev_classification
+            jev_stats = jev_classification.get("jev_stats")
+            if jev_stats and isinstance(result.get("last_stats"), dict):
+                result["last_stats"] = _merge_stats(jev_stats, result["last_stats"])
         return result
 
     lean_prompt = bool(data.get("lean_prompt", False))
     prompt = data.get("prompt", "")
     model_key = data.get("model", "")
     provider, model_name = _resolve_model(model_key)
-
-    # Read shared composition state upfront for BOTH lean and standard two-stage X-Append
-    if state_key in _composition_state_events:
-        evt = _composition_state_events[state_key]
-        if not evt.is_set():
-            print("Waiting for previous composition state update...", flush=True)
-            _wait_event_cancellable(evt, timeout=30)
-
-    if state_key in _composition_states:
-        composition_state = _composition_states[state_key]
-    else:
-        composition_state = data.get("composition_state", "")
 
     import concurrent.futures
 
@@ -1211,12 +1845,26 @@ def cmd_cross_append(data):
                 pass
         _check_cancelled()
 
+        import sc_state_parser
+        raw_file = _read_scd(active_file) if active_file else ""
+        if (not composition_state or composition_state.strip() in ("", "(Empty)")) and raw_file.strip():
+            composition_state = sc_state_parser.update_composition_state("(Empty)", raw_file).strip()
+        _pre_turn_composition_states[state_key] = composition_state
+
+        compact_state = sc_state_parser.format_state_for_llm(composition_state)
+        has_active_state = bool(compact_state and compact_state != "(Empty)")
         comp_section = (
-            f"\n\n=== CURRENT COMPOSITION STATE ===\n{composition_state}"
-            if composition_state
+            f"\n\n=== CURRENT COMPOSITION STATE ===\n{compact_state}"
+            if has_active_state
             else "\n\n=== CURRENT COMPOSITION STATE ===\n(Empty — this is the first block)"
         )
-        prev_content = _read_scd(active_file)[-4000:] if active_file else ""
+        prev_content = (
+            sc_state_parser.extract_compact_recent_code(
+                raw_file, has_structured_state=has_active_state, max_chars_with_state=1200, max_chars_without_state=3500
+            )
+            if raw_file
+            else ""
+        )
         prev_section = f"\n\n=== PREVIOUS CODE ===\n{prev_content}" if prev_content else ""
 
         if mode == "compose":
@@ -1243,8 +1891,7 @@ def cmd_cross_append(data):
             f"{mode_directive}"
         )
 
-        temperature = data.get("temperature", config.AVAILABLE_MODELS.get(model_key, {}).get("default_temp", 0.7))
-        thinking_budget = data.get("thinking", 0)
+        temperature, thinking_budget, thinking_effort = _extract_llm_params(data, model_key)
 
         print(f"Generating single-step lean {mode} block...", flush=True)
         fallback_fn = _design_failsafe_lookup if mode == "design" else _call_rag_failsafe_lookup
@@ -1252,12 +1899,16 @@ def cmd_cross_append(data):
 
         def _run_lean_generate():
             try:
-                return client.generate(
-                    user_prompt,
-                    full_sys,
-                    temperature=temperature,
-                    thinking_budget=thinking_budget,
-                )
+                with _observability_scope(f"cross_append_{mode}_lean", active_file=active_file):
+                    return _call_llm_generate(
+                        client,
+                        user_prompt,
+                        full_sys,
+                        temperature=temperature,
+                        thinking_budget=thinking_budget,
+                        thinking_effort=thinking_effort,
+                        on_delta=lambda d: _emit_stream_delta("code", d),
+                    )
             except Exception as e:
                 from llm_engine import RequestCancelledError
                 if isinstance(e, RequestCancelledError):
@@ -1278,6 +1929,7 @@ def cmd_cross_append(data):
         log_user = user_prompt
     else:
         # --- Standard Two-Stage Plan→Code Pipeline ---
+        _pre_turn_composition_states[state_key] = composition_state
         default_plan_key = f"{mode}_plan" if mode in ("compose", "design") else "gen_plan"
         default_code_key = f"{mode}_code" if mode in ("compose", "design") else "gen_code"
         plan_sys_msgs = data.get("plan_sys_msgs") or _get_default_sys_msgs(default_plan_key)
@@ -1406,10 +2058,14 @@ def cmd_cross_append(data):
         except Exception as e:
             print(f"Cross-append state update failed: {e}", flush=True)
     
-    # Merge stats from both stages
+    # Merge stats from classification (if auto_switch) + plan + code stages
     merged_stats = _merge_stats(plan_stats, code_stats)
-    
-    return {
+    if jev_classification is not None:
+        jev_stats = jev_classification.get("jev_stats")
+        if jev_stats:
+            merged_stats = _merge_stats(jev_stats, merged_stats)
+
+    res = {
         "code": code,
         "plan": plan,
         "last_stats": merged_stats,
@@ -1417,8 +2073,13 @@ def cmd_cross_append(data):
         "design_cleanup_applied": design_cleanup_applied,
         "validator_fixes": validator_fixes,
         "composition_state": updated_state,
+        "new_composition_state": updated_state,
         "patch_state_json": patch_state_json,
     }
+    if jev_classification is not None:
+        res["resolved_mode"] = mode
+        res["jev_classification"] = jev_classification
+    return res
 
 
 def cmd_rag_lookup(data):
@@ -1481,8 +2142,39 @@ def cmd_reset_composition_state(data):
     return {
         "status": "ok",
         "composition_state": new_state,
+        "new_composition_state": new_state,
         "patch_state_json": patch_state_json,
     }
+
+
+def cmd_clear_design_state(data):
+    """Clear only the Design synthesizer state from the active session (e.g. when cleared from the Performance Mixer UI)."""
+    active_file = data.get("active_file", "")
+    state_key = active_file if active_file else "__unsaved__"
+    _design_ran_in_session[state_key] = False
+
+    new_state = _composition_states.get(state_key, "(Empty)")
+    patch_state_json = {}
+    try:
+        import sc_state_parser
+        state_dict = sc_state_parser.parse_state_to_dict(new_state)
+        state_dict = sc_state_parser.clear_design_from_patch_state(state_dict)
+        new_state = sc_state_parser.format_patch_state(state_dict, include_json=True).strip()
+        _composition_states[state_key] = new_state
+        patch_state_json = sc_state_parser.get_patch_state_json(new_state)
+        print(f"Cleared Design synthesizer state for {state_key}", flush=True)
+    except Exception as e:
+        print(f"Clear Design state failed: {e}", flush=True)
+
+    return {
+        "type": "design_state_cleared",
+        "status": "ok",
+        "composition_state": new_state,
+        "new_composition_state": new_state,
+        "patch_state_json": patch_state_json,
+    }
+
+
 def cmd_fix(data):
     """Fix a code block using its stack trace."""
     block = data.get("block", "")
@@ -1503,12 +2195,24 @@ def cmd_fix(data):
     )
 
     print("Analyzing trace and generating fix...", flush=True)
-    temperature = data.get("temperature", config.AVAILABLE_MODELS.get(model_key, {}).get("default_temp", 0.7))
-    thinking_budget = data.get("thinking", 0)
-    code, stats_dict = client.generate(user_prompt, full_sys, temperature=temperature, thinking_budget=thinking_budget)
-
+    temperature, thinking_budget, thinking_effort = _extract_llm_params(data, model_key)
     is_cross_append = bool(data.get("is_cross_append", False))
-    fix_mode = data.get("mode", "append")
+    lean_prompt = bool(data.get("lean_prompt", False))
+    orig_prompt = data.get("prompt", "")
+    active_file = data.get("active_file")
+    state_key = active_file if active_file else "__unsaved__"
+    fix_delta_cb = (lambda d: _emit_stream_delta("code", d)) if is_cross_append else None
+    with _observability_scope("fix", active_file=active_file):
+        code, stats_dict = _call_llm_generate(
+            client,
+            user_prompt,
+            full_sys,
+            temperature=temperature,
+            thinking_budget=thinking_budget,
+            thinking_effort=thinking_effort,
+            on_delta=fix_delta_cb,
+        )
+    fix_mode = data.get("mode", "append" if is_cross_append else "fix")
     validator_fixes = []
     if code and code.strip():
         try:
@@ -1535,14 +2239,23 @@ def cmd_fix(data):
         except Exception as e:
             print(f"Fix validator failed: {e}", flush=True)
 
-    active_file = data.get("active_file")
-    # NOTE: We do NOT write to the file here. The C++ side (AiAssistWidget)
-    # handles substituting the block in the document and saving it.
-    # Writing here would cause duplicate code and a race condition with
-    # QFileSystemWatcher.
+    # Recompute composition state when Auto-Fix repairs an X-Append block so the JSON state
+    # reflects the repaired code instead of the initial broken block.
+    updated_state = _composition_states.get(state_key, "(Empty)")
+    patch_state_json = {}
+    if code and code.strip() and (is_cross_append or state_key in _composition_states):
+        try:
+            import sc_state_parser
+            base_state = _pre_turn_composition_states.get(state_key, "")
+            updated_state = sc_state_parser.update_composition_state(base_state, code).strip()
+            _composition_states[state_key] = updated_state
+            patch_state_json = sc_state_parser.get_patch_state_json(updated_state)
+        except Exception as e:
+            print(f"Composition state update after fix failed: {e}", flush=True)
 
-    print("Queueing learnings for system improvements...", flush=True)
+    print("Queueing learnings for system improvements & lean prompts...", flush=True)
     # Queue the mistake/error/fix for background processing on IDE shutdown
+    os.makedirs(utils.LOGS_DIR, exist_ok=True)
     pending_fixes_path = os.path.join(utils.LOGS_DIR, ".pending_fixes.json")
     pending_list = []
     if os.path.exists(pending_fixes_path):
@@ -1551,19 +2264,49 @@ def cmd_fix(data):
                 pending_list = json.load(f)
         except Exception:
             pass
-            
-    pending_list.append({
+
+    source_tag = "xappend_auto_fix" if is_cross_append else "fix_tab"
+    new_entry = {
+        "source": source_tag,
+        "mode": fix_mode,
+        "lean_prompt": lean_prompt,
+        "prompt": orig_prompt,
+        "active_file": active_file or "",
         "block": block,
         "error": error,
         "code": code,
-        "model_key": model_key
-    })
-    
+        "model_key": model_key,
+        "validator_fixes": validator_fixes,
+    }
+    # If this is a 2nd auto-fix attempt for the exact same prompt & mode, overwrite the 1st failed attempt
+    if (
+        is_cross_append
+        and pending_list
+        and pending_list[-1].get("source") == "xappend_auto_fix"
+        and pending_list[-1].get("mode") == fix_mode
+        and (
+            (orig_prompt and pending_list[-1].get("prompt") == orig_prompt)
+            or pending_list[-1].get("code", "").strip() == block.strip()
+        )
+    ):
+        new_entry["block"] = pending_list[-1].get("block", block)
+        pending_list[-1] = new_entry
+    else:
+        pending_list.append(new_entry)
+
     with open(pending_fixes_path, 'w', encoding='utf-8') as f:
         json.dump(pending_list, f, indent=2)
 
-    utils.append_to_session_log("fix", full_sys, user_prompt, code, stats_dict, f"{provider}/{model_name}", active_file=active_file)
-    return {"code": code, "last_stats": stats_dict, "validator_fixes": validator_fixes}
+    log_cmd = f"fix_{fix_mode}_xappend" if is_cross_append else "fix"
+    utils.append_to_session_log(log_cmd, full_sys, user_prompt, code, stats_dict, f"{provider}/{model_name}", active_file=active_file)
+    return {
+        "code": code,
+        "last_stats": stats_dict,
+        "validator_fixes": validator_fixes,
+        "composition_state": updated_state,
+        "new_composition_state": updated_state,
+        "patch_state_json": patch_state_json,
+    }
 
 
 def cmd_remake(data):
@@ -1586,9 +2329,14 @@ def cmd_remake(data):
     )
 
     print("Applying aesthetic changes...", flush=True)
-    temperature = data.get("temperature", config.AVAILABLE_MODELS.get(model_key, {}).get("default_temp", 0.7))
-    thinking_budget = data.get("thinking", 0)
-    code, stats_dict = client.generate(user_prompt, full_sys, temperature=temperature, thinking_budget=thinking_budget)
+    temperature, thinking_budget, thinking_effort = _extract_llm_params(data, model_key)
+    active_file = data.get("active_file")
+    with _observability_scope("remake", active_file=active_file):
+        code, stats_dict = _call_llm_generate(
+            client, user_prompt, full_sys,
+            temperature=temperature, thinking_budget=thinking_budget,
+            thinking_effort=thinking_effort,
+        )
 
     active_file = data.get("active_file")
     # NOTE: We do NOT write to the file here. The C++ side (AiAssistWidget)
@@ -1629,9 +2377,13 @@ def cmd_learn(data):
         user_prompt = f"CONVERSATION HISTORY:\n{history}\n\nNEW QUESTION: {prompt}"
 
     print("Thinking...", flush=True)
-    temperature = data.get("temperature", config.AVAILABLE_MODELS.get(model_key, {}).get("default_temp", 0.7))
-    thinking_budget = data.get("thinking", 0)
-    response, stats_dict = client.generate(user_prompt, full_sys, temperature=temperature, thinking_budget=thinking_budget)
+    temperature, thinking_budget, thinking_effort = _extract_llm_params(data, model_key)
+    with _observability_scope("learn", active_file=active_file):
+        response, stats_dict = _call_llm_generate(
+            client, user_prompt, full_sys,
+            temperature=temperature, thinking_budget=thinking_budget,
+            thinking_effort=thinking_effort,
+        )
 
     utils.append_to_session_log("learn", full_sys, user_prompt, response, stats_dict, f"{provider}/{model_name}", active_file=active_file)
     return {"response": response, "last_stats": stats_dict}
@@ -1976,6 +2728,7 @@ def cmd_save_session_log(data):
             pass
 
     pending_fixes_path = os.path.join(utils.LOGS_DIR, ".pending_fixes.json")
+    fix_learning_summary = {"processed": 0, "system_updated": [], "lean_updated": []}
     if os.path.exists(pending_fixes_path):
         if process_fixes:
             try:
@@ -1983,7 +2736,7 @@ def cmd_save_session_log(data):
                     pending_list = json.load(f)
 
                 if pending_list:
-                    print(f"Processing {len(pending_list)} offline background learnings...", flush=True)
+                    print(f"Processing {len(pending_list)} offline background learnings (Fix Tab + X-Append Auto-Fix)...", flush=True)
                     from llm_engine import LLMClient
 
                     for item in pending_list:
@@ -1991,23 +2744,39 @@ def cmd_save_session_log(data):
                         error = item.get("error", "")
                         code = item.get("code", "")
                         model_key = item.get("model_key", "")
+                        item_mode = (item.get("mode") or "all").strip().lower()
+                        if item_mode not in ("append", "compose", "design", "generate"):
+                            item_mode = "all"
+
+                        # Skip entries where fix code is empty or identical to the broken block
+                        if not code or not code.strip() or code.strip() == block.strip():
+                            continue
 
                         provider, model_name = _resolve_model(model_key)
                         client = LLMClient(provider=provider, model_name=model_name)
 
                         summary_prompt = (
-                            f"Analyze this SuperCollider bug fix.\n"
-                            f"MISTAKE:\n{block}\n"
-                            f"ERROR:\n{error}\n"
-                            f"FIX:\n{code}\n\n"
-                            f"TASK: Write a concise technical takeaway (LESSON) on how to avoid this error."
+                            f"Analyze this SuperCollider bug fix ({item.get('source', 'fix_tab')}, mode={item_mode}).\n"
+                            f"MISTAKE:\n{block[:2500]}\n"
+                            f"ERROR:\n{error[:1200]}\n"
+                            f"FIX:\n{code[:2500]}\n\n"
+                            f"TASK: Output ONLY a single-line markdown bullet rule (max 160 characters) in the exact format:\n"
+                            f"- **<Short Trap Name>**: <Imperative 1-line SuperCollider instruction to prevent this error>"
                         )
 
                         try:
                             summary, _ = client.generate(summary_prompt)
-                            timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-                            entry = f"### Entry [{timestamp}] (Fix Tab - Offline)\n{summary}"
-                            utils.append_to_local_file(config.IMPROVEMENTS_FILE, entry)
+                            sys_res = utils.add_learned_improvement_to_system_files(summary)
+                            # Propagate general syntax/UGen rules to all lean prompts, and mode-specific rules to their lean prompt
+                            lean_target_mode = item_mode if item.get("lean_prompt") or item.get("source") == "xappend_auto_fix" else "all"
+                            lean_res = utils.apply_short_improvement_to_lean_prompts(summary, mode=lean_target_mode)
+                            fix_learning_summary["processed"] += 1
+                            for p in sys_res.get("updated_files", []):
+                                if p not in fix_learning_summary["system_updated"]:
+                                    fix_learning_summary["system_updated"].append(p)
+                            for p in lean_res.get("updated_files", []):
+                                if p not in fix_learning_summary["lean_updated"]:
+                                    fix_learning_summary["lean_updated"].append(p)
                         except Exception as lesson_err:
                             print(f"Error generating offline lesson: {lesson_err}", flush=True)
             except Exception as e:
@@ -2025,8 +2794,25 @@ def cmd_save_session_log(data):
     except TypeError:
         result = utils.finalize_session_log(process_fixes)
     if result:
-        return {"status": "ok", "filename": result, "rag_summary": rag_summary}
-    return {"status": "ok", "filename": None, "rag_summary": rag_summary, "message": "No session data to save."}
+        return {"status": "ok", "filename": result, "rag_summary": rag_summary, "fix_learning_summary": fix_learning_summary}
+    return {"status": "ok", "filename": None, "rag_summary": rag_summary, "fix_learning_summary": fix_learning_summary, "message": "No session data to save."}
+
+
+def cmd_add_lean_improvement(data):
+    """Directly add a short improvement bullet to the unified system improvements and/or lean prompt markdown files."""
+    lesson = data.get("lesson", "")
+    mode = data.get("mode", "all")
+    update_system = bool(data.get("update_system", True))
+    update_lean = bool(data.get("update_lean", True))
+
+    sys_res = utils.add_learned_improvement_to_system_files(lesson) if update_system else {"bullet": "", "updated_files": []}
+    lean_res = utils.apply_short_improvement_to_lean_prompts(lesson, mode=mode) if update_lean else {"bullet": "", "mode": mode, "updated_files": []}
+    return {
+        "status": "ok",
+        "bullet": lean_res.get("bullet") or sys_res.get("bullet"),
+        "system_updated": sys_res.get("updated_files", []),
+        "lean_updated": lean_res.get("updated_files", []),
+    }
 
 
 def cmd_get_prompt_history(data):
@@ -2077,6 +2863,43 @@ def cmd_sync_to_drive(data):
 
 # --- Voice Dictation Commands ---
 
+def _emit_stream_delta(target, delta):
+    """Emit a cosmetic streaming token delta to the IDE if running under the daemon."""
+    if not delta:
+        return
+    ctx = _get_current_cancel_ctx()
+    if ctx is None or ctx.cancel_event.is_set() or ctx.request_id is None:
+        return
+    _daemon_write_json({
+        "type": "stream_delta",
+        "target": target,
+        "request_id": ctx.request_id,
+        "delta": delta,
+    })
+
+
+def _call_llm_generate(client, user_prompt, full_sys, temperature=0.7, thinking_budget=0, thinking_effort=None, on_delta=None):
+    """Call client.generate, passing optional kwargs only if the client supports them (keeps test mocks compatible)."""
+    import inspect
+    kwargs = {
+        "temperature": temperature,
+        "thinking_budget": thinking_budget,
+    }
+    try:
+        params = inspect.signature(client.generate).parameters
+        has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+    except (TypeError, ValueError):
+        params = {}
+        has_var_kw = False
+
+    if thinking_effort is not None and (has_var_kw or "thinking_effort" in params):
+        kwargs["thinking_effort"] = thinking_effort
+    if on_delta is not None and (has_var_kw or "on_delta" in params):
+        kwargs["on_delta"] = on_delta
+
+    return client.generate(user_prompt, full_sys, **kwargs)
+
+
 def _daemon_write_json(obj):
     """Thread-safe write of a JSON line to the daemon stdout."""
     global _daemon_stdout
@@ -2095,6 +2918,30 @@ def _daemon_write_json(obj):
                 f.write(f"WRITE_JSON ERROR: {e}\n{traceback.format_exc()}\n")
 
 
+_VIRTUAL_AUDIO_KEYWORDS = (
+    "asiovadpro",
+    "asio link",
+    "cable output",
+    "vb-audio",
+    "voicemeeter",
+    "stereo mix",
+    "mix 0",
+    "mix 1",
+    "virtual",
+    "what u hear",
+    "loopback",
+    "sound mapper",
+)
+
+
+def _is_virtual_audio_input(name: str) -> bool:
+    low = (name or "").lower()
+    return any(kw in low for kw in _VIRTUAL_AUDIO_KEYWORDS)
+
+
+_pyaudio_lock = threading.Lock()
+
+
 def _select_best_microphone_device_index(preferred_index=None):
     """Select a real hardware microphone device index for PyAudio / RealtimeSTT.
 
@@ -2103,87 +2950,149 @@ def _select_best_microphone_device_index(preferred_index=None):
     device. Because those virtual loopback buses carry no microphone signal, RealtimeSTT's VAD
     never triggers and dictation hangs on 'Listening...'.
     """
-    if preferred_index is not None:
-        try:
-            return int(preferred_index), f"explicit index {preferred_index}"
-        except (TypeError, ValueError):
-            pass
+    try:
+        import pyaudio
+        with _pyaudio_lock:
+            pa = pyaudio.PyAudio()
+            try:
+                if preferred_index is not None:
+                    try:
+                        pref_i = int(preferred_index)
+                        if pref_i >= 0:
+                            info = pa.get_device_info_by_index(pref_i)
+                            if info and info.get("maxInputChannels", 0) > 0:
+                                return pref_i, str(info.get("name", f"Device {pref_i}"))
+                    except Exception:
+                        pass
 
-    virtual_keywords = (
-        "asiovadpro",
-        "asio link",
-        "cable output",
-        "vb-audio",
-        "voicemeeter",
-        "stereo mix",
-        "mix 0",
-        "mix 1",
-        "virtual",
-        "what u hear",
-        "loopback",
-        "sound mapper",
-    )
+                # 1. Check OS default input device first
+                try:
+                    default_info = pa.get_default_input_device_info()
+                    def_idx = int(default_info.get("index", -1))
+                    def_name = str(default_info.get("name", ""))
+                    if def_idx >= 0 and not _is_virtual_audio_input(def_name) and (
+                        "mic" in def_name.lower() or "microfone" in def_name.lower()
+                    ):
+                        return def_idx, def_name
+                except Exception:
+                    default_info = None
 
-    def _is_virtual(name: str) -> bool:
-        low = (name or "").lower()
-        return any(kw in low for kw in virtual_keywords)
+                # 2. Scan MME (hostApi == 0) input devices for real microphones
+                candidates = []
+                for i in range(pa.get_device_count()):
+                    try:
+                        info = pa.get_device_info_by_index(i)
+                    except Exception:
+                        continue
+                    if info.get("maxInputChannels", 0) <= 0:
+                        continue
+                    if info.get("hostApi", 0) != 0:
+                        continue
+                    name = str(info.get("name", ""))
+                    if _is_virtual_audio_input(name):
+                        continue
+                    low = name.lower()
+                    # Score: prefer explicit "microphone"/"microfone" over generic "headset" hands-free AG
+                    score = 0
+                    if "microphone" in low or "microfone" in low:
+                        score += 20
+                    elif "mic" in low:
+                        score += 15
+                    if "realtek" in low or "usb" in low or "array" in low:
+                        score += 5
+                    if "hands-free" in low or "headset" in low:
+                        score -= 5
+                    candidates.append((score, i, name))
 
+                if candidates:
+                    candidates.sort(key=lambda x: (-x[0], x[1]))
+                    best_score, best_idx, best_name = candidates[0]
+                    return best_idx, best_name
+
+                if default_info is not None:
+                    return int(default_info["index"]), str(default_info.get("name", "default"))
+            finally:
+                pa.terminate()
+    except Exception as e:
+        return None, f"auto-detect fallback ({e})"
+
+    return None, "system default"
+
+
+def _enumerate_audio_input_devices():
+    """Return sorted list of PyAudio recording devices for the STT Mic dropdown."""
+    auto_idx, auto_name = _select_best_microphone_device_index(None)
+    devices = []
+    seen_mme_names = set()
     try:
         import pyaudio
         pa = pyaudio.PyAudio()
         try:
-            # 1. Check OS default input device first
+            default_idx = -1
             try:
-                default_info = pa.get_default_input_device_info()
-                def_idx = int(default_info.get("index", -1))
-                def_name = str(default_info.get("name", ""))
-                if def_idx >= 0 and not _is_virtual(def_name) and (
-                    "mic" in def_name.lower() or "microfone" in def_name.lower()
-                ):
-                    return def_idx, def_name
+                default_idx = int(pa.get_default_input_device_info().get("index", -1))
             except Exception:
-                default_info = None
+                pass
 
-            # 2. Scan MME (hostApi == 0) input devices for real microphones
-            candidates = []
+            mme_hw = []
+            other_hw = []
+            mme_virt = []
+
             for i in range(pa.get_device_count()):
                 try:
                     info = pa.get_device_info_by_index(i)
                 except Exception:
                     continue
-                if info.get("maxInputChannels", 0) <= 0:
+                ch = int(info.get("maxInputChannels", 0))
+                if ch <= 0:
                     continue
-                if info.get("hostApi", 0) != 0:
-                    continue
-                name = str(info.get("name", ""))
-                if _is_virtual(name):
-                    continue
-                low = name.lower()
-                # Score: prefer explicit "microphone"/"microfone" over generic "headset" hands-free AG
-                score = 0
-                if "microphone" in low or "microfone" in low:
-                    score += 20
-                elif "mic" in low:
-                    score += 15
-                if "realtek" in low or "usb" in low or "array" in low:
-                    score += 5
-                if "hands-free" in low or "headset" in low:
-                    score -= 5
-                candidates.append((score, i, name))
+                host_idx = int(info.get("hostApi", 0))
+                try:
+                    host_name = str(pa.get_host_api_info_by_index(host_idx).get("name", ""))
+                except Exception:
+                    host_name = f"API {host_idx}"
+                name = str(info.get("name", f"Input {i}")).strip()
+                is_virt = _is_virtual_audio_input(name)
+                entry = {
+                    "index": i,
+                    "name": name,
+                    "host_api": host_name,
+                    "channels": ch,
+                    "is_default": (i == default_idx),
+                    "is_virtual": is_virt,
+                }
+                if host_idx == 0:
+                    if is_virt:
+                        mme_virt.append(entry)
+                    else:
+                        seen_mme_names.add(name[:24].lower())
+                        mme_hw.append(entry)
+                elif not is_virt and ("wasapi" in host_name.lower()) and (name[:24].lower() not in seen_mme_names):
+                    other_hw.append(entry)
 
-            if candidates:
-                candidates.sort(key=lambda x: (-x[0], x[1]))
-                best_score, best_idx, best_name = candidates[0]
-                return best_idx, best_name
-
-            if default_info is not None:
-                return int(default_info["index"]), str(default_info.get("name", "default"))
+            devices = mme_hw + other_hw + mme_virt
         finally:
             pa.terminate()
     except Exception as e:
-        return None, f"auto-detect fallback ({e})"
+        return {
+            "type": "audio_inputs_list",
+            "devices": [],
+            "auto_index": auto_idx,
+            "auto_name": auto_name,
+            "error": str(e),
+        }
 
-    return None, "system default"
+    return {
+        "type": "audio_inputs_list",
+        "devices": devices,
+        "auto_index": auto_idx,
+        "auto_name": auto_name,
+    }
+
+
+def cmd_list_audio_inputs(data):
+    """List PyAudio input devices for STT microphone selection."""
+    return _enumerate_audio_input_devices()
 
 
 def cmd_start_dictation(data):
@@ -2194,7 +3103,7 @@ def cmd_start_dictation(data):
       {"type": "dictation_partial", "text": "..."}
       {"type": "dictation_final",   "text": "..."}
     """
-    global _dictation_recorder, _dictation_thread, _dictation_active, _dictation_session_id
+    global _dictation_recorder, _dictation_thread, _dictation_active, _dictation_session_id, _dictation_utterances_count
 
     if _dictation_active:
         return {"status": "already_running"}
@@ -2206,13 +3115,14 @@ def cmd_start_dictation(data):
     _dictation_session_id += 1
     my_session = _dictation_session_id
     _dictation_active = True
+    _dictation_utterances_count = 0
     model_size = data.get("model", "base")
     language = data.get("language", "en")
 
     print(f"Starting dictation session #{my_session} (model={model_size}, lang={language})...", flush=True)
 
     def _run_dictation():
-        global _dictation_recorder, _dictation_active
+        global _dictation_recorder, _dictation_active, _dictation_utterances_count
         # Suppress RealtimeSTT's internal print output ("speak now", model loading
         # messages, etc.) by redirecting this thread's sys.stdout to a dummy object.
         # Our own status messages use _daemon_write_json (writes to _daemon_stdout).
@@ -2258,6 +3168,7 @@ def cmd_start_dictation(data):
             def on_final(text):
                 """Called by recorder.text() ONCE per utterance after
                 speech→silence→transcription completes."""
+                global _dictation_utterances_count
                 # File-based diagnostic logging (survives stdout redirection and thread issues)
                 diag_path = os.path.join(SCRIPT_DIR, 'dictation_on_final.log')
                 try:
@@ -2281,6 +3192,25 @@ def cmd_start_dictation(data):
                 if _muted_at_rec_start[0]:
                     return
                 if text and text.strip():
+                    clean_txt = text.strip()
+                    _dictation_utterances_count += 1
+                    _voice_rec_record_transcript(clean_txt)
+                    try:
+                        utils.append_trace_event(
+                            "dictation_final",
+                            {
+                                "text": clean_txt,
+                                "session_id": my_session,
+                                "utterance_index": _dictation_utterances_count,
+                                "mic_index": _dictation_stt_meta.get("mic_index"),
+                                "mic_name": _dictation_stt_meta.get("mic_name", ""),
+                                "model": model_size,
+                                "language": language,
+                            },
+                            active_file=data.get("active_file"),
+                        )
+                    except Exception:
+                        pass
                     _daemon_write_json({"type": "dictation_final", "text": text})
 
             def on_realtime_update(text):
@@ -2308,10 +3238,27 @@ def cmd_start_dictation(data):
                 _daemon_write_json({"type": "dictation_stopped"})
                 return
 
-            mic_idx, mic_name = _select_best_microphone_device_index(data.get("input_device_index"))
+            req_mic_idx = data.get("input_device_index")
+            mic_idx, mic_name = _select_best_microphone_device_index(req_mic_idx)
+            mic_mode = "manual" if (req_mic_idx is not None and int(req_mic_idx) >= 0) else "auto"
+            _dictation_stt_meta.clear()
+            _dictation_stt_meta.update({
+                "mic_index": mic_idx,
+                "mic_name": mic_name,
+                "mic_mode": mic_mode,
+                "model": model_size,
+                "language": language,
+                "session_id": my_session,
+            })
             _daemon_write_json({
                 "type": "debug",
-                "msg": f"Creating AudioToTextRecorder (model={model_size}, lang={language}, input_device_index={mic_idx} [{mic_name}])..."
+                "msg": f"Creating AudioToTextRecorder (model={model_size}, lang={language}, input_device_index={mic_idx} [{mic_name}], mode={mic_mode})..."
+            })
+            _daemon_write_json({
+                "type": "dictation_loading",
+                "model": model_size,
+                "language": language,
+                "mic_name": mic_name,
             })
             recorder_kwargs = dict(
                 model=model_size,
@@ -2322,7 +3269,7 @@ def cmd_start_dictation(data):
                 level=logging.WARNING,  # WARNING — suppress noisy DEBUG on stderr
                 enable_realtime_transcription=True,
                 realtime_model_type="tiny",
-                realtime_processing_pause=0.3,
+                realtime_processing_pause=0.15,
                 on_realtime_transcription_update=on_realtime_update,
                 beam_size_realtime=1,
                 post_speech_silence_duration=1.0,
@@ -2333,6 +3280,7 @@ def cmd_start_dictation(data):
                 on_transcription_start=on_transcription_start,
                 on_recording_start=on_rec_start,
                 on_recording_stop=on_rec_stop,
+                on_recorded_chunk=_voice_rec_write_chunk,
                 no_log_file=True,
             )
             if mic_idx is not None:
@@ -2351,7 +3299,24 @@ def cmd_start_dictation(data):
                 return
 
             _dictation_recorder = recorder
-            _daemon_write_json({"type": "dictation_started"})
+            try:
+                utils.append_trace_event(
+                    "dictation_started",
+                    dict(_dictation_stt_meta),
+                    active_file=data.get("active_file"),
+                    write_markdown_note=True,
+                    markdown_summary=f"STT started — Mic: `{mic_name}` (idx={mic_idx}, {mic_mode}), Model: `{model_size}`, Lang: `{language or 'auto'}`",
+                )
+            except Exception:
+                pass
+            _daemon_write_json({
+                "type": "dictation_started",
+                "mic_index": mic_idx,
+                "mic_name": mic_name,
+                "mic_mode": mic_mode,
+                "model": model_size,
+                "language": language,
+            })
 
             # Blocking loop using the ORIGINAL working approach:
             # recorder.text(callback) blocks in wait_audio(), then calls
@@ -2370,6 +3335,8 @@ def cmd_start_dictation(data):
         finally:
             sys.stdout = original_stdout
             _dictation_recorder = None
+            with _voice_rec_lock:
+                _voice_rec_close_current_wav_locked()
             # Only mark inactive if we are still the current session.
             # If a new session was started, _dictation_session_id will
             # have been incremented and _dictation_active re-set to True
@@ -2380,6 +3347,167 @@ def cmd_start_dictation(data):
     _dictation_thread = threading.Thread(target=_run_dictation, daemon=True)
     _dictation_thread.start()
     return {"status": "dictation_starting"}
+
+
+def _voice_rec_write_manifest_locked():
+    """Persist voice track takes + synced transcripts into the session buffer dir."""
+    if not _voice_rec_dir:
+        return
+    try:
+        os.makedirs(_voice_rec_dir, exist_ok=True)
+        manifest_path = os.path.join(_voice_rec_dir, "voice_track_manifest.json")
+        takes_out = list(_voice_rec_takes)
+        if _voice_rec_current_take is not None and _voice_rec_current_take.get("frames_written", 0) > 0:
+            cur = dict(_voice_rec_current_take)
+            sr = cur.get("sample_rate", 16000) or 16000
+            cur["duration_sec"] = round(cur["frames_written"] / float(sr), 3)
+            takes_out.append(cur)
+        payload = {
+            "stt_metadata": dict(_dictation_stt_meta) if _dictation_stt_meta else {},
+            "takes": takes_out,
+            "transcripts": list(_voice_rec_transcripts),
+        }
+        tmp_path = manifest_path + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as mf:
+            json.dump(payload, mf, indent=2, ensure_ascii=False)
+        os.replace(tmp_path, manifest_path)
+    except Exception as e:
+        print(f"[VoiceRec] Manifest write warning: {e}", flush=True)
+
+
+def _voice_rec_close_current_wav_locked():
+    """Finalize the currently open performer voice WAV handle (caller holds _voice_rec_lock)."""
+    global _voice_rec_wav, _voice_rec_current_take
+    if _voice_rec_wav is not None:
+        try:
+            _voice_rec_wav.close()
+        except Exception as e:
+            print(f"[VoiceRec] WAV close warning: {e}", flush=True)
+        _voice_rec_wav = None
+
+    if _voice_rec_current_take is not None:
+        frames = _voice_rec_current_take.get("frames_written", 0)
+        sr = _voice_rec_current_take.get("sample_rate", 16000) or 16000
+        if frames > 0:
+            _voice_rec_current_take["duration_sec"] = round(frames / float(sr), 3)
+            _voice_rec_takes.append(_voice_rec_current_take)
+        else:
+            try:
+                rp = _voice_rec_current_take.get("raw_path", "")
+                if rp and os.path.exists(rp):
+                    os.remove(rp)
+            except Exception:
+                pass
+        _voice_rec_current_take = None
+        _voice_rec_write_manifest_locked()
+
+
+def _voice_rec_write_chunk(chunk_bytes):
+    """RealtimeSTT on_recorded_chunk callback: stream 16kHz int16 mono PCM into buffer WAV."""
+    global _voice_rec_wav, _voice_rec_current_take, _voice_rec_take_seq
+    if not chunk_bytes:
+        return
+    if isinstance(chunk_bytes, bytearray):
+        raw = bytes(chunk_bytes)
+    elif isinstance(chunk_bytes, (bytes, memoryview)):
+        raw = bytes(chunk_bytes)
+    else:
+        try:
+            raw = chunk_bytes.tobytes()
+        except Exception:
+            return
+    if not raw:
+        return
+
+    with _voice_rec_lock:
+        if not _voice_rec_active or not _voice_rec_dir:
+            return
+        if _voice_rec_wav is None:
+            import wave
+            now = time.time()
+            offset_sec = max(0.0, now - _voice_rec_start_epoch) if _voice_rec_start_epoch > 0 else 0.0
+            _voice_rec_take_seq += 1
+            os.makedirs(_voice_rec_dir, exist_ok=True)
+            fname = f"raw_voice_{_voice_rec_take_seq:02d}_performer_voice.wav"
+            raw_path = os.path.join(_voice_rec_dir, fname).replace("\\", "/")
+            try:
+                wf = wave.open(raw_path, "wb")
+                wf.setnchannels(1)
+                wf.setsampwidth(2)  # 16-bit signed PCM
+                wf.setframerate(16000)
+                _voice_rec_wav = wf
+                _voice_rec_current_take = {
+                    "take_idx": _voice_rec_take_seq,
+                    "id": f"voice:performer_{_voice_rec_take_seq}",
+                    "label": "performer_voice" if _voice_rec_take_seq == 1 else f"performer_voice_{_voice_rec_take_seq}",
+                    "kind": "voice",
+                    "raw_path": raw_path,
+                    "offset_sec": round(offset_sec, 4),
+                    "duration_sec": 0.0,
+                    "num_channels": 1,
+                    "sample_rate": 16000.0,
+                    "frames_written": 0,
+                }
+            except Exception as e:
+                print(f"[VoiceRec] Failed to open WAV {raw_path}: {e}", flush=True)
+                return
+
+        try:
+            if _dictation_muted:
+                _voice_rec_wav.writeframesraw(b"\x00" * len(raw))
+            else:
+                _voice_rec_wav.writeframesraw(raw)
+            _voice_rec_current_take["frames_written"] += len(raw) // 2
+        except Exception as e:
+            print(f"[VoiceRec] WAV write error: {e}", flush=True)
+
+
+def _voice_rec_record_transcript(text):
+    """Record a timestamped transcription entry aligned to the multitrack session start."""
+    if not text:
+        return
+    with _voice_rec_lock:
+        if not _voice_rec_active or not _voice_rec_dir:
+            return
+        offset_sec = max(0.0, time.time() - _voice_rec_start_epoch) if _voice_rec_start_epoch > 0 else 0.0
+        _voice_rec_transcripts.append({
+            "offset_sec": round(offset_sec, 3),
+            "text": text,
+            "mic_index": _dictation_stt_meta.get("mic_index"),
+            "mic_name": _dictation_stt_meta.get("mic_name", ""),
+            "model": _dictation_stt_meta.get("model", ""),
+            "language": _dictation_stt_meta.get("language", ""),
+        })
+        _voice_rec_write_manifest_locked()
+
+
+def cmd_set_voice_rec_session(data):
+    """Enable/disable performer microphone capture into the active multitrack buffer."""
+    global _voice_rec_active, _voice_rec_dir, _voice_rec_start_epoch
+    global _voice_rec_takes, _voice_rec_transcripts, _voice_rec_take_seq
+
+    active = bool(data.get("active", False))
+    with _voice_rec_lock:
+        if active:
+            _voice_rec_close_current_wav_locked()
+            _voice_rec_dir = str(data.get("session_dir", "")).replace("\\", "/")
+            start_ms = float(data.get("rec_start_epoch_ms", 0.0))
+            _voice_rec_start_epoch = (start_ms / 1000.0) if start_ms > 0 else time.time()
+            _voice_rec_takes = []
+            _voice_rec_transcripts = []
+            _voice_rec_take_seq = 0
+            _voice_rec_active = True
+            return {"type": "voice_rec_state", "active": True, "session_dir": _voice_rec_dir}
+        else:
+            _voice_rec_active = False
+            _voice_rec_close_current_wav_locked()
+            _voice_rec_write_manifest_locked()
+            return {
+                "type": "voice_rec_state",
+                "active": False,
+                "takes": list(_voice_rec_takes),
+                "transcripts": list(_voice_rec_transcripts),
+            }
 
 
 def cmd_mute_dictation(data):
@@ -2407,10 +3535,45 @@ def cmd_stop_dictation(data):
         except Exception as e:
             print(f"Dictation cleanup error: {e}", flush=True)
 
+    with _voice_rec_lock:
+        _voice_rec_close_current_wav_locked()
+
     _dictation_thread = None
-    _daemon_write_json({"type": "dictation_stopped"})
+    try:
+        utils.append_trace_event(
+            "dictation_stopped",
+            {
+                "utterances_count": _dictation_utterances_count,
+                "mic_name": _dictation_stt_meta.get("mic_name", ""),
+                "model": _dictation_stt_meta.get("model", ""),
+            },
+            active_file=data.get("active_file"),
+        )
+    except Exception:
+        pass
+    _daemon_write_json({
+        "type": "dictation_stopped",
+        "utterances_count": _dictation_utterances_count,
+    })
     print("Dictation stopped.", flush=True)
     return {"status": "dictation_stopped"}
+
+
+def cmd_log_performance_event(data):
+    """Persist structured hardware/sequencer/MIDI-FX observability event to session JSONL trace."""
+    event_type = str(data.get("event_type", "performance_event"))
+    payload = data.get("data", {})
+    active_file = data.get("active_file")
+    write_md = bool(data.get("write_markdown_note", False))
+    md_summary = str(data.get("markdown_summary", ""))
+    trace_path = utils.append_trace_event(
+        event_type,
+        payload,
+        active_file=active_file,
+        write_markdown_note=write_md,
+        markdown_summary=md_summary,
+    )
+    return {"type": "performance_event_logged", "trace_path": trace_path}
 
 
 # Command dispatcher
@@ -2423,7 +3586,10 @@ COMMANDS = {
     "custom_generate": cmd_custom_generate,
     "append": cmd_append,
     "cross_append": cmd_cross_append,
+    "classify_xappend_mode": cmd_classify_xappend_mode,
     "reset_composition_state": cmd_reset_composition_state,
+    "clear_design_state": cmd_clear_design_state,
+    "add_lean_improvement": cmd_add_lean_improvement,
     "rag_lookup": cmd_rag_lookup,
     "fix": cmd_fix,
     "remake": cmd_remake,
@@ -2441,6 +3607,9 @@ COMMANDS = {
     "start_dictation": cmd_start_dictation,
     "stop_dictation": cmd_stop_dictation,
     "mute_dictation": cmd_mute_dictation,
+    "list_audio_inputs": cmd_list_audio_inputs,
+    "log_performance_event": cmd_log_performance_event,
+    "set_voice_rec_session": cmd_set_voice_rec_session,
 }
 
 
@@ -2608,7 +3777,7 @@ def serve():
     # so they can interrupt or coexist with blocked LLM calls. All other commands execute
     # on a worker thread so stdin stays responsive.
     global _active_job_seq
-    control_commands = {"start_dictation", "stop_dictation", "mute_dictation"}
+    control_commands = {"start_dictation", "stop_dictation", "mute_dictation", "list_audio_inputs", "log_performance_event", "set_voice_rec_session", "clear_design_state"}
 
     def _emit_daemon_json(payload):
         with _daemon_stdout_lock:

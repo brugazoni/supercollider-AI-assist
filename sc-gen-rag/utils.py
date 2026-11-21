@@ -311,6 +311,13 @@ def sync_pending_logs_to_google_docs(allow_interactive=True, only_filename=None,
     return True
 
 
+def _format_usd(cost: float) -> str:
+    """Format USD cost preserving micro-costs while keeping standard .5f formatting for >= $0.00001."""
+    if cost == 0.0 or abs(cost) >= 1e-5:
+        return f"${cost:.5f}"
+    return f"${cost:.7f}"
+
+
 def append_to_session_log(command, system_prompt, user_prompt, response, stats_dict, model="", active_file=None):
     """Append contextually to a file-bound session log."""
     import datetime
@@ -328,34 +335,55 @@ def append_to_session_log(command, system_prompt, user_prompt, response, stats_d
     stats_name = STATS_PREFIX + log_filename.replace(".md", ".json")
     stats_path = os.path.join(LOGS_DIR, stats_name)
     
-    session_stats = {"total_cost": 0.0, "total_time": 0.0, "total_energy": 0.0, "total_gwp": 0.0, "total_adpe": 0.0, "total_pe": 0.0, "total_wcf": 0.0, "providers": {}}
+    session_stats = {
+        "total_cost": 0.0,
+        "total_prompt_cost": 0.0,
+        "total_completion_cost": 0.0,
+        "total_time": 0.0,
+        "total_energy": 0.0,
+        "total_gwp": 0.0,
+        "total_adpe": 0.0,
+        "total_pe": 0.0,
+        "total_wcf": 0.0,
+        "providers": {},
+        "generations": [],
+    }
     if os.path.exists(stats_path):
         try:
             with open(stats_path, 'r', encoding='utf-8') as f:
                 session_stats = json.load(f)
         except Exception: pass
             
-    in_tok = stats_dict.get('in_tokens', 0)
-    out_tok = stats_dict.get('out_tokens', 0)
-    time_s = stats_dict.get('time_s', 0.0)
-    cost = stats_dict.get('cost', 0.0)
+    in_tok = int(stats_dict.get('in_tokens', 0) or 0)
+    out_tok = int(stats_dict.get('out_tokens', 0) or 0)
+    reasoning_tok = int(stats_dict.get('reasoning_tokens', 0) or 0)
+    cached_tok = int(stats_dict.get('cached_tokens', 0) or 0)
+    cache_write_tok = int(stats_dict.get('cache_write_tokens', 0) or 0)
+    time_s = float(stats_dict.get('time_s', 0.0) or 0.0)
+    cost = float(stats_dict.get('cost', 0.0) or 0.0)
+    prompt_cost = float(stats_dict.get('prompt_cost', 0.0) or 0.0)
+    completion_cost = float(stats_dict.get('completion_cost', 0.0) or 0.0)
     
     # EcoLogits and Context metrics
-    energy = stats_dict.get('energy_kwh', 0.0)
-    ctx_limit = stats_dict.get('context_limit', 0)
+    energy = float(stats_dict.get('energy_kwh', 0.0) or 0.0)
+    wcf_l = float(stats_dict.get('wcf_l', stats_dict.get('wcf_m3', 0.0)) or 0.0)
+    ctx_limit = int(stats_dict.get('context_limit', 0) or 0)
     
     # Fallback flags
-    cost_fb = stats_dict.get('cost_fb', False)
-    ctx_fb = stats_dict.get('context_fb', False)
-    eco_fb = stats_dict.get('eco_fb', False)
+    cost_fb = bool(stats_dict.get('cost_fb', False))
+    ctx_fb = bool(stats_dict.get('context_fb', False))
+    eco_fb = bool(stats_dict.get('eco_fb', False))
 
     session_stats["total_cost"] = session_stats.get("total_cost", 0.0) + cost
+    session_stats["total_prompt_cost"] = session_stats.get("total_prompt_cost", 0.0) + prompt_cost
+    session_stats["total_completion_cost"] = session_stats.get("total_completion_cost", 0.0) + completion_cost
     session_stats["total_time"] = session_stats.get("total_time", 0.0) + time_s
     session_stats["total_energy"] = session_stats.get("total_energy", 0.0) + energy
-    session_stats["total_gwp"] = session_stats.get("total_gwp", 0.0) + stats_dict.get('gwp_kg', 0.0)
-    session_stats["total_adpe"] = session_stats.get("total_adpe", 0.0) + stats_dict.get('adpe_kg', 0.0)
-    session_stats["total_pe"] = session_stats.get("total_pe", 0.0) + stats_dict.get('pe_mj', 0.0)
-    session_stats["total_wcf"] = session_stats.get("total_wcf", 0.0) + stats_dict.get('wcf_m3', 0.0)
+    session_stats["total_gwp"] = session_stats.get("total_gwp", 0.0) + float(stats_dict.get('gwp_kg', 0.0) or 0.0)
+    session_stats["total_adpe"] = session_stats.get("total_adpe", 0.0) + float(stats_dict.get('adpe_kg', 0.0) or 0.0)
+    session_stats["total_pe"] = session_stats.get("total_pe", 0.0) + float(stats_dict.get('pe_mj', 0.0) or 0.0)
+    session_stats["total_wcf"] = session_stats.get("total_wcf", 0.0) + wcf_l
+    session_stats["wcf_unit"] = "L"
     
     # Track if ANY call in the session used a fallback
     session_stats["any_cost_fb"] = session_stats.get("any_cost_fb", False) or cost_fb
@@ -368,29 +396,79 @@ def append_to_session_log(command, system_prompt, user_prompt, response, stats_d
 
     if provider_key not in session_stats["providers"]:
         session_stats["providers"][provider_key] = {
-            "calls": 0, "cost": 0.0, "time": 0.0, "in_tokens": 0, "out_tokens": 0, 
-            "energy_kwh": 0.0, "gwp_kg": 0.0, "adpe_kg": 0.0, "pe_mj": 0.0, "wcf_m3": 0.0,
+            "calls": 0, "cost": 0.0, "prompt_cost": 0.0, "completion_cost": 0.0,
+            "time": 0.0, "in_tokens": 0, "out_tokens": 0,
+            "reasoning_tokens": 0, "cached_tokens": 0, "cache_write_tokens": 0,
+            "energy_kwh": 0.0, "gwp_kg": 0.0, "adpe_kg": 0.0, "pe_mj": 0.0, "wcf_l": 0.0,
             "context_limit": ctx_limit,
-            "cost_fb": False, "context_fb": False, "eco_fb": False
+            "cost_fb": False, "context_fb": False, "eco_fb": False,
+            "cost_sources": [], "eco_sources": [], "eco_models": [], "upstream_providers": [],
         }
         
     p_stats = session_stats["providers"][provider_key]
     p_stats["calls"] = p_stats.get("calls", 0) + 1
     p_stats["cost"] = p_stats.get("cost", 0.0) + cost
+    p_stats["prompt_cost"] = p_stats.get("prompt_cost", 0.0) + prompt_cost
+    p_stats["completion_cost"] = p_stats.get("completion_cost", 0.0) + completion_cost
     p_stats["time"] = p_stats.get("time", 0.0) + time_s
     p_stats["in_tokens"] = p_stats.get("in_tokens", 0) + in_tok
     p_stats["out_tokens"] = p_stats.get("out_tokens", 0) + out_tok
+    p_stats["reasoning_tokens"] = p_stats.get("reasoning_tokens", 0) + reasoning_tok
+    p_stats["cached_tokens"] = p_stats.get("cached_tokens", 0) + cached_tok
+    p_stats["cache_write_tokens"] = p_stats.get("cache_write_tokens", 0) + cache_write_tok
     p_stats["energy_kwh"] = p_stats.get("energy_kwh", 0.0) + energy
-    p_stats["gwp_kg"] = p_stats.get("gwp_kg", 0.0) + stats_dict.get('gwp_kg', 0.0)
-    p_stats["adpe_kg"] = p_stats.get("adpe_kg", 0.0) + stats_dict.get('adpe_kg', 0.0)
-    p_stats["pe_mj"] = p_stats.get("pe_mj", 0.0) + stats_dict.get('pe_mj', 0.0)
-    p_stats["wcf_m3"] = p_stats.get("wcf_m3", 0.0) + stats_dict.get('wcf_m3', 0.0)
+    p_stats["gwp_kg"] = p_stats.get("gwp_kg", 0.0) + float(stats_dict.get('gwp_kg', 0.0) or 0.0)
+    p_stats["adpe_kg"] = p_stats.get("adpe_kg", 0.0) + float(stats_dict.get('adpe_kg', 0.0) or 0.0)
+    p_stats["pe_mj"] = p_stats.get("pe_mj", 0.0) + float(stats_dict.get('pe_mj', 0.0) or 0.0)
+    p_stats["wcf_l"] = p_stats.get("wcf_l", p_stats.get("wcf_m3", 0.0)) + wcf_l
     p_stats["context_limit"] = ctx_limit
     
-    # Group-level fallback tracking
+    # Group-level fallback & provenance tracking
     p_stats["cost_fb"] = p_stats.get("cost_fb", False) or cost_fb
     p_stats["context_fb"] = p_stats.get("context_fb", False) or ctx_fb
     p_stats["eco_fb"] = p_stats.get("eco_fb", False) or eco_fb
+    for field_name, stat_key in (
+        ("cost_sources", "cost_source"),
+        ("eco_sources", "eco_source"),
+        ("eco_models", "eco_model"),
+        ("upstream_providers", "upstream_provider"),
+    ):
+        val = stats_dict.get(stat_key)
+        if val:
+            existing = p_stats.setdefault(field_name, [])
+            if val not in existing:
+                existing.append(val)
+
+    if stats_dict:
+        gen_record = {
+            "timestamp": timestamp,
+            "command": command,
+            "model": provider_key,
+            "in_tokens": in_tok,
+            "out_tokens": out_tok,
+            "reasoning_tokens": reasoning_tok,
+            "cached_tokens": cached_tok,
+            "cache_write_tokens": cache_write_tok,
+            "time_s": time_s,
+            "cost": cost,
+            "cost_fb": cost_fb,
+            "context_limit": ctx_limit,
+            "context_fb": ctx_fb,
+            "energy_kwh": energy,
+            "gwp_kg": float(stats_dict.get('gwp_kg', 0.0) or 0.0),
+            "adpe_kg": float(stats_dict.get('adpe_kg', 0.0) or 0.0),
+            "pe_mj": float(stats_dict.get('pe_mj', 0.0) or 0.0),
+            "wcf_l": wcf_l,
+            "eco_fb": eco_fb,
+        }
+        for opt_key in (
+            "ttft_s", "prompt_cost", "completion_cost", "cost_source",
+            "eco_source", "eco_model", "eco_warnings", "impact_ranges",
+            "openrouter_id", "upstream_provider",
+        ):
+            if opt_key in stats_dict and stats_dict[opt_key] is not None:
+                gen_record[opt_key] = stats_dict[opt_key]
+        session_stats.setdefault("generations", []).append(gen_record)
 
     try:
         with open(stats_path, 'w', encoding='utf-8') as f:
@@ -398,25 +476,58 @@ def append_to_session_log(command, system_prompt, user_prompt, response, stats_d
     except Exception as e:
         print(f"Failed to write session stats: {e}")
 
-    # Log format with EcoLogits
+    # Log format with EcoLogits (WCF reported in Liters L per EcoLogits spec)
     impact_info = ""
     if 'energy_kwh' in stats_dict:
+        ranges = stats_dict.get('impact_ranges') or {}
+        def _fmt_range(key, fmt):
+            r = ranges.get(key)
+            if isinstance(r, dict) and 'min' in r and 'max' in r:
+                return f" (range: {format(r['min'], fmt)}..{format(r['max'], fmt)})"
+            return ""
+
         impact_info = (
             f"**Environmental Impact:**\n"
-            f"- Energy: {stats_dict['energy_kwh']:.6f} kWh\n"
-            f"- GWP: {stats_dict.get('gwp_kg', 0):.6f} kgCO2eq\n"
-            f"- ADPE: {stats_dict.get('adpe_kg', 0):.6e} kgSbeq\n"
-            f"- PE: {stats_dict.get('pe_mj', 0):.4f} MJ\n"
-            f"- WCF: {stats_dict.get('wcf_m3', 0):.6f} m3\n"
+            f"- Energy: {stats_dict['energy_kwh']:.6f} kWh{_fmt_range('energy_kwh', '.6f')}\n"
+            f"- GWP: {stats_dict.get('gwp_kg', 0):.6f} kgCO2eq{_fmt_range('gwp_kg', '.6f')}\n"
+            f"- ADPE: {stats_dict.get('adpe_kg', 0):.6e} kgSbeq{_fmt_range('adpe_kg', '.6e')}\n"
+            f"- PE: {stats_dict.get('pe_mj', 0):.4f} MJ{_fmt_range('pe_mj', '.4f')}\n"
+            f"- WCF: {wcf_l:.6f} L{_fmt_range('wcf_l', '.6f')}\n"
             f"*(Note: {stats_dict.get('environmental_estimated_flag', 'Measured')})*\n\n"
         )
 
     ctx_usage = stats_dict.get('context_usage_pct', 0.0)
-    ctx_info = f"\n**Context Window:** {in_tok + out_tok} / {ctx_limit} ({ctx_usage:.2f}%)\n"
+    ctx_tag = " [fallback]" if ctx_fb else ""
+    ctx_info = f"\n**Context Window:** {in_tok + out_tok} / {ctx_limit} ({ctx_usage:.2f}%){ctx_tag}\n"
 
     temp = stats_dict.get('temperature', 0.7)
+    temp_str = "N/A" if temp is None else str(temp)
     token_info = f"In {in_tok} / Out {out_tok}"
-    cost_info = f"${cost:.5f} | {time_s}s | Temp: {temp}"
+    token_details = []
+    if reasoning_tok:
+        token_details.append(f"reasoning: {reasoning_tok}")
+    if cached_tok:
+        token_details.append(f"cached: {cached_tok}")
+    if cache_write_tok:
+        token_details.append(f"cache_write: {cache_write_tok}")
+    if token_details:
+        token_info += f" ({', '.join(token_details)})"
+
+    cost_tag = " [fallback]" if cost_fb else ""
+    cost_info = f"{_format_usd(cost)}{cost_tag} | {time_s}s | Temp: {temp_str}"
+    if stats_dict.get('thinking_effort'):
+        cost_info += f" | Think: {stats_dict['thinking_effort']}"
+    if stats_dict.get('ttft_s') is not None:
+        cost_info += f" | TTFT: {stats_dict['ttft_s']}s"
+
+    provenance_parts = []
+    if stats_dict.get('upstream_provider'):
+        provenance_parts.append(f"Upstream: {stats_dict['upstream_provider']}")
+    if stats_dict.get('cost_source'):
+        provenance_parts.append(f"Cost Source: {stats_dict['cost_source']}")
+    if stats_dict.get('openrouter_id'):
+        provenance_parts.append(f"OpenRouter ID: `{stats_dict['openrouter_id']}`")
+    provenance_line = f"**Provenance:** {' | '.join(provenance_parts)}\n" if provenance_parts else ""
 
     kb_section = ""
     clean_sys = system_prompt
@@ -428,7 +539,8 @@ def append_to_session_log(command, system_prompt, user_prompt, response, stats_d
     entry = (
         f"\n## [{timestamp}] USE CASE: {command.upper()} | MODEL: {model}\n"
         f"**Cost & Token Usage:** {token_info} | {cost_info}"
-        f"{ctx_info}\n"
+        f"{ctx_info}"
+        f"{provenance_line}\n"
         f"{impact_info}"
         f"**System Guidance:**\n```text\n{clean_sys}\n```\n\n"
         f"{kb_section}"
@@ -542,3 +654,248 @@ def get_session_history_entries(active_file=None):
         print(f"Error parsing session history: {e}")
 
     return entries
+
+
+_TRACE_LOCK = None
+
+
+def _get_trace_lock():
+    global _TRACE_LOCK
+    if _TRACE_LOCK is None:
+        import threading
+        _TRACE_LOCK = threading.Lock()
+    return _TRACE_LOCK
+
+
+def append_trace_event(event_type, data=None, active_file=None, write_markdown_note=False, markdown_summary=""):
+    """Append a structured JSONL performance/hardware/sequencer observability event
+    bound to the active thesis research session log (`use-logs/.trace_<session>.jsonl`)."""
+    import datetime
+    import json
+    import os
+    import time
+
+    try:
+        log_path = _get_active_session_log_path(active_file)
+        log_dir = os.path.dirname(log_path) or LOGS_DIR
+        os.makedirs(log_dir, exist_ok=True)
+        log_filename = os.path.basename(log_path)
+        trace_name = ".trace_" + log_filename.replace(".md", ".jsonl")
+        trace_path = os.path.join(log_dir, trace_name)
+
+        now_dt = datetime.datetime.now()
+        record = {
+            "ts_iso": now_dt.isoformat(timespec="milliseconds"),
+            "epoch_ms": int(time.time() * 1000),
+            "event_type": str(event_type),
+            "session_log": log_filename,
+            "active_file": active_file or "",
+            "data": data if isinstance(data, dict) else {"value": data},
+        }
+        line = json.dumps(record, ensure_ascii=False) + "\n"
+        with _get_trace_lock():
+            with open(trace_path, "a", encoding="utf-8") as tf:
+                tf.write(line)
+            if write_markdown_note and markdown_summary:
+                ts_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+                md_line = f"\n> **[{ts_str}] TRACE `{event_type}`:** {markdown_summary}\n"
+                append_to_local_file(log_path, md_line)
+        return trace_path
+    except Exception as e:
+        print(f"[TraceLog] Failed to write trace event ({event_type}): {e}")
+        return ""
+
+
+LEAN_PROMPT_FILES_BY_MODE = {
+    "append": ["append/system-instruction-incremental-v3.md"],
+    "compose": ["xappend_lean/compose-lean-v1.md"],
+    "design": ["xappend_lean/design-lean-v1.md"],
+    "generate": ["xappend_lean/generate-lean-v1.md"],
+    "all": [
+        "append/system-instruction-incremental-v3.md",
+        "xappend_lean/compose-lean-v1.md",
+        "xappend_lean/design-lean-v1.md",
+        "xappend_lean/generate-lean-v1.md",
+    ],
+}
+
+
+def normalize_short_improvement_bullet(raw_text: str, max_chars: int = 210) -> str:
+    """
+    Normalize an LLM-generated fix takeaway into a single, compact markdown bullet:
+      `- **<Concise Title>**: <Imperative 1-line SuperCollider rule>`
+    """
+    import re
+
+    if not raw_text or not raw_text.strip():
+        return ""
+
+    # Strip markdown fences or headings and collapse whitespace onto a single line
+    cleaned = re.sub(r"```\w*|```", "", raw_text)
+    lines = [l.strip() for l in cleaned.splitlines() if l.strip()]
+    if not lines:
+        return ""
+
+    # Prefer a line that already looks like a bullet or starts with bold
+    chosen = lines[0]
+    for l in lines:
+        if l.startswith("- **") or l.startswith("* **") or ("**" in l and ":" in l):
+            chosen = l
+            break
+
+    chosen = re.sub(r"^[-*•\d.)\s]+", "", chosen).strip()
+    chosen = re.sub(r"\s+", " ", chosen)
+    if not chosen:
+        return ""
+
+    if not chosen.startswith("**"):
+        if ":" in chosen and len(chosen.split(":", 1)[0]) <= 48:
+            head, tail = chosen.split(":", 1)
+            chosen = f"**{head.strip('* ')}**: {tail.strip()}"
+        else:
+            chosen = f"**Runtime Guardrail**: {chosen}"
+
+    if len(chosen) > max_chars:
+        chosen = chosen[: max_chars - 3].rstrip() + "..."
+    return f"- {chosen}"
+
+
+def _insert_bullet_into_marked_section(
+    file_path: str,
+    bullet_line: str,
+    start_marker: str,
+    end_marker: str,
+    section_header: str,
+    max_bullets: int = 20,
+    before_anchor: str = "## OUTPUT FORMAT",
+) -> bool:
+    """
+    Insert a deduplicated 1-line bullet into a `start_marker .. end_marker` block inside `file_path`.
+    Returns True if `file_path` was modified, False if duplicate or invalid.
+    """
+    import re
+
+    if not bullet_line or not os.path.exists(file_path):
+        return False
+
+    with open(file_path, "r", encoding="utf-8") as f:
+        content = f.read()
+
+    # Extract title and normalized stem for deduplication
+    m_title = re.search(r"\*\*([^*]+)\*\*", bullet_line)
+    title_norm = m_title.group(1).strip().lower() if m_title else ""
+    body_norm = re.sub(r"[^a-z0-9]+", " ", bullet_line.lower()).strip()
+
+    if start_marker in content and end_marker in content:
+        s_idx = content.index(start_marker) + len(start_marker)
+        e_idx = content.index(end_marker)
+        block_body = content[s_idx:e_idx]
+        existing_bullets = [l.strip() for l in block_body.splitlines() if l.strip().startswith("- ")]
+
+        for ex in existing_bullets:
+            ex_norm = re.sub(r"[^a-z0-9]+", " ", ex.lower()).strip()
+            if ex_norm == body_norm:
+                return False
+            if title_norm:
+                m_ex_title = re.search(r"\*\*([^*]+)\*\*", ex)
+                if m_ex_title and m_ex_title.group(1).strip().lower() == title_norm:
+                    return False
+
+        existing_bullets.append(bullet_line)
+        if len(existing_bullets) > max_bullets:
+            existing_bullets = existing_bullets[-max_bullets:]
+
+        new_block = "\n" + "\n".join(existing_bullets) + "\n"
+        updated = content[:s_idx] + new_block + content[e_idx:]
+    else:
+        if body_norm in re.sub(r"[^a-z0-9]+", " ", content.lower()):
+            return False
+        new_section = (
+            f"\n{section_header}\n"
+            f"{start_marker}\n"
+            f"{bullet_line}\n"
+            f"{end_marker}\n"
+        )
+        if before_anchor and before_anchor in content:
+            anchor_idx = content.index(before_anchor)
+            updated = content[:anchor_idx].rstrip() + "\n\n" + new_section.strip() + "\n\n---\n\n" + content[anchor_idx:]
+        else:
+            updated = content.rstrip() + "\n\n" + new_section.strip() + "\n"
+
+    with open(file_path, "w", encoding="utf-8") as f:
+        f.write(updated)
+    return True
+
+
+def add_learned_improvement_to_system_files(raw_lesson: str, max_bullets: int = 25) -> dict:
+    """
+    Normalize a fix lesson into a compact 1-line bullet and insert it (with deduplication)
+    into the unified system improvement markdown files (`system-improvements.md` and `sys-improvements-v2.md`).
+    """
+    bullet = normalize_short_improvement_bullet(raw_lesson)
+    if not bullet:
+        return {"bullet": "", "updated_files": []}
+
+    base_dir = os.path.dirname(os.path.abspath(config.IMPROVEMENTS_FILE))
+    targets = [
+        config.IMPROVEMENTS_FILE,
+        os.path.join(base_dir, "sys-improvements-v2.md"),
+    ]
+    updated = []
+    for path in targets:
+        if os.path.exists(path):
+            changed = _insert_bullet_into_marked_section(
+                file_path=path,
+                bullet_line=bullet,
+                start_marker="<!-- LEARNED_FIXES_START -->",
+                end_marker="<!-- LEARNED_FIXES_END -->",
+                section_header="## LEARNED FIXES (AUTO-UPDATED)",
+                max_bullets=max_bullets,
+                before_anchor="",
+            )
+            if changed:
+                updated.append(path)
+    return {"bullet": bullet, "updated_files": updated}
+
+
+def apply_short_improvement_to_lean_prompts(
+    raw_lesson: str,
+    mode: str = "all",
+    max_lean_bullets: int = 12,
+    sys_msgs_dir: str | None = None,
+) -> dict:
+    """
+    Directly edit the Lean Prompt markdown file(s) (`compose-lean-v1.md`, `design-lean-v1.md`,
+    `generate-lean-v1.md`, `append/system-instruction-incremental-v3.md`) to add a short,
+    high-signal 1-line improvement inside `<!-- LEAN_IMPROVEMENTS_START --> ... <!-- LEAN_IMPROVEMENTS_END -->`
+    while keeping `## OUTPUT FORMAT (STRICT)` intact at the bottom.
+    """
+    bullet = normalize_short_improvement_bullet(raw_lesson, max_chars=185)
+    if not bullet:
+        return {"bullet": "", "mode": mode, "updated_files": []}
+
+    if sys_msgs_dir is None:
+        sys_msgs_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "system_messages")
+
+    mode_key = (mode or "all").strip().lower()
+    if mode_key not in LEAN_PROMPT_FILES_BY_MODE:
+        mode_key = "all"
+
+    rel_paths = LEAN_PROMPT_FILES_BY_MODE[mode_key]
+    updated_files = []
+    for rel_path in rel_paths:
+        abs_path = os.path.join(sys_msgs_dir, rel_path)
+        if os.path.exists(abs_path):
+            changed = _insert_bullet_into_marked_section(
+                file_path=abs_path,
+                bullet_line=bullet,
+                start_marker="<!-- LEAN_IMPROVEMENTS_START -->",
+                end_marker="<!-- LEAN_IMPROVEMENTS_END -->",
+                section_header="## LEARNED IMPROVEMENTS (AUTO-UPDATED)",
+                max_bullets=max_lean_bullets,
+                before_anchor="## OUTPUT FORMAT",
+            )
+            if changed:
+                updated_files.append(rel_path)
+
+    return {"bullet": bullet, "mode": mode_key, "updated_files": updated_files}

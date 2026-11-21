@@ -36,6 +36,7 @@ class TextFindReplacePanel;
 class GoToLineTool;
 class PostDocklet;
 class PerfMixerDocklet;
+class StepSeqDocklet;
 class DocumentsDocklet;
 class HelpBrowserDocklet;
 class CmdLine;
@@ -249,6 +250,7 @@ private:
     // Docks
     PostDocklet* mPostDocklet;
     PerfMixerDocklet* mPerfMixerDocklet;
+    StepSeqDocklet* mStepSeqDocklet;
     DocumentsDocklet* mDocumentsDocklet;
 #ifdef SC_USE_QTWEBENGINE
     HelpBrowserDocklet* mHelpBrowserDocklet;

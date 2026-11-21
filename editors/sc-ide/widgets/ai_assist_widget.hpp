@@ -51,12 +51,25 @@ public:
     explicit AiAssistWidget(PostWindow* postWindow, QWidget* parent = nullptr);
     ~AiAssistWidget();
     void handleIdeShutdown();
+
+public slots:
+    void onMultitrackSessionStarted(const QString& sessionDir, qint64 startedEpochMs);
+    void onMultitrackSessionStopped(const QString& sessionDir);
+    void onDesignSynthClearedFromMixer();
     void connectDocumentSignals();
+    void onSelectDesignMidiFromOutside(const QString& spec);
+    void refreshDesignMidiControllers();
+    void refreshAudioInputDevices();
+    void logPerformanceTraceEvent(const QString& eventType, const QJsonObject& data,
+                                  const QString& markdownSummary = QString(), bool writeMarkdownNote = false);
 
     PostWindow* postWindow() const { return mPostWindow; }
 
 signals:
     void xAppendEvaluated(const QString& mode, int promptIndex, const QString& code);
+    void xAppendMultitrackRecRequested();
+    void designMidiSourcesUpdated(const QList<QPair<QString, QString>>& items, const QString& selectedSpec);
+    void designMidiControllerSelected(const QString& spec);
 
 public slots:
     void setLastEvaluatedCode(const QString& code);
@@ -88,11 +101,11 @@ private slots:
     void processAppendQueue();
 
     // Cross-Append tab
-    void onXAppendModeChanged();
     void onXAppendClicked();
     void onXDictateToggled();
     void onXDictateMuteToggled();
-    void submitCrossAppendForBlock(const QString& prompt, const QString& mode, bool isValidation = false, qint64 enqueuedAtMs = 0);
+    void submitCrossAppendForBlock(const QString& prompt, const QString& mode, bool isValidation = false, qint64 enqueuedAtMs = 0, bool reuseActiveTimer = false);
+    void classifyAndSubmitCrossAppend(const QString& prompt, const QString& fallbackMode, bool isValidation = false, qint64 enqueuedAtMs = 0);
     void processXAppendQueue(bool logIfBusy = false);
 
     // Cross-Append validation buttons (Send / RAG / P presets / random corpus dice)
@@ -152,6 +165,7 @@ private slots:
     void populateOpenRouterCombo(const QJsonArray& models);
     QString currentModelKey() const;
     void onTemperatureSliderChanged(int value);
+    void onThinkingComboChanged(int index);
 
 private:
     void createTabs();
@@ -180,6 +194,9 @@ private:
     void selectOpenRouterSlot(int slot, bool activateProvider = true);
     void applyOpenRouterModelToCombo(const QString& modelId, bool triggerModelChanged = false);
     void updateOpenRouterSlotTooltips();
+    QJsonObject activeModelCapabilities() const;
+    void updateParameterControlsForActiveModel(bool preserveUserTemp = false,
+                                               const QString& preferredThinking = QString());
     void setProcessingState(bool processing);
     void updateCancelButtonState();
     void updateLatestBlockFields();
@@ -190,6 +207,7 @@ private:
     void saveSessionFor(Document* doc);
     void restoreSessionFor(const QString& filePath, bool forceNavRestore = false);
     bool hasSessionContent() const;
+    bool hasApiKeyForModel(const QString& modelKey);
     bool hasApiKeyForCurrentModel();
     QString sessionFilePath(Document* doc) const;
     void clearSessionFields();
@@ -241,9 +259,13 @@ private:
     QLabel* mContextLabel;
     QPushButton* mSustainabilityBtn;
     
+    QLabel* mTempTitleLabel = nullptr;
     QSlider* mTempSlider;
     QLabel* mTempLabel;
+    QLabel* mThinkingTitleLabel = nullptr;
     QComboBox* mThinkingCombo;
+    QLabel* mParamInfoLabel = nullptr;
+    QString mPendingThinkingSetting;
     QMap<QString, QJsonObject> mModelConfig;
 
     // Cached eco totals for the detail dialog
@@ -299,14 +321,33 @@ private:
     QCheckBox* mAutoAppendCheck;
     QComboBox* mDictLangCombo;       // STT language selector (en, pt, es, auto-detect)
     QComboBox* mDictModelCombo;      // Whisper model size selector
+    QComboBox* mDictMicCombo = nullptr;
+    QPushButton* mDictMicRefreshBtn = nullptr;
     QTextEdit* mAutoAppendLog;       // dedicated log area for auto-append activity
     int mDictationBlockIndex = 0;     // monotonic counter for indexed dictation separators
     bool mDictating = false;
     bool mDictationMuted = false;
     bool mDictationModelLoaded = false;
+    bool mDictationLoading = false;
     QProgressDialog* mDictationLoadingDialog = nullptr;
+    QLabel* mBootLoadingBanner = nullptr;
     QString mLastDictationBlock;
     QQueue<QString> mAppendQueue;
+
+    // Live character-by-character streaming preview for STT dictation partials
+    QPointer<QPlainTextEdit> mLiveDictationEditor;
+    int mLiveDictationAnchorPos = -1;
+    bool mLiveDictationActive = false;
+    bool mLiveDictationFinalizing = false;
+    QString mLiveDictationDisplayedText;
+    QString mLiveDictationTargetText;
+    QTimer* mLiveDictationRevealTimer = nullptr;
+    void updateBootLoadingState(const QString& statusDetail = QString());
+    void updateLiveDictationPartial(const QString& partialText);
+    void advanceLiveDictationReveal();
+    void renderLiveDictationPreview();
+    void commitLiveDictationFinal(QPlainTextEdit* target, int blockIdx, const QString& finalText);
+    void clearLiveDictationPreview();
 
     QString mRagFallbackCode;
     QString mPendingFallbackMode;
@@ -331,16 +372,28 @@ private:
     QRadioButton* mXComposeRadio;
     QRadioButton* mXDesignRadio;
     QRadioButton* mXGenerateRadio;
-    QCheckBox* mXAutoExecuteCheck;
-    QCheckBox* mXAutoAppendCheck;
     QCheckBox* mXUseKbCheck;
     QCheckBox* mXLeanPromptCheck = nullptr;
+    QCheckBox* mXAutoSwitchCheck = nullptr;
     QCheckBox* mXAutoFixCheck = nullptr;
+    QCheckBox* mXMultitrackRecCheck = nullptr;
     QComboBox* mXAutoFixAttemptsCombo = nullptr;
     QPushButton* mXDictateBtn;
     QPushButton* mXDictateMuteBtn;
     QComboBox* mXDictLangCombo;
     QComboBox* mXDictModelCombo;
+    QComboBox* mXDictMicCombo = nullptr;
+    QPushButton* mXDictMicRefreshBtn = nullptr;
+    QComboBox* mXDesignMidiCombo = nullptr;
+    QPushButton* mXDesignMidiRefreshBtn = nullptr;
+    bool mUpdatingDeviceCombos = false;
+    QList<QPair<QString, QString>> mDesignMidiItems;
+
+    void populateMicCombos(const QJsonObject& payload);
+    void populateDesignMidiCombos(const QString& yamlData);
+    void applySelectedDesignMidiToLang(const QString& spec);
+    void onMicSelectionChanged(QComboBox* sourceCombo);
+    void onDesignMidiSelectionChanged(const QString& spec);
     QTextEdit* mXAutoAppendLog;
     int mXDictationBlockIndex = 0;
 
@@ -383,6 +436,7 @@ private:
         QString mode;
         XJobKind kind = XJobKind::Dictation;
         qint64 enqueuedAtMs = 0;
+        bool autoSwitch = false;
     };
     QQueue<XAppendJob> mXAppendQueue;
 
@@ -422,6 +476,28 @@ private:
     void appendXHistoryBlock(const QString& block);
     void runRagFailsafeCode(const QString& code, const QString& mode, std::function<void()> onDone,
                             const QString& prompt = QString());
+
+    // Per-mode OpenRouter model overrides for X-Append (overrides global top-menu model when active)
+    struct XModeModelOverride {
+        QString fastModel = QStringLiteral("openai/gpt-6-luna");
+        QString betterModel = QStringLiteral("openai/gpt-6.1-sol");
+        int activeSlot = -1; // -1 = Global (top menu), 0 = Fast, 1 = Better
+        QPushButton* fastBtn = nullptr;
+        QPushButton* betterBtn = nullptr;
+        QPushButton* configBtn = nullptr;
+        QPushButton* statusBtn = nullptr;
+    };
+    QMap<QString, XModeModelOverride> mXModeModelOverrides; // keys: "append", "compose", "design", "generate"
+
+    void initXModeModelOverrides();
+    QString currentXAppendMode() const;
+    void selectXAppendModeRadio(const QString& mode);
+    QString effectiveXAppendModelKey(const QString& mode) const;
+    QWidget* createXModeModelCell(const QString& mode);
+    void onXModeModelSlotClicked(const QString& mode, int slot);
+    void onXModeModelConfigClicked(const QString& mode);
+    void updateXModeModelUi(const QString& mode);
+    void updateAllXModeModelUi();
 
     // Fix tab widgets
     QPlainTextEdit* mFixBlock;
@@ -481,6 +557,38 @@ private:
     bool mDaemonBusy = false;
     int mRequestSeq = 0;
     int mActiveRequestId = 0;
+
+    // Cosmetic token streaming (plan textbox + SC code editor preview)
+    enum class StreamTarget { None, Plan, Code };
+    StreamTarget mStreamTarget = StreamTarget::None;
+    QPointer<QPlainTextEdit> mStreamPlanBox;
+    QPointer<Document> mStreamDoc;
+    int mStreamOuterStartPos = -1;
+    int mStreamStartPos = -1;
+    int mStreamEndPos = -1;
+    int mStreamOuterEndPos = -1;
+    QString mStreamPendingHeader;
+    bool mStreamHasInserted = false;
+    bool mStreamInsertBeforeHistoryEnd = true;
+
+    // For X-Append: tracks the previewed/committed block currently undergoing validation
+    QPointer<Document> mXStreamDoc;
+    int mXStreamOuterStart = -1;
+    int mXStreamBlockStart = -1;
+    int mXStreamBlockLen = 0;
+    int mXStreamOuterLen = 0;
+
+    void beginStreamTarget(StreamTarget target,
+                           QPlainTextEdit* planBox = nullptr,
+                           const QString& headerPreview = QString(),
+                           bool insertBeforeHistoryEnd = true);
+    void appendStreamDelta(const QString& targetStr, int reqId, const QString& delta);
+    int commitStreamedCodeBlock(Document* doc, const QString& finalBlockWithHeader,
+                                bool insertBeforeHistoryEnd, int& outLen,
+                                int* outOuterStart = nullptr, int* outOuterLen = nullptr);
+    void clearActiveStreamPreview();
+    void flashFailedBlockRedAndRemove(Document* doc, int startPos, int length,
+                                      std::function<void()> onRemoved);
 };
 
 } // namespace ScIDE
