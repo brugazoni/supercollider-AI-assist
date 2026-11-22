@@ -2581,6 +2581,21 @@ QWidget* AiAssistWidget::createCrossAppendTab() {
     mXDictLangCombo->setMinimumContentsLength(8);
     mXDictLangCombo->setToolTip(tr("Dictation language for speech recognition"));
     dictRow->addWidget(mXDictLangCombo);
+    // Keep Append and X-Append STT language selectors in sync (default remains pt-BR)
+    connect(mXDictLangCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+        if (mDictLangCombo && mDictLangCombo->currentIndex() != idx) {
+            mDictLangCombo->blockSignals(true);
+            mDictLangCombo->setCurrentIndex(idx);
+            mDictLangCombo->blockSignals(false);
+        }
+    });
+    connect(mDictLangCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+        if (mXDictLangCombo && mXDictLangCombo->currentIndex() != idx) {
+            mXDictLangCombo->blockSignals(true);
+            mXDictLangCombo->setCurrentIndex(idx);
+            mXDictLangCombo->blockSignals(false);
+        }
+    });
 
     mXDictModelCombo = new QComboBox;
     mXDictModelCombo->addItem(tr("large-v3-turbo (best)"), QStringLiteral("large-v3-turbo"));

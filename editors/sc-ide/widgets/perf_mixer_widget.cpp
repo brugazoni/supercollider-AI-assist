@@ -611,6 +611,25 @@ MixerChannelStrip::MixerChannelStrip(const QString& trackId, QWidget* parent):
     msRow->addWidget(mSoloBtn);
     root->addLayout(msRow);
 
+    // Per-Design-synth MIDI controller input selector (shown only for Design tracks)
+    mMidiInCombo = new QComboBox;
+    mMidiInCombo->setFixedHeight(18);
+    mMidiInCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    mMidiInCombo->setMinimumContentsLength(6);
+    mMidiInCombo->setToolTip(tr("MIDI controller input routed to this Design synthesizer (supports independent multi-controller & multi-synth routing)"));
+    mMidiInCombo->setStyleSheet(
+        "QComboBox { background: #1c2430; color: #f8c471; border: 1px solid #935116; border-radius: 2px; font-size: 8px; padding: 0 3px; }"
+        "QComboBox::drop-down { border: none; width: 12px; }"
+        "QComboBox QAbstractItemView { background: #161b22; color: #e6edf3; selection-background-color: #1f618d; font-size: 9px; }");
+    mMidiInCombo->setVisible(false);
+    connect(mMidiInCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+        if (!mUpdatingUi && idx >= 0) {
+            emit selectedRequested(mTrackId);
+            emit midiSourceChanged(mTrackId, mMidiInCombo->itemData(idx).toString());
+        }
+    });
+    root->addWidget(mMidiInCombo);
+
     // Dedicated Fade Out & Stop button
     mFadeOutBtn = new QPushButton(tr("Fade Out"));
     mFadeOutBtn->setFixedHeight(18);
@@ -662,6 +681,15 @@ void MixerChannelStrip::syncFromState(const PerfTrackState& state, bool selected
     const bool isDesignTrack = (state.kind == QStringLiteral("design")
                                 || state.originBadge == QStringLiteral("DSN")
                                 || state.id == QStringLiteral("ndef:subtractiveDesign"));
+    if (mMidiInCombo) {
+        mMidiInCombo->setVisible(isDesignTrack);
+        if (isDesignTrack) {
+            int idx = mMidiInCombo->findData(state.midiSpec);
+            if (idx >= 0 && mMidiInCombo->currentIndex() != idx) {
+                mMidiInCombo->setCurrentIndex(idx);
+            }
+        }
+    }
     if (isDesignTrack) {
         mFadeOutBtn->setText(tr("Clear Synth"));
         mFadeOutBtn->setToolTip(tr("Clear Design synthesizer: close GUI window, free MIDIdefs, synths, groups, and buses to free system resources"));
@@ -684,6 +712,35 @@ void MixerChannelStrip::syncFromState(const PerfTrackState& state, bool selected
                       ? "MixerChannelStrip { background-color: #1c324a; border: 2px solid #38bdf8; border-radius: 4px; }"
                       : "MixerChannelStrip { background-color: #161b22; border: 1px solid #2b3440; border-radius: 4px; }");
     mUpdatingUi = false;
+}
+
+static void populatePerfMidiCombo(QComboBox* combo, const QList<QPair<QString, QString>>& items, const QString& currentSpec) {
+    if (!combo)
+        return;
+    combo->blockSignals(true);
+    combo->clear();
+    bool hasAuto = false;
+    bool hasOmni = false;
+    for (const auto& it : items) {
+        combo->addItem(it.first, it.second);
+        if (it.second == QStringLiteral("auto")) hasAuto = true;
+        if (it.second == QStringLiteral("omni")) hasOmni = true;
+    }
+    if (!hasAuto)
+        combo->insertItem(0, QObject::tr("Auto"), QStringLiteral("auto"));
+    if (!hasOmni)
+        combo->addItem(QObject::tr("All (Omni)"), QStringLiteral("omni"));
+    combo->addItem(QObject::tr("None (Off)"), QStringLiteral("none"));
+
+    const QString targetSpec = currentSpec.isEmpty() ? QStringLiteral("auto") : currentSpec;
+    int idx = combo->findData(targetSpec);
+    if (idx < 0) idx = 0;
+    combo->setCurrentIndex(idx);
+    combo->blockSignals(false);
+}
+
+void MixerChannelStrip::setMidiSources(const QList<QPair<QString, QString>>& items, const QString& currentSpec) {
+    populatePerfMidiCombo(mMidiInCombo, items, currentSpec);
 }
 
 void MixerChannelStrip::updateMeters(float peakL, float rmsL, float peakR, float rmsR, bool clipped) {
@@ -714,10 +771,37 @@ MixerFxInspector::MixerFxInspector(QWidget* parent): QWidget(parent) {
     root->setContentsMargins(4, 2, 4, 2);
     root->setSpacing(3);
 
+    QHBoxLayout* hdrRow = new QHBoxLayout;
+    hdrRow->setContentsMargins(0, 0, 0, 0);
+    hdrRow->setSpacing(6);
+
     mHeaderLabel = new QLabel(tr("Track FX Inspector — No Track Selected"));
     mHeaderLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     mHeaderLabel->setStyleSheet("QLabel { color: #d6eaf8; font-size: 10px; font-weight: bold; }");
-    root->addWidget(mHeaderLabel);
+    hdrRow->addWidget(mHeaderLabel, 1);
+
+    mMidiInLabel = new QLabel(tr("MIDI In:"));
+    mMidiInLabel->setStyleSheet("QLabel { color: #f8c471; font-size: 9px; font-weight: bold; }");
+    mMidiInLabel->setVisible(false);
+    hdrRow->addWidget(mMidiInLabel);
+
+    mMidiInCombo = new QComboBox;
+    mMidiInCombo->setFixedHeight(20);
+    mMidiInCombo->setMinimumContentsLength(12);
+    mMidiInCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    mMidiInCombo->setToolTip(tr("MIDI controller routed to this Design synthesizer"));
+    mMidiInCombo->setStyleSheet(
+        "QComboBox { background: #1c2430; color: #f8c471; border: 1px solid #935116; border-radius: 3px; font-size: 9px; padding: 0 5px; }"
+        "QComboBox QAbstractItemView { background: #161b22; color: #e6edf3; selection-background-color: #1f618d; font-size: 9px; }");
+    mMidiInCombo->setVisible(false);
+    connect(mMidiInCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+        if (!mUpdatingUi && !mTrackId.isEmpty() && idx >= 0) {
+            emit midiSourceChanged(mTrackId, mMidiInCombo->itemData(idx).toString());
+        }
+    });
+    hdrRow->addWidget(mMidiInCombo);
+
+    root->addLayout(hdrRow);
 
     mEmptyLabel = new QLabel(tr("Click a channel strip to inspect its Core FX (Filter, Distortion, Compressor, Delay, Reverb) and Creative Performance FX (Stutter, Spectral, Pitch/Shimmer, Gate/Mod, Resonator)."));
     mEmptyLabel->setWordWrap(true);
@@ -760,6 +844,10 @@ MixerFxInspector::MixerFxInspector(QWidget* parent): QWidget(parent) {
 
     mFxTabs->setVisible(false);
     root->addWidget(mFxTabs, 1);
+}
+
+void MixerFxInspector::setMidiSources(const QList<QPair<QString, QString>>& items, const QString& currentSpec) {
+    populatePerfMidiCombo(mMidiInCombo, items, currentSpec);
 }
 
 void MixerFxInspector::showCreativeTab(bool creative) {
@@ -1473,6 +1561,8 @@ void MixerFxInspector::setTrack(const PerfTrackState* state) {
         mTrackId.clear();
         mHeaderLabel->setText(tr("Track FX Inspector — No Track Selected"));
         mHeaderLabel->setStyleSheet("QLabel { color: #8b949e; font-size: 11px; font-weight: bold; }");
+        if (mMidiInLabel) mMidiInLabel->setVisible(false);
+        if (mMidiInCombo) mMidiInCombo->setVisible(false);
         mFxTabs->setVisible(false);
         mEmptyLabel->setVisible(true);
         mUpdatingUi = false;
@@ -1482,6 +1572,19 @@ void MixerFxInspector::setTrack(const PerfTrackState* state) {
     mTrackId = state->id;
     mHeaderLabel->setText(tr("Track FX — %1 (%2)").arg(state->displayName(), state->originBadge));
     mHeaderLabel->setStyleSheet("QLabel { color: #38bdf8; font-size: 11px; font-weight: bold; }");
+    const bool isDesignTrack = (state->kind == QStringLiteral("design")
+                                || state->originBadge == QStringLiteral("DSN")
+                                || state->id == QStringLiteral("ndef:subtractiveDesign"));
+    if (mMidiInLabel) mMidiInLabel->setVisible(isDesignTrack);
+    if (mMidiInCombo) {
+        mMidiInCombo->setVisible(isDesignTrack);
+        if (isDesignTrack) {
+            int idx = mMidiInCombo->findData(state->midiSpec);
+            if (idx >= 0 && mMidiInCombo->currentIndex() != idx) {
+                mMidiInCombo->setCurrentIndex(idx);
+            }
+        }
+    }
     mEmptyLabel->setVisible(false);
     mFxTabs->setVisible(true);
     bool stereoOk = (state->numChannels >= 2);
@@ -1696,6 +1799,17 @@ PerfMixerWidget::PerfMixerWidget(ScProcess* scLang, ScServer* scServer, QWidget*
     });
     hdr->addWidget(mSyncBtn);
 
+    mMidiRefreshBtn = new QPushButton(tr("MIDI \u21BB"));
+    mMidiRefreshBtn->setFixedHeight(20);
+    mMidiRefreshBtn->setToolTip(tr("Refresh available MIDI controller inputs for Design synth tracks"));
+    mMidiRefreshBtn->setStyleSheet(
+        "QPushButton { background: #21262d; color: #f8c471; border: 1px solid #6e3b23; border-radius: 3px; font-size: 9px; padding: 0 6px; }"
+        "QPushButton:hover { background: #442214; color: #ffffff; border-color: #d35400; }");
+    connect(mMidiRefreshBtn, &QPushButton::clicked, this, [this]() {
+        emit refreshMidiControllersRequested();
+    });
+    hdr->addWidget(mMidiRefreshBtn);
+
     mMasterVolLabel = new QLabel(tr("Master: 0.0 dB"));
     mMasterVolLabel->setStyleSheet("QLabel { color: #aeb6bf; font-size: 9px; font-family: 'Consolas', monospace; }");
     hdr->addWidget(mMasterVolLabel);
@@ -1747,6 +1861,9 @@ PerfMixerWidget::PerfMixerWidget(ScProcess* scLang, ScServer* scServer, QWidget*
     root->addWidget(mMainSplitter, 1);
 
     // Wire FX Inspector signals
+    connect(mFxInspector, &MixerFxInspector::midiSourceChanged, this, [this](const QString& id, const QString& spec) {
+        setTrackMidiSource(id, spec);
+    });
     connect(mFxInspector, &MixerFxInspector::fxToggleRequested, this, [this](const QString& id, const QString& slot, bool on) {
         if (!mTracks.contains(id))
             return;
@@ -1963,7 +2080,10 @@ void PerfMixerWidget::onScLangResponse(const QString& selector, const QString& d
     } else if (selector == QStringLiteral("perfMixerRecStopped")) {
         handleRecStatePayload(data, true);
     } else if (selector == QStringLiteral("perfMixerDesignCleared")) {
+        mTrackMidiSpecs.clear();
         emit designSynthCleared();
+    } else if (selector == QStringLiteral("perfMixerTrackMidiRoute")) {
+        handleTrackMidiRoutePayload(data);
     } else if (selector == QStringLiteral("classLibraryRecompiled")) {
         QTimer::singleShot(300, this, [this]() {
             sendLangRequest(QStringLiteral("perfMixerInit"), QString::number(mMeterPort));
@@ -1974,6 +2094,62 @@ void PerfMixerWidget::onScLangResponse(const QString& selector, const QString& d
 void PerfMixerWidget::requestClearDesignSynth() {
     sendLangRequest(QStringLiteral("perfMixerClearDesign"));
     emit designSynthCleared();
+}
+
+void PerfMixerWidget::setMidiSourcesList(const QList<QPair<QString, QString>>& items, const QString&) {
+    mMidiSources = items;
+    for (auto it = mStripWidgets.begin(); it != mStripWidgets.end(); ++it) {
+        const QString spec = mTracks.contains(it.key())
+            ? mTracks[it.key()].midiSpec
+            : mTrackMidiSpecs.value(it.key(), QStringLiteral("auto"));
+        it.value()->setMidiSources(mMidiSources, spec);
+    }
+    if (mFxInspector) {
+        const QString selSpec = (!mSelectedTrackId.isEmpty() && mTracks.contains(mSelectedTrackId))
+            ? mTracks[mSelectedTrackId].midiSpec
+            : QStringLiteral("auto");
+        mFxInspector->setMidiSources(mMidiSources, selSpec);
+    }
+}
+
+void PerfMixerWidget::setTrackMidiSource(const QString& trackId, const QString& spec) {
+    if (trackId.isEmpty())
+        return;
+    const QString cleaned = spec.trimmed().isEmpty() ? QStringLiteral("auto") : spec.trimmed();
+    mTrackMidiSpecs[trackId] = cleaned;
+    if (mTracks.contains(trackId)) {
+        mTracks[trackId].midiSpec = cleaned;
+        if (MixerChannelStrip* strip = mStripWidgets.value(trackId, nullptr)) {
+            strip->syncFromState(mTracks[trackId], trackId == mSelectedTrackId);
+        }
+        if (trackId == mSelectedTrackId && mFxInspector) {
+            mFxInspector->setTrack(&mTracks[trackId]);
+        }
+    }
+    sendLangRequest(QStringLiteral("perfMixerSetTrackMidi"), trackId + QStringLiteral("|") + cleaned);
+}
+
+void PerfMixerWidget::handleTrackMidiRoutePayload(const QString& yamlData) {
+    try {
+        const YAML::Node root = YAML::Load(yamlData.toStdString());
+        if (!root || !root.IsSequence() || root.size() < 2)
+            return;
+        const QString trackId = QString::fromStdString(root[0].as<std::string>());
+        const QString spec = QString::fromStdString(root[1].as<std::string>());
+        if (trackId.isEmpty())
+            return;
+        mTrackMidiSpecs[trackId] = spec;
+        if (mTracks.contains(trackId)) {
+            mTracks[trackId].midiSpec = spec;
+            if (MixerChannelStrip* strip = mStripWidgets.value(trackId, nullptr)) {
+                strip->syncFromState(mTracks[trackId], trackId == mSelectedTrackId);
+            }
+            if (trackId == mSelectedTrackId && mFxInspector) {
+                mFxInspector->setTrack(&mTracks[trackId]);
+            }
+        }
+    } catch (...) {
+    }
 }
 
 void PerfMixerWidget::onServerRunningChanged(bool running, const QString&, int, bool) {
@@ -2044,6 +2220,8 @@ void PerfMixerWidget::handleSyncPayload(const QString& yamlData) {
                 tr.promptPrefix = mSymbolPromptPrefix.value(label);
             tr.kind = kind;
             tr.originBadge = inferOriginBadge(label, kind);
+            if (mTrackMidiSpecs.contains(id))
+                tr.midiSpec = mTrackMidiSpecs.value(id);
             tr.meterId = meterId;
             tr.numChannels = numCh;
             tr.busIndex = busIdx;
@@ -2200,6 +2378,10 @@ void PerfMixerWidget::rebuildStripsLayout() {
                 if (isDesign)
                     emit designSynthCleared();
             });
+            connect(strip, &MixerChannelStrip::midiSourceChanged, this, [this](const QString& tid, const QString& spec) {
+                setTrackMidiSource(tid, spec);
+            });
+            strip->setMidiSources(mMidiSources, mTracks[id].midiSpec);
             mStripWidgets[id] = strip;
         }
         strip->syncFromState(mTracks[id], id == mSelectedTrackId);

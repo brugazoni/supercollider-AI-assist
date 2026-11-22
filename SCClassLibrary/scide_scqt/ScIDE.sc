@@ -131,6 +131,7 @@ ScIDE {
 	*perfMixerSetFxEnabled { |id, data| ScPerfMixer.requestSetFxEnabled(id, data) }
 	*perfMixerStopTrack { |id, data| ScPerfMixer.requestStopTrack(id, data) }
 	*perfMixerClearDesign { |id, data| ScPerfMixer.requestClearDesign(id, data) }
+	*perfMixerSetTrackMidi { |id, data| ScPerfMixer.requestSetTrackMidi(id, data) }
 	*perfMixerStartRec { |id, data| ScPerfMixer.requestStartRec(id, data) }
 	*perfMixerStopRec { |id, data| ScPerfMixer.requestStopRec(id, data) }
 

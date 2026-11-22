@@ -40,6 +40,7 @@ struct PerfTrackState {
     QString promptPrefix; // e.g. "A1", "A5", "C6", "D4", "G3"
     QString kind;         // "ndef", "submix", "pbindef", "design"
     QString originBadge;  // "APP", "GEN", "CMP", "DSN", "BUS"
+    QString midiSpec = QStringLiteral("auto"); // Per-track MIDI controller route for Design synths
     int meterId = 0;
     int numChannels = 2;
     int busIndex = 0;
@@ -221,6 +222,7 @@ public:
     explicit MixerChannelStrip(const QString& trackId, QWidget* parent = nullptr);
 
     void syncFromState(const PerfTrackState& state, bool selected);
+    void setMidiSources(const QList<QPair<QString, QString>>& items, const QString& currentSpec);
     void updateMeters(float peakL, float rmsL, float peakR, float rmsR, bool clipped);
 
 signals:
@@ -231,6 +233,7 @@ signals:
     void soloToggled(const QString& trackId, bool soloed);
     void fxToggleRequested(const QString& trackId, const QString& fxSlot, bool enable);
     void stopTrackRequested(const QString& trackId);
+    void midiSourceChanged(const QString& trackId, const QString& spec);
 
 protected:
     void mousePressEvent(QMouseEvent* e) override;
@@ -247,6 +250,7 @@ private:
     QLabel* mDbLabel;
     QPushButton* mMuteBtn;
     QPushButton* mSoloBtn;
+    QComboBox* mMidiInCombo = nullptr;
     QPushButton* mFadeOutBtn;
     bool mUpdatingUi = false;
 };
@@ -256,12 +260,14 @@ class MixerFxInspector : public QWidget {
 public:
     explicit MixerFxInspector(QWidget* parent = nullptr);
     void setTrack(const PerfTrackState* state);
+    void setMidiSources(const QList<QPair<QString, QString>>& items, const QString& currentSpec);
     void showCreativeTab(bool creative);
 
 signals:
     void fxToggleRequested(const QString& trackId, const QString& fxSlot, bool enable);
     void fxParamChanged(const QString& trackId, const QString& fxSlot, const QString& param, float value);
     void fxResetRequested(const QString& trackId, const QString& fxSlot);
+    void midiSourceChanged(const QString& trackId, const QString& spec);
 
 private:
     QWidget* createFilterCard();
@@ -278,6 +284,8 @@ private:
     QString mTrackId;
     bool mUpdatingUi = false;
     QLabel* mHeaderLabel;
+    QLabel* mMidiInLabel = nullptr;
+    QComboBox* mMidiInCombo = nullptr;
     QTabWidget* mFxTabs;
     QWidget* mCoreContainer;
     QWidget* mCreativeContainer;
@@ -404,10 +412,12 @@ signals:
     void multitrackSessionStarted(const QString& sessionDir, qint64 startedEpochMs);
     void multitrackSessionStopped(const QString& sessionDir);
     void designSynthCleared();
+    void refreshMidiControllersRequested();
 
 public slots:
     void onXAppendEvaluated(const QString& mode, int promptIndex, const QString& code);
     void ensureMultitrackRecordingForXAppend();
+    void setMidiSourcesList(const QList<QPair<QString, QString>>& items, const QString& selectedSpec = QString());
 
 private slots:
     void onScLangResponse(const QString& selector, const QString& data);
@@ -418,6 +428,8 @@ private slots:
 
 private:
     void handleSyncPayload(const QString& yamlData);
+    void handleTrackMidiRoutePayload(const QString& yamlData);
+    void setTrackMidiSource(const QString& trackId, const QString& spec);
     void handleRecStatePayload(const QString& yamlData, bool isStopped);
     void updateRecUi();
     void cleanupSessionBufferDir();
@@ -462,6 +474,7 @@ private:
     QPushButton* mClearDesignBtn = nullptr;
     QPushButton* mFxToggleBtn;
     QPushButton* mSyncBtn;
+    QPushButton* mMidiRefreshBtn = nullptr;
     QLabel* mMasterVolLabel;
 
     QSplitter* mMainSplitter;
@@ -477,6 +490,8 @@ private:
     QHash<int, QString> mMeterIdToTrackId;
     QHash<QString, QString> mSymbolOriginHints;  // symbol name -> "APP"/"GEN"/"CMP"/"DSN"
     QHash<QString, QString> mSymbolPromptPrefix; // symbol name -> "A1", "A5", "C6", "D4", "G3"
+    QList<QPair<QString, QString>> mMidiSources;
+    QHash<QString, QString> mTrackMidiSpecs;     // trackId -> "auto"|"omni"|"none"|"uid:..."
 
     QTimer* mMeterDecayTimer;
 };

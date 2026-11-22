@@ -24,6 +24,7 @@ ScPerfMixer {
 	classvar recMasterActive;
 	classvar recHistory;
 	classvar recTakeCounter = 0;
+	classvar <designMidiRoutes; // IdentityDictionary: trackId -> (spec: ..., midiDefKeys: IdentitySet)
 
 	*initClass {
 		Class.initClassTree(Server);
@@ -35,6 +36,7 @@ ScPerfMixer {
 		freedDesignIds = IdentitySet.new;
 		recTrackActive = IdentityDictionary.new;
 		recHistory = List.new;
+		designMidiRoutes = IdentityDictionary.new;
 	}
 
 	*isIDEProcess {
@@ -554,6 +556,8 @@ ScPerfMixer {
 				};
 			};
 		};
+
+		this.syncDesignMidiOwnership;
 
 		if(changed) {
 			this.pushSync(force: false);
@@ -1242,6 +1246,7 @@ ScPerfMixer {
 		designTrackIds.do { |tid|
 			this.removeTrack(tid, restoreRouting: false);
 		};
+		designMidiRoutes.clear;
 		this.pushSync(force: true);
 		if(ScIDE.connected) {
 			ScIDE.send(\perfMixerDesignCleared, ["ok"]);
@@ -1680,6 +1685,216 @@ ScPerfMixer {
 
 	*requestClearDesign { |id, data|
 		this.clearDesignSynth;
+	}
+
+	// ========================================================================
+	// Per-Track MIDI Controller Routing for Design Synthesizers
+	// ========================================================================
+
+	*isDesignTrack { |tid, tr|
+		if(tr.isNil) { ^false };
+		^(tr[\kind] == "design" or: { tid == 'ndef:subtractiveDesign' })
+	}
+
+	*syncDesignMidiOwnership {
+		var activeDesignIds = List.new;
+		var allKeys, claimedKeys = IdentitySet.new;
+
+		tracks.keysValuesDo { |tid, tr|
+			if(this.isDesignTrack(tid, tr)) {
+				activeDesignIds.add(tid);
+				if(designMidiRoutes[tid].isNil) {
+					designMidiRoutes[tid] = (spec: "auto", midiDefKeys: IdentitySet.new);
+				};
+			};
+		};
+
+		// Prune routes for removed tracks whose MIDIdefs are no longer live
+		designMidiRoutes.keys.copy.do { |tid|
+			if(activeDesignIds.includes(tid).not) {
+				var rt = designMidiRoutes[tid];
+				var hasLiveDefs = rt.notNil and: { rt[\midiDefKeys].notNil } and: {
+					rt[\midiDefKeys].any { |k| MIDIdef.all.notNil and: { MIDIdef.all[k].notNil } }
+				};
+				if(hasLiveDefs.not) {
+					designMidiRoutes.removeAt(tid);
+				};
+			};
+		};
+
+		if(MIDIdef.all.isNil or: { MIDIdef.all.isEmpty } or: { activeDesignIds.isEmpty }) { ^this };
+
+		allKeys = MIDIdef.all.keys.asArray;
+
+		// Remove dead MIDIdef keys from routes and collect live claimed keys
+		designMidiRoutes.keysValuesDo { |tid, rt|
+			var ks = rt[\midiDefKeys];
+			ks.copy.do { |k|
+				if(MIDIdef.all[k].isNil) {
+					ks.remove(k);
+				} {
+					claimedKeys.add(k);
+				};
+			};
+		};
+
+		// Assign unclaimed MIDIdefs by label match first, then to the newest Design track
+		allKeys.do { |k|
+			if(claimedKeys.includes(k).not) {
+				var kLower = k.asString.toLower;
+				var matchedTid = nil;
+				activeDesignIds.do { |tid|
+					var lbl = (tracks[tid][\label] ? "").asString.toLower;
+					if(matchedTid.isNil and: { lbl.size >= 3 } and: { kLower.contains(lbl) }) {
+						matchedTid = tid;
+					};
+				};
+				if(matchedTid.isNil) {
+					matchedTid = activeDesignIds.last;
+				};
+				if(matchedTid.notNil and: { designMidiRoutes[matchedTid].notNil }) {
+					designMidiRoutes[matchedTid][\midiDefKeys].add(k);
+					claimedKeys.add(k);
+				};
+			};
+		};
+	}
+
+	*connectMidiEndpointByUid { |uid|
+		var foundDev = nil;
+		if(forceTestMode or: { Platform.ideName.asSymbol == \scval }) { ^nil };
+		if(MIDIClient.initialized.not) {
+			try { MIDIClient.init(verbose: false) } {};
+		};
+		if(MIDIClient.sources.notNil) {
+			MIDIClient.sources.do { |src, idx|
+				if(foundDev.isNil and: { src.uid == uid }) {
+					foundDev = src;
+					try { MIDIIn.connect(idx, src) } {};
+				};
+			};
+		};
+		^foundDev
+	}
+
+	*rebindTrackMidiDefs { |tid, newSrcId, omni = false, disabled = false|
+		var rt, targetKeys, targetSrc, reboundCount = 0;
+		this.syncDesignMidiOwnership;
+
+		rt = designMidiRoutes[tid];
+		if(rt.isNil) {
+			rt = (spec: "auto", midiDefKeys: IdentitySet.new);
+			designMidiRoutes[tid] = rt;
+		};
+
+		targetKeys = rt[\midiDefKeys].asArray;
+		if(targetKeys.isEmpty and: { MIDIdef.all.notNil }) {
+			// Fallback when a single Design track owns all current MIDIdefs
+			targetKeys = MIDIdef.all.keys.asArray;
+			targetKeys.do { |k| rt[\midiDefKeys].add(k) };
+		};
+
+		targetSrc = if(omni) { nil } { newSrcId };
+
+		targetKeys.do { |k|
+			var mdef = MIDIdef.all !? { |d| d[k] };
+			if(mdef.notNil) {
+				if(disabled) {
+					try { mdef.disable } {};
+					reboundCount = reboundCount + 1;
+				} {
+					var fn = mdef.func;
+					var mNum = mdef.msgNum;
+					var ch = mdef.chan;
+					var mType = mdef.msgType;
+					var argT = mdef.argTemplate;
+					var disp = mdef.dispatcher;
+					if(fn.notNil and: { mType.notNil }) {
+						try { mdef.free } {};
+						try {
+							var rebuilt = MIDIdef.new(k, fn, mNum, ch, mType, targetSrc, argT, disp);
+							rebuilt.enable;
+							reboundCount = reboundCount + 1;
+						} {};
+					};
+				};
+			};
+		};
+		^reboundCount
+	}
+
+	*setTrackMidiSource { |idStr, specStr|
+		var tid = idStr.asSymbol;
+		var spec = specStr.asString.stripWhiteSpace;
+		var boundDev = "Auto", boundUidStr = "nil", reboundCount = 0;
+		var dev, uid;
+
+		if(spec.isEmpty) { spec = "auto" };
+		if(designMidiRoutes[tid].isNil) {
+			designMidiRoutes[tid] = (spec: spec, midiDefKeys: IdentitySet.new);
+		} {
+			designMidiRoutes[tid][\spec] = spec;
+		};
+
+		if(spec == "none") {
+			reboundCount = this.rebindTrackMidiDefs(tid, nil, false, true);
+			boundDev = "None (Off)";
+			boundUidStr = "none";
+		} {
+			if(spec == "omni") {
+				if(forceTestMode.not and: { Platform.ideName.asSymbol != \scval }) {
+					if(MIDIClient.initialized.not) { try { MIDIClient.init(verbose: false) } {} };
+					try {
+						MIDIClient.externalSources.do { |src, idx| MIDIIn.connect(idx, src) };
+					} {};
+				};
+				reboundCount = this.rebindTrackMidiDefs(tid, nil, true, false);
+				boundDev = "All MIDI Controllers (Omni)";
+				boundUidStr = "nil";
+			} {
+				if(spec.beginsWith("uid:")) {
+					var rest = spec.copyToEnd(4);
+					var parts = rest.split($|);
+					uid = parts[0].asInteger;
+					dev = this.connectMidiEndpointByUid(uid);
+					reboundCount = this.rebindTrackMidiDefs(tid, uid, false, false);
+					boundDev = if(dev.notNil) {
+						dev.device.asString ++ " (" ++ dev.name.asString ++ ")"
+					} {
+						if(parts.size >= 2) { parts[1].asString } { "UID " ++ uid.asString }
+					};
+					boundUidStr = uid.asString;
+				} {
+					// "auto" -> use ScStepSeq preferred endpoint if available, else omni
+					dev = try { ScStepSeq.resolvePreferredEndpoint } { nil };
+					if(dev.notNil) {
+						this.connectMidiEndpointByUid(dev.uid);
+						reboundCount = this.rebindTrackMidiDefs(tid, dev.uid, false, false);
+						boundDev = dev.device.asString ++ " (" ++ dev.name.asString ++ ")";
+						boundUidStr = dev.uid.asString;
+					} {
+						reboundCount = this.rebindTrackMidiDefs(tid, nil, true, false);
+						boundDev = "Auto (Omni)";
+						boundUidStr = "nil";
+					};
+				};
+			};
+		};
+
+		if(Platform.ideName.asSymbol == \scqt and: { ScIDE.connected }) {
+			ScIDE.send(\perfMixerTrackMidiRoute, [tid.asString, spec, boundDev, boundUidStr, reboundCount]);
+		};
+		^reboundCount
+	}
+
+	*requestSetTrackMidi { |id, data|
+		var str = data.asString;
+		var sep = str.find("|");
+		if(sep.notNil) {
+			var tid = str.copyRange(0, sep - 1);
+			var spec = str.copyToEnd(sep + 1);
+			this.setTrackMidiSource(tid, spec);
+		};
 	}
 
 	*requestStartRec { |id, data|

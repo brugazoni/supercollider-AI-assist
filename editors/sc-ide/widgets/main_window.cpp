@@ -163,6 +163,10 @@ MainWindow::MainWindow(Main* main): mMain(main), mClockLabel(0), mDocDialog(0) {
             mPostDocklet->aiAssist(), &AiAssistWidget::onMultitrackSessionStopped);
     connect(mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::designSynthCleared,
             mPostDocklet->aiAssist(), &AiAssistWidget::onDesignSynthClearedFromMixer);
+    connect(mPostDocklet->aiAssist(), &AiAssistWidget::designMidiSourcesUpdated,
+            mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::setMidiSourcesList);
+    connect(mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::refreshMidiControllersRequested,
+            mPostDocklet->aiAssist(), &AiAssistWidget::refreshDesignMidiControllers);
 
     mStepSeqDocklet = new StepSeqDocklet(main->scProcess(), main->scServer(), this);
     mStepSeqDocklet->setObjectName("step-seq-dock");
