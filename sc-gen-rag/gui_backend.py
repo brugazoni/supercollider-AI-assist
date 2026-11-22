@@ -2808,7 +2808,14 @@ def cmd_save_session_log(data):
             pass
 
     pending_fixes_path = os.path.join(utils.LOGS_DIR, ".pending_fixes.json")
-    fix_learning_summary = {"processed": 0, "system_updated": [], "lean_updated": []}
+    fix_learning_summary = {
+        "processed": 0,
+        "skipped_errors": 0,
+        "timed_out": False,
+        "model": "",
+        "system_updated": [],
+        "lean_updated": [],
+    }
     if os.path.exists(pending_fixes_path):
         if process_fixes:
             try:
@@ -2816,14 +2823,35 @@ def cmd_save_session_log(data):
                     pending_list = json.load(f)
 
                 if pending_list:
-                    print(f"Processing {len(pending_list)} offline background learnings (Fix Tab + X-Append Auto-Fix)...", flush=True)
-                    from llm_engine import LLMClient
+                    import threading
+                    import time as _time
+                    import llm_engine
+
+                    improvement_model_key = getattr(
+                        config, "SYSTEM_IMPROVEMENT_MODEL", "openrouter:openai/gpt-6-luna"
+                    )
+                    provider, model_name = _resolve_model(improvement_model_key)
+                    fix_learning_summary["model"] = f"{provider}/{model_name}"
+                    print(
+                        f"Processing {len(pending_list)} offline background learnings "
+                        f"(Fix Tab + X-Append Auto-Fix) via {provider}/{model_name}...",
+                        flush=True,
+                    )
+
+                    max_fix_seconds = float(data.get("max_fix_seconds", 18.0))
+                    per_item_timeout_s = float(data.get("fix_item_timeout_s", 10.0))
+                    deadline = _time.monotonic() + max_fix_seconds
 
                     for item in pending_list:
+                        remaining = deadline - _time.monotonic()
+                        if remaining <= 0.2:
+                            fix_learning_summary["timed_out"] = True
+                            print("Offline learning deadline reached; skipping remaining items.", flush=True)
+                            break
+
                         block = item.get("block", "")
                         error = item.get("error", "")
                         code = item.get("code", "")
-                        model_key = item.get("model_key", "")
                         item_mode = (item.get("mode") or "all").strip().lower()
                         if item_mode not in ("append", "compose", "design", "generate"):
                             item_mode = "all"
@@ -2832,8 +2860,15 @@ def cmd_save_session_log(data):
                         if not code or not code.strip() or code.strip() == block.strip():
                             continue
 
-                        provider, model_name = _resolve_model(model_key)
-                        client = LLMClient(provider=provider, model_name=model_name)
+                        item_cancel = threading.Event()
+                        try:
+                            client = llm_engine.LLMClient(
+                                provider=provider,
+                                model_name=model_name,
+                                cancel_event=item_cancel,
+                            )
+                        except TypeError:
+                            client = llm_engine.LLMClient(provider=provider, model_name=model_name)
 
                         summary_prompt = (
                             f"Analyze this SuperCollider bug fix ({item.get('source', 'fix_tab')}, mode={item_mode}).\n"
@@ -2844,8 +2879,40 @@ def cmd_save_session_log(data):
                             f"- **<Short Trap Name>**: <Imperative 1-line SuperCollider instruction to prevent this error>"
                         )
 
+                        item_budget = min(per_item_timeout_s, remaining)
+                        def _on_item_timeout(ev=item_cancel, c=client):
+                            ev.set()
+                            if hasattr(c, "cancel"):
+                                try:
+                                    c.cancel()
+                                except Exception:
+                                    pass
+
+                        timer = threading.Timer(item_budget, _on_item_timeout)
+                        timer.daemon = True
+                        timer.start()
                         try:
-                            summary, _ = client.generate(summary_prompt)
+                            try:
+                                summary, stats = client.generate(summary_prompt, cancel_event=item_cancel)
+                            except TypeError:
+                                summary, stats = client.generate(summary_prompt)
+
+                            if item_cancel.is_set():
+                                fix_learning_summary["timed_out"] = True
+                                fix_learning_summary["skipped_errors"] += 1
+                                print(f"Offline lesson generation timed out after {item_budget:.1f}s.", flush=True)
+                                continue
+
+                            if (
+                                (isinstance(stats, dict) and stats.get("error"))
+                                or not summary
+                                or summary.lstrip().startswith("// API error:")
+                            ):
+                                fix_learning_summary["skipped_errors"] += 1
+                                err_detail = stats.get("error") if isinstance(stats, dict) else summary
+                                print(f"Skipping offline lesson due to API error: {err_detail}", flush=True)
+                                continue
+
                             sys_res = utils.add_learned_improvement_to_system_files(summary)
                             # Propagate general syntax/UGen rules to all lean prompts, and mode-specific rules to their lean prompt
                             lean_target_mode = item_mode if item.get("lean_prompt") or item.get("source") == "xappend_auto_fix" else "all"
@@ -2858,7 +2925,12 @@ def cmd_save_session_log(data):
                                 if p not in fix_learning_summary["lean_updated"]:
                                     fix_learning_summary["lean_updated"].append(p)
                         except Exception as lesson_err:
+                            if item_cancel.is_set():
+                                fix_learning_summary["timed_out"] = True
+                            fix_learning_summary["skipped_errors"] += 1
                             print(f"Error generating offline lesson: {lesson_err}", flush=True)
+                        finally:
+                            timer.cancel()
             except Exception as e:
                 print(f"Failed to process offline learning tasks: {e}", flush=True)
 

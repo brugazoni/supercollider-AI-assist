@@ -99,7 +99,8 @@ The retrieval engine (`rag_engine.py`) uses a vector-based semantic search strat
 
 | Provider | Model (default) | Notes |
 |---|---|---|
-| **Gemini** | `gemini-2.5-flash` | Cloud API; requires `GEMINI_API_KEY` |
+| **Gemini** | `gemini-3.8-flash` | Cloud API; requires `GEMINI_API_KEY` |
+| **OpenRouter (System Improvements)** | `openai/gpt-6-luna` | Error consumption & system improvement pipeline (`SYSTEM_IMPROVEMENT_MODEL`); requires `OPENROUTER_API_KEY` |
 | **Ollama** | `qwen3:4b` | Local inference; requires Ollama running |
 
 Switch between them by changing `CURRENT_LLM_PROVIDER` in `config.py`.
@@ -184,7 +185,8 @@ All settings live in `config.py`:
 | Constant | Default | Description |
 |---|---|---|
 | `CURRENT_LLM_PROVIDER` | `"gemini"` | `"gemini"` or `"ollama"` |
-| `GEMINI_MODEL` | `"gemini-2.5-flash"` | Gemini model name |
+| `GEMINI_MODEL` | `"gemini-3.8-flash"` | Gemini model name |
+| `SYSTEM_IMPROVEMENT_MODEL` | `"openrouter:openai/gpt-6-luna"` | Model for offline error consumption & system improvements |
 | `OLLAMA_MODEL` | `"qwen3:4b"` | Ollama model name |
 | `SC_HELP_PATH` | `C:\Program Files\SuperCollider-3.13.0\HelpSource` | Path to SuperCollider help files |
 | `CONTEXT_FOLDER` | `"knowledge_base"` | Folder for user-curated `.scd` examples |

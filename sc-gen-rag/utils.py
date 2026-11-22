@@ -729,6 +729,8 @@ def normalize_short_improvement_bullet(raw_text: str, max_chars: int = 210) -> s
 
     if not raw_text or not raw_text.strip():
         return ""
+    if raw_text.lstrip().startswith("// API error:"):
+        return ""
 
     # Strip markdown fences or headings and collapse whitespace onto a single line
     cleaned = re.sub(r"```\w*|```", "", raw_text)

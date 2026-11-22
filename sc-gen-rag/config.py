@@ -73,6 +73,9 @@ MAX_SYNTAX_RETRIES = 3
 JEV_DECISION_MODEL = "~typesafe/jev-latest"
 OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions"
 
+# Error consumption & system improvement pipeline (offline fix summarization)
+SYSTEM_IMPROVEMENT_MODEL = "openrouter:openai/gpt-6-luna"
+
 # Available models for the UI dropdown
 AVAILABLE_MODELS = {
     "gemini/gemini-3.8-flash": {
