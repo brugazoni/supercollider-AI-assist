@@ -681,6 +681,150 @@ def _fix_stray_wait_outside_routines(code: str) -> tuple[str, list[str]]:
     return code, applied
 
 
+def _fix_group_head_rootnode(code: str) -> tuple[str, list[str]]:
+    """
+    Replace `Group.head(RootNode(s))` (or `Group.head(s.rootNode)`) with
+    `Group.after(s.defaultGroup)`.
+
+    Why: `Group.head(RootNode(s))` executes BEFORE `s.defaultGroup` (Group 1),
+    where all `Ndef`s and `Pbindef`s live by default. If a composition puts
+    its mix/output group inside `Group.head(RootNode(s))` (e.g. `~luaOutputGroup`
+    reading `In.ar(~recBuses.master, 2)`), the output synth runs before
+    `Ndef(\\masterMix)` writes to the bus, producing total silence on hardware out 0
+    even though `Ndef` internal buses still meter active signal!
+    `Group.after(s.defaultGroup)` executes AFTER all `defaultGroup` Ndefs/Pbindefs
+    and still BEFORE `Synth.tail(RootNode(s), \\safetyLimiter)`.
+    """
+    applied = []
+    pattern = re.compile(
+        r'\bGroup\.head\s*\(\s*(?:RootNode(?:\.new)?\s*\(\s*s\s*\)|s\.rootNode)\s*\)'
+    )
+
+    def _repl(m: re.Match) -> str:
+        if _is_in_line_comment(code, m.start()):
+            return m.group(0)
+        if "replaced Group.head(RootNode(s)) with Group.after(s.defaultGroup) to preserve Ndef/Pbindef execution order" not in applied:
+            applied.append("replaced Group.head(RootNode(s)) with Group.after(s.defaultGroup) to preserve Ndef/Pbindef execution order")
+        return "Group.after(s.defaultGroup)"
+
+    code = pattern.sub(_repl, code)
+    return code, applied
+
+
+def _fix_ndef_play_misordered_args(code: str) -> tuple[str, list[str]]:
+    """
+    Fix misordered 5-argument `Ndef(\\x).play(out, numCh, volNum, nilOrFade, groupExpr)` calls.
+
+    In SuperCollider, `BusProxy:play` has signature:
+      `play(out, numChannels, group, multi = false, vol, fadeTime, addAction)`
+    LLMs frequently hallucinate `(out, numChannels, vol, fadeTime, group)`, e.g.:
+      `Ndef(\\masterMix).play(~recBuses.master, 2, 1, nil, ~luaMixGroup);`
+    which passes `1` (defaultGroup) as `group` and `~luaMixGroup` (a Group object!)
+    as `vol`, breaking both node ordering and monitor gain!
+    Rewrites to explicit keyword arguments:
+      `Ndef(\\masterMix).play(out: ~recBuses.master, numChannels: 2, group: ~luaMixGroup, vol: 1)`
+    """
+    applied = []
+    pattern = re.compile(
+        r'(\bNdef\s*\(\s*\\[a-zA-Z_]\w*\s*\)\s*\.play\s*\()'
+        r'([^():;,\n]+?)\s*,\s*'      # arg1: out bus
+        r'(\d+)\s*,\s*'               # arg2: numChannels
+        r'(\d+(?:\.\d+)?)\s*,\s*'     # arg3: numeric vol (mistakenly in group slot)
+        r'([^():;,\n]+?)\s*,\s*'      # arg4: nil / fadeTime / multi
+        r'([^():;,\n]+?)\s*'          # arg5: group expression (mistakenly in vol slot)
+        r'(\))'
+    )
+
+    def _looks_like_group(expr: str) -> bool:
+        e = expr.strip()
+        if re.search(r'(?i)(?:group|grp)\b', e):
+            return True
+        if e.startswith("Group.") or "defaultGroup" in e or "RootNode" in e:
+            return True
+        return False
+
+    def _repl(m: re.Match) -> str:
+        if _is_in_line_comment(code, m.start()):
+            return m.group(0)
+        prefix, out_arg, nch_arg, vol_arg, arg4, grp_arg, suffix = m.groups()
+        if not _looks_like_group(grp_arg):
+            return m.group(0)
+        out_s = out_arg.strip()
+        nch_s = nch_arg.strip()
+        vol_s = vol_arg.strip()
+        a4_s = arg4.strip()
+        grp_s = grp_arg.strip()
+        kw_parts = [
+            f"out: {out_s}",
+            f"numChannels: {nch_s}",
+            f"group: {grp_s}",
+            f"vol: {vol_s}",
+        ]
+        if re.fullmatch(r'\d+(?:\.\d+)?', a4_s):
+            kw_parts.append(f"fadeTime: {a4_s}")
+        if "fixed misordered Ndef.play(out, numCh, vol, fade, group) arguments to keyword form" not in applied:
+            applied.append("fixed misordered Ndef.play(out, numCh, vol, fade, group) arguments to keyword form")
+        return f"{prefix}{', '.join(kw_parts)}{suffix}"
+
+    code = pattern.sub(_repl, code)
+    return code, applied
+
+
+def _fix_ndef_recbus_mix_order(code: str) -> tuple[str, list[str]]:
+    """
+    Inside an `Ndef(\\mix, { ... })` body, rewrite `In.ar(~recBuses.<ndefName>, ch)`
+    (or `In.ar(~recBuses[\\<ndefName>], ch)`) to `Ndef.ar(\\<ndefName>, ch)` whenever
+    `Ndef(\\<ndefName>, ...)` is defined in the same script.
+
+    Why: Reading an Ndef's audio via `In.ar(~recBuses.<name>, 2)` depends on the
+    source Ndef's monitor synth running *before* the mixer Ndef's source group in
+    the server node tree — which frequently fails and yields silence. `Ndef.ar(\\<name>, ch)`
+    lets JITLib automatically guarantee source-before-mixer execution order.
+    """
+    applied = []
+    code_no_comments = re.sub(r'//.*', '', code)
+    code_no_comments = re.sub(r'/\*.*?\*/', '', code_no_comments, flags=re.DOTALL)
+    defined_ndefs = set(re.findall(r'\bNdef\s*\(\s*\\([a-zA-Z_]\w*)\s*,', code_no_comments))
+    if not defined_ndefs:
+        return code, applied
+
+    # Locate each `Ndef(\mixName, { ... })` definition and rewrite In.ar(~recBuses.<ndef>, ch) inside its body
+    recbus_pat = re.compile(
+        r'\bIn\.ar\s*\(\s*~recBuses(?:\.([a-zA-Z_]\w*)|\[\s*\\([a-zA-Z_]\w*)\s*\])\s*,\s*(\d+)\s*\)'
+    )
+
+    ndef_def_pat = re.compile(r'\bNdef\s*\(\s*\\([a-zA-Z_]\w*)\s*,\s*\{')
+    replacements = []
+    for m in ndef_def_pat.finditer(code):
+        if _is_in_line_comment(code, m.start()):
+            continue
+        mix_name = m.group(1)
+        brace_open = m.end() - 1
+        brace_close = _scan_balanced_delim(code, brace_open)
+        if brace_close == -1:
+            continue
+        body = code[brace_open:brace_close + 1]
+
+        def _repl_in(im: re.Match) -> str:
+            target = im.group(1) or im.group(2)
+            ch = im.group(3)
+            if target in defined_ndefs and target != mix_name:
+                if "rewrote In.ar(~recBuses.<ndef>) inside Ndef mixer to Ndef.ar(\\<ndef>) for safe node ordering" not in applied:
+                    applied.append("rewrote In.ar(~recBuses.<ndef>) inside Ndef mixer to Ndef.ar(\\<ndef>) for safe node ordering")
+                return f"Ndef.ar(\\{target}, {ch})"
+            return im.group(0)
+
+        new_body = recbus_pat.sub(_repl_in, body)
+        if new_body != body:
+            replacements.append((brace_open, brace_close + 1, new_body))
+
+    if replacements:
+        for start, end, repl in reversed(replacements):
+            code = code[:start] + repl + code[end:]
+
+    return code, applied
+
+
 def validate_and_fix(code: str) -> tuple[str, list[str]]:
     """
     Applies deterministic regex and AST/lexer fixes to known fatal SC bugs.
@@ -751,6 +895,14 @@ def validate_and_fix(code: str) -> tuple[str, list[str]]:
     # 8. Fix stray .wait outside Routines/Tasks (prevents fatal _RoutineYield crash)
     code, wait_fixes = _fix_stray_wait_outside_routines(code)
     fixes.extend(wait_fixes)
+
+    # 8a. Fix silent-audio node-order / Ndef.play argument bugs (e.g. C3 luaVapor silence)
+    code, grp_fixes = _fix_group_head_rootnode(code)
+    fixes.extend(grp_fixes)
+    code, ndef_play_fixes = _fix_ndef_play_misordered_args(code)
+    fixes.extend(ndef_play_fixes)
+    code, ndef_recbus_fixes = _fix_ndef_recbus_mix_order(code)
+    fixes.extend(ndef_recbus_fixes)
 
     # 8b. Ensure s.sync; is called immediately after SynthDef(\safetyLimiter, ...).add;
     #     before Synth.tail(RootNode(s), \safetyLimiter) is invoked on a running server.

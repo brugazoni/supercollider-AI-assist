@@ -6904,76 +6904,210 @@ void AiAssistWidget::handleIdeShutdown() {
             }
         }
     }
+    const int pendingFileCount = arr.size();
     for (const QJsonValue& ev : extraRagCandidates) {
         QJsonObject eObj = ev.toObject();
         QJsonObject synthetic;
         synthetic["detected_mode"] = eObj["hint_mode"].toString("append");
+        synthetic["prompt"] = eObj["prompt"].toString("");
         synthetic["num_exec_blocks"] = 1;
         synthetic["num_chunks"] = qMax(1, (eObj["code"].toString().length() + 3599) / 3600);
         synthetic["char_count"] = eObj["code"].toString().length();
         synthetic["val_server_verified"] = eObj["val_server_verified"].toBool(false);
+        synthetic["source_file"] = QFileInfo(eObj["active_file"].toString()).fileName();
         arr.append(synthetic);
     }
 
+    QJsonArray selectedRagHashes;
+    QJsonArray selectedRagIndices;
+    QJsonArray filteredExtraRagCandidates;
+    bool hasExplicitRagSelection = false;
+
     if (!arr.isEmpty()) {
-        int cntAppend = 0, execAppend = 0;
-        int cntGenerate = 0, execGenerate = 0;
-        int cntCompose = 0, execCompose = 0;
-        int cntDesign = 0, execDesign = 0;
-        int totalChunks = 0;
-        int totalChars = 0;
-        int unverifiedCount = 0;
-
-        for (const QJsonValue& v : arr) {
-            QJsonObject obj = v.toObject();
-            QString m = obj["detected_mode"].toString("append");
-            int nExec = obj["num_exec_blocks"].toInt(1);
-            totalChunks += obj["num_chunks"].toInt(1);
-            totalChars += obj["char_count"].toInt(0);
-            if (!obj["val_server_verified"].toBool(false))
-                ++unverifiedCount;
-
-            if (m == "generate") { ++cntGenerate; execGenerate += nExec; }
-            else if (m == "compose") { ++cntCompose; execCompose += nExec; }
-            else if (m == "design") { ++cntDesign; execDesign += nExec; }
-            else { ++cntAppend; execAppend += nExec; }
-        }
-
-        int totalExec = execAppend + execGenerate + execCompose + execDesign;
         const bool canUseWarmDaemon = (mDaemonProcess && mDaemonProcess->state() == QProcess::Running && mDaemonReady && !mDaemonBusy);
-        double estSeconds = (canUseWarmDaemon ? 0.8 : 4.5) + (totalChunks * 0.12) + (totalExec * 0.02);
-        if (!QDir(scriptDir + "/vectordb_knowledge_base").exists())
-            estSeconds += 15.0;
-        if (unverifiedCount > 0)
-            estSeconds += 1.8 + (unverifiedCount * 0.15);
+        const bool hasVectorDb = QDir(scriptDir + "/vectordb_knowledge_base").exists();
 
-        double sizeKb = totalChars / 1024.0;
-        QStringList breakdownLines;
-        if (cntAppend > 0)   breakdownLines << tr("• Append: %1 block(s) (%2 executable () blocks)").arg(cntAppend).arg(execAppend);
-        if (cntGenerate > 0) breakdownLines << tr("• Generate: %1 block(s) (%2 executable () blocks)").arg(cntGenerate).arg(execGenerate);
-        if (cntCompose > 0)  breakdownLines << tr("• Compose: %1 block(s) (%2 executable () blocks)").arg(cntCompose).arg(execCompose);
-        if (cntDesign > 0)   breakdownLines << tr("• Design: %1 block(s) (%2 executable () blocks)").arg(cntDesign).arg(execDesign);
+        QDialog ragDlg;
+        ragDlg.setWindowTitle(tr("Feed Failsafe RAGs"));
+        ragDlg.resize(640, 460);
 
-        QString msg = tr(
-            "Would you like the validation-verified blocks generated in this session to feed the failsafe RAGs?\n\n"
-            "Session Blocks Analysed & Verified:\n%1\n"
-            "Total: %2 executable () block(s) across %3 vector chunk(s) (%4 KB)\n\n"
-            "Estimated Cost: $0.00 (100% programmatic & local embeddings, 0 LLM calls)\n"
-            "Estimated Time: ~%5 seconds"
-        ).arg(breakdownLines.join("\n"))
-         .arg(totalExec)
-         .arg(totalChunks)
-         .arg(QString::number(sizeKb, 'f', 1))
-         .arg(QString::number(estSeconds, 'f', 1));
-
-        QMessageBox::StandardButton ragRes = QMessageBox::question(
-            nullptr,
-            tr("Feed Failsafe RAGs"),
-            msg,
-            QMessageBox::Yes | QMessageBox::No,
-            QMessageBox::Yes
+        QVBoxLayout* dlgLayout = new QVBoxLayout(&ragDlg);
+        QLabel* headerLbl = new QLabel(
+            tr("Select which validation-verified blocks from this session should feed the failsafe RAGs:"),
+            &ragDlg
         );
-        processRagBlocks = (ragRes == QMessageBox::Yes);
+        headerLbl->setWordWrap(true);
+        dlgLayout->addWidget(headerLbl);
+
+        QHBoxLayout* selBtnRow = new QHBoxLayout;
+        QPushButton* selectAllBtn = new QPushButton(tr("Select All"), &ragDlg);
+        QPushButton* deselectAllBtn = new QPushButton(tr("Deselect All"), &ragDlg);
+        selBtnRow->addWidget(selectAllBtn);
+        selBtnRow->addWidget(deselectAllBtn);
+        selBtnRow->addStretch();
+        dlgLayout->addLayout(selBtnRow);
+
+        QListWidget* blockList = new QListWidget(&ragDlg);
+        blockList->setAlternatingRowColors(true);
+        blockList->setSelectionMode(QAbstractItemView::NoSelection);
+        blockList->setMinimumHeight(180);
+
+        for (int i = 0; i < arr.size(); ++i) {
+            QJsonObject obj = arr[i].toObject();
+            QString m = obj["detected_mode"].toString("append").toUpper();
+            QString promptStr = obj["prompt"].toString().simplified();
+            QString snippet = promptStr.isEmpty() ? tr("Session block #%1").arg(i + 1) : promptStr;
+            if (snippet.length() > 72) {
+                snippet = snippet.left(69) + "...";
+            }
+            int nExec = obj["num_exec_blocks"].toInt(1);
+            double kb = obj["char_count"].toInt(0) / 1024.0;
+            bool verified = obj["val_server_verified"].toBool(false);
+
+            QString itemLabel = tr("[%1] %2  (%3 exec, %4 KB, %5)")
+                .arg(m)
+                .arg(snippet)
+                .arg(nExec)
+                .arg(QString::number(kb, 'f', 1))
+                .arg(verified ? tr("Verified") : tr("Pending Val"));
+
+            QListWidgetItem* item = new QListWidgetItem(itemLabel, blockList);
+            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+            item->setCheckState(Qt::Checked);
+            item->setData(Qt::UserRole, i);
+
+            QString tip = tr("Mode: %1\nPrompt: %2\nExecutable () blocks: %3\nSize: %4 KB\nStatus: %5")
+                .arg(m)
+                .arg(promptStr.isEmpty() ? tr("(no prompt)") : promptStr)
+                .arg(nExec)
+                .arg(QString::number(kb, 'f', 1))
+                .arg(verified ? tr("Validation Server verified") : tr("Will verify on shutdown"));
+            item->setToolTip(tip);
+        }
+        dlgLayout->addWidget(blockList, 1);
+
+        QLabel* summaryLbl = new QLabel(&ragDlg);
+        summaryLbl->setWordWrap(true);
+        dlgLayout->addWidget(summaryLbl);
+
+        QHBoxLayout* btnRow = new QHBoxLayout;
+        btnRow->addStretch();
+        QPushButton* skipBtn = new QPushButton(tr("Skip"), &ragDlg);
+        QPushButton* feedBtn = new QPushButton(tr("Feed Selected (%1)").arg(arr.size()), &ragDlg);
+        feedBtn->setDefault(true);
+        btnRow->addWidget(skipBtn);
+        btnRow->addWidget(feedBtn);
+        dlgLayout->addLayout(btnRow);
+
+        auto updateSummary = [&]() {
+            int selCount = 0;
+            int cntAppend = 0, execAppend = 0;
+            int cntGenerate = 0, execGenerate = 0;
+            int cntCompose = 0, execCompose = 0;
+            int cntDesign = 0, execDesign = 0;
+            int totalChunks = 0;
+            int totalChars = 0;
+            int unverifiedCount = 0;
+
+            for (int i = 0; i < blockList->count(); ++i) {
+                QListWidgetItem* it = blockList->item(i);
+                if (!it || it->checkState() != Qt::Checked)
+                    continue;
+                ++selCount;
+                QJsonObject obj = arr[i].toObject();
+                QString m = obj["detected_mode"].toString("append");
+                int nExec = obj["num_exec_blocks"].toInt(1);
+                totalChunks += obj["num_chunks"].toInt(1);
+                totalChars += obj["char_count"].toInt(0);
+                if (!obj["val_server_verified"].toBool(false))
+                    ++unverifiedCount;
+
+                if (m == "generate") { ++cntGenerate; execGenerate += nExec; }
+                else if (m == "compose") { ++cntCompose; execCompose += nExec; }
+                else if (m == "design") { ++cntDesign; execDesign += nExec; }
+                else { ++cntAppend; execAppend += nExec; }
+            }
+
+            int totalExec = execAppend + execGenerate + execCompose + execDesign;
+            double estSeconds = 0.0;
+            if (selCount > 0) {
+                estSeconds = (canUseWarmDaemon ? 0.8 : 4.5) + (totalChunks * 0.12) + (totalExec * 0.02);
+                if (!hasVectorDb)
+                    estSeconds += 15.0;
+                if (unverifiedCount > 0)
+                    estSeconds += 1.8 + (unverifiedCount * 0.15);
+            }
+            double sizeKb = totalChars / 1024.0;
+
+            QStringList breakdownLines;
+            if (cntAppend > 0)   breakdownLines << tr("• Append: %1 block(s) (%2 executable () blocks)").arg(cntAppend).arg(execAppend);
+            if (cntGenerate > 0) breakdownLines << tr("• Generate: %1 block(s) (%2 executable () blocks)").arg(cntGenerate).arg(execGenerate);
+            if (cntCompose > 0)  breakdownLines << tr("• Compose: %1 block(s) (%2 executable () blocks)").arg(cntCompose).arg(execCompose);
+            if (cntDesign > 0)   breakdownLines << tr("• Design: %1 block(s) (%2 executable () blocks)").arg(cntDesign).arg(execDesign);
+
+            if (selCount == 0) {
+                summaryLbl->setText(tr("No blocks selected (0 of %1). Click \"Skip\" to close without feeding RAGs.").arg(arr.size()));
+            } else {
+                summaryLbl->setText(tr(
+                    "Selected: %1 of %2 block(s)\n%3\n"
+                    "Total: %4 executable () block(s) across %5 vector chunk(s) (%6 KB)\n"
+                    "Estimated Cost: $0.00 (100% programmatic & local embeddings, 0 LLM calls)  |  Estimated Time: ~%7 s"
+                ).arg(selCount)
+                 .arg(arr.size())
+                 .arg(breakdownLines.join("\n"))
+                 .arg(totalExec)
+                 .arg(totalChunks)
+                 .arg(QString::number(sizeKb, 'f', 1))
+                 .arg(QString::number(estSeconds, 'f', 1)));
+            }
+            feedBtn->setText(tr("Feed Selected (%1)").arg(selCount));
+            feedBtn->setEnabled(selCount > 0);
+        };
+
+        QObject::connect(blockList, &QListWidget::itemChanged, &ragDlg, [&](QListWidgetItem*) {
+            updateSummary();
+        });
+        QObject::connect(selectAllBtn, &QPushButton::clicked, &ragDlg, [&]() {
+            blockList->blockSignals(true);
+            for (int i = 0; i < blockList->count(); ++i)
+                blockList->item(i)->setCheckState(Qt::Checked);
+            blockList->blockSignals(false);
+            updateSummary();
+        });
+        QObject::connect(deselectAllBtn, &QPushButton::clicked, &ragDlg, [&]() {
+            blockList->blockSignals(true);
+            for (int i = 0; i < blockList->count(); ++i)
+                blockList->item(i)->setCheckState(Qt::Unchecked);
+            blockList->blockSignals(false);
+            updateSummary();
+        });
+        QObject::connect(skipBtn, &QPushButton::clicked, &ragDlg, &QDialog::reject);
+        QObject::connect(feedBtn, &QPushButton::clicked, &ragDlg, &QDialog::accept);
+
+        updateSummary();
+
+        if (ragDlg.exec() == QDialog::Accepted) {
+            hasExplicitRagSelection = true;
+            for (int i = 0; i < blockList->count(); ++i) {
+                QListWidgetItem* it = blockList->item(i);
+                if (!it || it->checkState() != Qt::Checked)
+                    continue;
+                if (i < pendingFileCount) {
+                    selectedRagIndices.append(i);
+                    QString h = arr[i].toObject()["content_hash"].toString();
+                    if (!h.isEmpty())
+                        selectedRagHashes.append(h);
+                } else {
+                    int extraIdx = i - pendingFileCount;
+                    if (extraIdx >= 0 && extraIdx < extraRagCandidates.size()) {
+                        filteredExtraRagCandidates.append(extraRagCandidates[extraIdx]);
+                    }
+                }
+            }
+            processRagBlocks = (!selectedRagIndices.isEmpty() || !filteredExtraRagCandidates.isEmpty());
+        } else {
+            processRagBlocks = false;
+        }
     }
 
     QJsonObject data;
@@ -6982,7 +7116,13 @@ void AiAssistWidget::handleIdeShutdown() {
     // Skip blocking Google Docs network sync on shutdown; connectDocumentSignals() syncs
     // completed session logs asynchronously in the background on next IDE startup.
     data["sync_to_docs"] = false;
-    if (!extraRagCandidates.isEmpty()) {
+    if (processRagBlocks && hasExplicitRagSelection) {
+        data["selected_rag_hashes"] = selectedRagHashes;
+        data["selected_rag_indices"] = selectedRagIndices;
+        if (!filteredExtraRagCandidates.isEmpty()) {
+            data["extra_rag_candidates"] = filteredExtraRagCandidates;
+        }
+    } else if (processRagBlocks && !extraRagCandidates.isEmpty()) {
         data["extra_rag_candidates"] = extraRagCandidates;
     }
     if (!activeFilePath.isEmpty()) {
@@ -7267,33 +7407,46 @@ void AiAssistWidget::runRagFailsafeCode(const QString& code, const QString& mode
         effectivePrompt = mXCurrentPrompt.trimmed();
     if (effectivePrompt.isEmpty())
         effectivePrompt = mPendingAppendRagPrompt.trimmed();
-    // 1. Full server & client reset across all X-Append modes (append, generate, compose, design)
-    //    so the performance starts cleanly from scratch with the failsafe block.
-    QString resetScript = QStringLiteral(
-        "(\n"
-        "try { Tdef.all.do(_.stop); Tdef.removeAll } {};\n"
-        "try { Pdef.all.do(_.stop); Pdef.removeAll } {};\n"
-        "try { Ndef.clear(1) } {};\n"
-        "if(~guiRoutine.notNil) { try { ~guiRoutine.stop } {}; ~guiRoutine = nil };\n"
-        "[~mainWin, ~surWin, ~win, ~guiWin, ~synthWin].do { |w| if(w.notNil) { try { w.close } {} } };\n"
-        "~mainWin = nil; ~surWin = nil; ~win = nil; ~guiWin = nil; ~synthWin = nil;\n"
-        "try { Window.closeAll } {};\n"
-        "try { MIDIdef.freeAll } {};\n"
-        "if(~notes.notNil) { try { ~notes.do { |item| if(item.notNil) { if(item.isKindOf(Collection)) { item.do { |sn| if(sn.notNil) { try { sn.free } {} } } } { try { item.free } {} } } } } {}; ~notes = nil };\n"
-        "if(~zoneNotes.notNil) { try { ~zoneNotes.do { |z| if(z.notNil) { z.do { |sn| if(sn.notNil) { try { sn.free } {} } } } } } {}; ~zoneNotes = nil };\n"
-        "[~subSynth, ~monoSynth, ~leadSynth, ~droneSynth, ~synth, ~fxSynth, ~masterFx, ~celestialFx, ~ancientFx, ~reverbSynth, ~delaySynth, ~synthGroup, ~fxGroup, ~masterGroup, ~sourceGroup].do { |n| if(n.notNil) { try { n.free } {} } };\n"
-        "~subSynth = nil; ~monoSynth = nil; ~leadSynth = nil; ~droneSynth = nil; ~synth = nil;\n"
-        "~fxSynth = nil; ~masterFx = nil; ~celestialFx = nil; ~ancientFx = nil; ~reverbSynth = nil; ~delaySynth = nil;\n"
-        "~synthGroup = nil; ~fxGroup = nil; ~masterGroup = nil; ~sourceGroup = nil;\n"
-        "if(~buses.notNil) { try { ~buses.do { |b| if(b.notNil) { try { b.free } {} } } } {}; ~buses = nil };\n"
-        "[~fxBus, ~celestialBus, ~ancientBus, ~reverbBus, ~delayBus, ~masterBus, ~synthBus].do { |b| if(b.notNil) { try { b.free } {} } };\n"
-        "~fxBus = nil; ~celestialBus = nil; ~ancientBus = nil; ~reverbBus = nil; ~delayBus = nil; ~masterBus = nil; ~synthBus = nil;\n"
-        ")"
-    );
-    Main::evaluateCode(resetScript);
-    
-    // 2. Wait 300ms to allow clears and frees to settle, then execute fallback from scratch
-    QTimer::singleShot(300, this, [this, code, mode, effectivePrompt, onDone]() {
+    // 1. Selective reset that preserves active Design synthesizers (windows, MIDIdefs,
+    //    synth/fx/master groups, voices, buses) AND any ongoing Design sequencing
+    //    (ScStepSeq routine/clock, Pbindef(\subtractiveDesignSeq), or design-named Pdef/Tdef).
+    if (mode != QStringLiteral("design")) {
+        QString resetScript = QStringLiteral(
+            "(\n"
+            "try {\n"
+            "    Tdef.all.keysValuesDo { |k, t|\n"
+            "        var ks = k.asString.toLower;\n"
+            "        if(ks.contains(\"design\").not and: { ks.contains(\"stepseq\").not }) {\n"
+            "            try { t.stop } {};\n"
+            "            try { t.clear } {};\n"
+            "        };\n"
+            "    };\n"
+            "} {};\n"
+            "try {\n"
+            "    Pdef.all.keysValuesDo { |k, p|\n"
+            "        var ks = k.asString.toLower;\n"
+            "        if(k != \\subtractiveDesignSeq and: { ks.contains(\"design\").not } and: { ks.contains(\"stepseq\").not }) {\n"
+            "            try { p.stop } {};\n"
+            "            try { p.clear } {};\n"
+            "        };\n"
+            "    };\n"
+            "} {};\n"
+            "try {\n"
+            "    Ndef.dictFor(Server.default).envir.keysValuesDo { |k, proxy|\n"
+            "        var ks = k.asString.toLower;\n"
+            "        if(k != \\subtractiveDesign and: { ks.contains(\"design\").not }) {\n"
+            "            try { proxy.clear(1) } {};\n"
+            "        };\n"
+            "    };\n"
+            "} {};\n"
+            ")"
+        );
+        Main::evaluateCode(resetScript);
+    }
+
+    // 2. Wait 300ms to allow clears to settle (or run immediately for design), then execute fallback
+    const int settleDelayMs = (mode == QStringLiteral("design")) ? 50 : 300;
+    QTimer::singleShot(settleDelayMs, this, [this, code, mode, effectivePrompt, onDone]() {
         // 3. Insert into active document
         Document* doc = Main::instance()->documentManager()->activeDocument();
         int fallbackNavIdx = 1;
@@ -7326,12 +7479,13 @@ void AiAssistWidget::runRagFailsafeCode(const QString& code, const QString& mode
         evaluateCodeBlocks(code);
         emit xAppendEvaluated(mode, fallbackNavIdx, code);
         
-        // 5. Send reset_composition_state to the daemon (including mode and design tracker reset)
+        // 5. Send reset_composition_state to the daemon, preserving any active Design synthesizer state
         QJsonObject cmd;
         cmd["command"] = "reset_composition_state";
         cmd["code"] = code;
         cmd["mode"] = mode;
-        cmd["reset_design_tracker"] = (mode != "design");
+        cmd["preserve_design"] = true;
+        cmd["reset_design_tracker"] = false;
         if (doc) {
             cmd["active_file"] = doc->filePath();
         }

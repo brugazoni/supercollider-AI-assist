@@ -11,6 +11,11 @@ Implementation Rules:
    - Proxy Continuous Operation: Do NOT put EnvGen amplitude envelopes or t_trig arguments inside continuous Ndef proxies. Instead, let them run continuously and manage their volume/fades exclusively using Ndef.fadeTime and .xset(\amp, value).
 4. Effects Architecture & Bus Management: When using JITLib, implement effects using proxy filter slots (e.g., Ndef(\name)[10] = \filter -> ...). 
    - Pbindef Bus Routing (CRITICAL): Explicitly route all Pattern outputs to your master JITLib mixer by including `\out, ~synthBus` inside every Pbind/Pbindef. Failure to do this will send discrete events straight to hardware out and bypass the FX chains entirely.
+   - Node Ordering & Ndef.play Safety (CRITICAL — PREVENTS SILENT OUTPUT):
+     - Mix continuous `Ndef` sources inside `Ndef(\masterMix)` using `Ndef.ar(\sourceName, 2)` (NEVER `In.ar(~recBuses.sourceName, 2)`, which breaks node order).
+     - Output `Ndef(\masterMix)` directly to hardware bus 0 via `Ndef(\masterMix).play;` (NEVER route `Ndef(\masterMix)` to a private bus read by a separate output Synth inside `Group.head(RootNode(s))`, which executes BEFORE `s.defaultGroup` and outputs pure silence!).
+     - If you create private groups, always place them at `Group.after(s.defaultGroup)` (NEVER `Group.head(RootNode(s))`).
+     - NEVER pass 5 positional arguments like `.play(bus, 2, 1, nil, ~group)` to `Ndef.play` (the 3rd argument is `group` and the 5th is `vol`!). Use `.play(bus)` or keyword arguments `.play(out: bus, numChannels: 2, group: ~group)`.
 5. Timeline Scripting & Active Wait States:
    - The score MUST be executed inside a Tdef.
    - Active Wait States (CRITICAL): Do NOT use static, empty `.wait` periods longer than 8 seconds. If a macro-cue is 20 seconds long, break it up using iterative loops (e.g., `4.do { ... 5.wait; }`) to randomize proxy parameters, tweak SynthDef arguments, or trigger sub-gestures. The code must explicitly guarantee the sonic texture remains alive through micro-gestures.

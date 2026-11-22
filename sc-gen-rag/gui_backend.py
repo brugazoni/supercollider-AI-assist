@@ -916,7 +916,14 @@ def _rag_failsafe_lookup(prompt, *args, **kwargs):
                         collected_code.append(file_content[b_start:b_end+1])
 
             if collected_code:
-                return _consolidate_section_blocks(collected_code)
+                consolidated = _consolidate_section_blocks(collected_code)
+                if mode != "design" and consolidated:
+                    try:
+                        from code_validator import _scope_global_teardowns_for_xappend
+                        consolidated, _ = _scope_global_teardowns_for_xappend(consolidated)
+                    except Exception:
+                        pass
+                return consolidated
 
         # Direct file-based fallback: if a retrieved chunk matched inside failsafe-<mode>.scd
         # (e.g. a pure comment header chunk before a block) but did not overlap a top-level `(...)`
@@ -928,7 +935,14 @@ def _rag_failsafe_lookup(prompt, *args, **kwargs):
                 sections = _extract_sections_from_scd(mode_content)
                 if sections:
                     chosen = random.choice(sections)
-                    return _consolidate_section_blocks(chosen)
+                    consolidated = _consolidate_section_blocks(chosen)
+                    if mode != "design" and consolidated:
+                        try:
+                            from code_validator import _scope_global_teardowns_for_xappend
+                            consolidated, _ = _scope_global_teardowns_for_xappend(consolidated)
+                        except Exception:
+                            pass
+                    return consolidated
             except Exception:
                 pass
 
@@ -2096,10 +2110,10 @@ def cmd_rag_lookup(data):
     if mode == "design":
         print(f"Design fallback lookup (RAG or randomized subtractive synth): {prompt[:100]}", flush=True)
         code = _design_failsafe_lookup(prompt)
-        had_previous_design = bool(
-            data.get("cleanup_previous_design", _design_ran_in_session.get(state_key, False))
-        )
-        if code and code.strip() and had_previous_design:
+        # Failsafes must preserve any currently active Design synth & its sequencing
+        # unless the caller explicitly requests `cleanup_previous_design=True`.
+        should_cleanup = bool(data.get("cleanup_previous_design", False))
+        if code and code.strip() and should_cleanup:
             try:
                 from code_validator import prepend_design_cleanup
                 code, _ = prepend_design_cleanup(code)
@@ -2116,26 +2130,57 @@ def cmd_rag_lookup(data):
 
 
 def cmd_reset_composition_state(data):
-    """Reset composition state from scratch using a specific block (failsafe fallback)."""
+    """Reset composition state from scratch using a specific block (failsafe fallback).
+
+    When `preserve_design` is True (and `reset_design_tracker` is not True), any active
+    Design synthesizer state (MIDIdefs, groups, GUI, Design-owned SynthDefs/buses, and
+    subtractiveDesign sequencer) is carried forward intact so failsafes do not remove
+    running Design synthesizers or their sequencing.
+    """
     code = data.get("code", "")
     active_file = data.get("active_file", "")
     mode = data.get("mode", "")
+    preserve_design = bool(data.get("preserve_design", False)) and not bool(data.get("reset_design_tracker", False))
     state_key = active_file if active_file else "__unsaved__"
+
+    prev_state_str = _composition_states.get(state_key, "")
+    prev_design_ran = bool(_design_ran_in_session.get(state_key, False))
 
     new_state = "(Empty)"
     patch_state_json = {}
     try:
         import sc_state_parser
-        new_state = sc_state_parser.update_composition_state("", code).strip()
+        base_state = ""
+        if preserve_design and prev_state_str and prev_state_str.strip() not in ("", "(Empty)"):
+            prev_dict = sc_state_parser.parse_state_to_dict(prev_state_str)
+            prev_design = prev_dict.get("design", {})
+            if prev_design.get("active", False) or prev_design_ran:
+                preserved_dict = sc_state_parser._empty_patch_state()
+                preserved_dict["design"] = prev_design
+                for sdef in prev_design.get("synthdefs", []):
+                    if sdef in prev_dict.get("synthdefs", {}):
+                        preserved_dict["synthdefs"][sdef] = prev_dict["synthdefs"][sdef]
+                for bvar in prev_design.get("buses", []):
+                    if bvar not in preserved_dict["buses"]:
+                        preserved_dict["buses"].append(bvar)
+                if "subtractiveDesign" in prev_dict.get("ndefs", {}):
+                    preserved_dict["ndefs"]["subtractiveDesign"] = prev_dict["ndefs"]["subtractiveDesign"]
+                if "subtractiveDesignSeq" in prev_dict.get("pbindefs", {}):
+                    preserved_dict["pbindefs"]["subtractiveDesignSeq"] = prev_dict["pbindefs"]["subtractiveDesignSeq"]
+                base_state = preserved_dict
+
+        new_state = sc_state_parser.update_composition_state(base_state, code).strip()
         _composition_states[state_key] = new_state
         patch_state_json = sc_state_parser.get_patch_state_json(new_state)
         if data.get("reset_design_tracker", False):
             _design_ran_in_session[state_key] = False
         else:
             _design_ran_in_session[state_key] = bool(
-                mode == "design" or patch_state_json.get("design", {}).get("active", False)
+                mode == "design"
+                or patch_state_json.get("design", {}).get("active", False)
+                or (preserve_design and prev_design_ran)
             )
-        print(f"Composition state reset for {state_key} (design_active={_design_ran_in_session[state_key]})", flush=True)
+        print(f"Composition state reset for {state_key} (design_active={_design_ran_in_session[state_key]}, preserve_design={preserve_design})", flush=True)
     except Exception as e:
         print(f"Composition state reset failed: {e}", flush=True)
 
@@ -2601,6 +2646,7 @@ def cmd_queue_rag_block(data):
         "num_exec_blocks": len(exec_blocks),
         "num_chunks": num_chunks,
         "val_server_verified": val_verified,
+        "content_hash": content_hash,
     }
 
 
@@ -2616,9 +2662,12 @@ def _format_rag_section(prompt: str, detected_mode: str, exec_blocks: list[str],
     return header + "\n" + "\n\n".join(b.strip() for b in exec_blocks if b and b.strip()) + "\n"
 
 
-def _incorporate_pending_rag_blocks():
+def _incorporate_pending_rag_blocks(selected_hashes=None, selected_indices=None):
     """Verify (if needed), write () executable blocks to per-use-case failsafe RAG files,
     and incrementally index new chunks into ChromaDB. Zero LLM calls.
+
+    When `selected_hashes` and/or `selected_indices` are provided, only matching pending
+    blocks are incorporated (enabling per-block checkbox selection at shutdown).
     """
     pending_path = _pending_rag_path()
     if not os.path.exists(pending_path):
@@ -2629,6 +2678,25 @@ def _incorporate_pending_rag_blocks():
 
     if not pending_list:
         return {"processed": 0, "chunks_added": 0}
+
+    if selected_hashes is not None or selected_indices is not None:
+        allowed_hashes = set(selected_hashes) if selected_hashes is not None else set()
+        allowed_indices = set()
+        if selected_indices is not None:
+            for idx in selected_indices:
+                try:
+                    allowed_indices.add(int(idx))
+                except (TypeError, ValueError):
+                    pass
+        filtered = []
+        for idx, item in enumerate(pending_list):
+            h = item.get("content_hash", "")
+            if (h and h in allowed_hashes) or (idx in allowed_indices):
+                filtered.append(item)
+        pending_list = filtered
+        if not pending_list:
+            print("No pending RAG blocks were selected for incorporation.", flush=True)
+            return {"processed": 0, "chunks_added": 0}
 
     from code_validator import verify_blocks_with_sclang_scval
     verified_list = verify_blocks_with_sclang_scval(pending_list)
@@ -2692,8 +2760,13 @@ def cmd_save_session_log(data):
     """Finalize the current session log on IDE shutdown and conditionally process offline learnings & failsafe RAGs."""
     process_fixes = data.get("process_fixes", False)
     process_rag_blocks = data.get("process_rag_blocks", False)
+    selected_rag_hashes = data.get("selected_rag_hashes", None)
+    selected_rag_indices = data.get("selected_rag_indices", None)
+    has_selection_filter = (selected_rag_hashes is not None) or (selected_rag_indices is not None)
+    effective_hashes = list(selected_rag_hashes) if selected_rag_hashes is not None else ([] if has_selection_filter else None)
 
-    # Drain any unverified candidates handed over by the IDE during shutdown so they are verified & ingested
+    # Drain any unverified candidates handed over by the IDE during shutdown so they are verified & ingested.
+    # (When the shutdown UI filters per-block checkboxes, `extra_rag_candidates` already contains only checked items.)
     extra_candidates = data.get("extra_rag_candidates") or []
     for cand in extra_candidates:
         if not isinstance(cand, dict):
@@ -2702,13 +2775,17 @@ def cmd_save_session_log(data):
         if not c_code or not c_code.strip():
             continue
         try:
-            cmd_queue_rag_block({
+            q_res = cmd_queue_rag_block({
                 "code": c_code,
                 "prompt": cand.get("prompt", ""),
                 "origin_mode": cand.get("hint_mode", "append"),
                 "val_server_verified": bool(cand.get("val_server_verified", False)),
                 "active_file": cand.get("active_file") or data.get("active_file", ""),
             })
+            if has_selection_filter and isinstance(q_res, dict) and q_res.get("content_hash"):
+                if effective_hashes is None:
+                    effective_hashes = []
+                effective_hashes.append(q_res["content_hash"])
         except Exception as cand_err:
             print(f"Failed to queue extra shutdown RAG candidate: {cand_err}", flush=True)
 
@@ -2719,7 +2796,10 @@ def cmd_save_session_log(data):
     if os.path.exists(pending_rag_path):
         if process_rag_blocks:
             try:
-                rag_summary = _incorporate_pending_rag_blocks()
+                rag_summary = _incorporate_pending_rag_blocks(
+                    selected_hashes=effective_hashes,
+                    selected_indices=selected_rag_indices,
+                )
             except Exception as rag_err:
                 print(f"Failed to process pending RAG blocks: {rag_err}", flush=True)
         try:
