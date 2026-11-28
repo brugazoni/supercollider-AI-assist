@@ -1,0 +1,273 @@
+{
+  "total_cost": 0.08405850000000001,
+  "total_prompt_cost": 0.032931,
+  "total_completion_cost": 0.0511275,
+  "total_time": 116.97000000000001,
+  "total_energy": 0.05916349918360427,
+  "total_gwp": 0.023351721372473374,
+  "total_adpe": 3.99572297177387e-08,
+  "total_pe": 0.5809096756095549,
+  "total_wcf": 0.23953015697133448,
+  "providers": {
+    "openrouter/google/gemini-3.8-flash": {
+      "calls": 4,
+      "cost": 0.08405850000000001,
+      "prompt_cost": 0.032931,
+      "completion_cost": 0.0511275,
+      "time": 116.97000000000001,
+      "in_tokens": 43908,
+      "out_tokens": 13634,
+      "reasoning_tokens": 0,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "energy_kwh": 0.05916349918360427,
+      "gwp_kg": 0.023351721372473374,
+      "adpe_kg": 3.99572297177387e-08,
+      "pe_mj": 0.5809096756095549,
+      "wcf_l": 0.23953015697133448,
+      "context_limit": 1048576,
+      "cost_fb": false,
+      "context_fb": false,
+      "eco_fb": false,
+      "cost_sources": [
+        "openrouter_api"
+      ],
+      "eco_sources": [
+        "ecologits"
+      ],
+      "eco_models": [
+        "google_genai/gemini-3.8-flash"
+      ],
+      "upstream_providers": [
+        "Google",
+        "Google AI Studio"
+      ]
+    }
+  },
+  "generations": [
+    {
+      "timestamp": "2026-11-23 09:49:14",
+      "command": "append",
+      "model": "openrouter/google/gemini-3.8-flash",
+      "in_tokens": 10534,
+      "out_tokens": 1398,
+      "reasoning_tokens": 0,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "time_s": 15.56,
+      "cost": 0.013143,
+      "cost_fb": false,
+      "context_limit": 1048576,
+      "context_fb": false,
+      "energy_kwh": 0.006147520533805649,
+      "gwp_kg": 0.002444164507531303,
+      "adpe_kg": 5.146051554359866e-09,
+      "pe_mj": 0.06058538071840289,
+      "wcf_l": 0.024888936232071977,
+      "eco_fb": false,
+      "ttft_s": 7.531,
+      "prompt_cost": 0.0079005,
+      "completion_cost": 0.0052425,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "google_genai/gemini-3.8-flash",
+      "eco_warnings": [
+        "model-arch-not-released",
+        "model-arch-multimodal"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.004412151995005236,
+          "max": 0.007882889072606062
+        },
+        "gwp_kg": {
+          "min": 0.001777088841216424,
+          "max": 0.0031112401738461817
+        },
+        "adpe_kg": {
+          "min": 4.975030984861085e-09,
+          "max": 5.317072123858646e-09
+        },
+        "pe_mj": {
+          "min": 0.04377243616708897,
+          "max": 0.07739832526971681
+        },
+        "wcf_l": {
+          "min": 0.0178630992846662,
+          "max": 0.03191477317947775
+        }
+      },
+      "openrouter_id": "gen-1795438133-9sOUjj3i1dSt6x567rqT",
+      "upstream_provider": "Google"
+    },
+    {
+      "timestamp": "2026-11-23 09:49:34",
+      "command": "cross_append_compose_lean",
+      "model": "openrouter/google/gemini-3.8-flash",
+      "in_tokens": 10096,
+      "out_tokens": 3180,
+      "reasoning_tokens": 0,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "time_s": 20.68,
+      "cost": 0.019497,
+      "cost_fb": false,
+      "context_limit": 1048576,
+      "context_fb": false,
+      "energy_kwh": 0.013649315903852117,
+      "gwp_kg": 0.005354499378096744,
+      "adpe_kg": 7.377782827135058e-09,
+      "pe_mj": 0.13360295045778176,
+      "wcf_l": 0.0552608082029582,
+      "eco_fb": false,
+      "ttft_s": 2.231,
+      "prompt_cost": 0.007572,
+      "completion_cost": 0.011925,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "google_genai/gemini-3.8-flash",
+      "eco_warnings": [
+        "model-arch-not-released",
+        "model-arch-multimodal"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.009701911073104396,
+          "max": 0.017596720734599836
+        },
+        "gwp_kg": {
+          "min": 0.003837116961157321,
+          "max": 0.006871881795036168
+        },
+        "adpe_kg": {
+          "min": 6.98876608106487e-09,
+          "max": 7.766799573205246e-09
+        },
+        "pe_mj": {
+          "min": 0.09535891349556555,
+          "max": 0.17184698741999796
+        },
+        "wcf_l": {
+          "min": 0.039279290683108155,
+          "max": 0.07124232572280824
+        }
+      },
+      "openrouter_id": "gen-1795438149-tjsIbEwjxdkGmPfstPda",
+      "upstream_provider": "Google"
+    },
+    {
+      "timestamp": "2026-11-23 09:50:43",
+      "command": "cross_append_design_lean",
+      "model": "openrouter/google/gemini-3.8-flash",
+      "in_tokens": 11443,
+      "out_tokens": 7263,
+      "reasoning_tokens": 0,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "time_s": 68.0,
+      "cost": 0.0358185,
+      "cost_fb": false,
+      "context_limit": 1048576,
+      "context_fb": false,
+      "energy_kwh": 0.03164628479074215,
+      "gwp_kg": 0.01251902233489885,
+      "adpe_kg": 2.2957720022478388e-08,
+      "pe_mj": 0.311083965255455,
+      "wcf_l": 0.12812358410313063,
+      "eco_fb": false,
+      "ttft_s": 19.07,
+      "prompt_cost": 0.00858225,
+      "completion_cost": 0.02723625,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "google_genai/gemini-3.8-flash",
+      "eco_warnings": [
+        "model-arch-not-released",
+        "model-arch-multimodal"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.022630561115987213,
+          "max": 0.040662008465497085
+        },
+        "gwp_kg": {
+          "min": 0.009053378154323052,
+          "max": 0.015984666515474647
+        },
+        "adpe_kg": {
+          "min": 2.206922045433129e-08,
+          "max": 2.3846219590625487e-08
+        },
+        "pe_mj": {
+          "min": 0.22373602800495931,
+          "max": 0.39843190250595073
+        },
+        "wcf_l": {
+          "min": 0.09162240116392595,
+          "max": 0.1646247670423353
+        }
+      },
+      "openrouter_id": "gen-1795438170-HFnSpcGUVqcsp0etBlgE",
+      "upstream_provider": "Google AI Studio"
+    },
+    {
+      "timestamp": "2026-11-23 09:50:55",
+      "command": "cross_append_generate_lean",
+      "model": "openrouter/google/gemini-3.8-flash",
+      "in_tokens": 11835,
+      "out_tokens": 1793,
+      "reasoning_tokens": 0,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "time_s": 12.73,
+      "cost": 0.0156,
+      "cost_fb": false,
+      "context_limit": 1048576,
+      "context_fb": false,
+      "energy_kwh": 0.007720377955204355,
+      "gwp_kg": 0.003034035151946477,
+      "adpe_kg": 4.475675313765381e-09,
+      "pe_mj": 0.07563737917791524,
+      "wcf_l": 0.03125682843317368,
+      "eco_fb": false,
+      "ttft_s": 2.865,
+      "prompt_cost": 0.00887625,
+      "completion_cost": 0.00672375,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "google_genai/gemini-3.8-flash",
+      "eco_warnings": [
+        "model-arch-not-released",
+        "model-arch-multimodal"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.005494687118245028,
+          "max": 0.009946068792163682
+        },
+        "gwp_kg": {
+          "min": 0.0021784795942193114,
+          "max": 0.0038895907096736424
+        },
+        "adpe_kg": {
+          "min": 4.256333481783039e-09,
+          "max": 4.695017145747722e-09
+        },
+        "pe_mj": {
+          "min": 0.0540739960731185,
+          "max": 0.09720076228271197
+        },
+        "wcf_l": {
+          "min": 0.02224586588188716,
+          "max": 0.04026779098446019
+        }
+      },
+      "openrouter_id": "gen-1795438238-9Z5UJOgALgX5BFlSvArl",
+      "upstream_provider": "Google"
+    }
+  ],
+  "wcf_unit": "L",
+  "any_cost_fb": false,
+  "any_ctx_fb": false,
+  "any_eco_fb": false
+}

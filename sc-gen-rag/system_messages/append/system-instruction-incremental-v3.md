@@ -47,7 +47,10 @@ When the user asks to add reverb, delay, filtering, or distortion to one or all 
 
 ### 5. FADE_OUT (Partial or Full Silencing)
 - **Partial**: Stop the target's `Pbindef(\targetSeq).stop;` and `Ndef(\target).clear(4);`.
-- **Full conclusion**: Stop all active `Pbindef`s and call `.clear(6)` on all active `Ndef`s listed in `=== CURRENT COMPOSITION STATE ===`.
+- **Full conclusion**: Silence **EVERY** active layer listed in `=== CURRENT COMPOSITION STATE ===` in one `( ... )` block:
+  - Stop all active `Pbindef`s (`.stop`) and `Tdef`s (`.stop; .clear`).
+  - Call `.clear(6)` on all active `Ndef`s.
+  - If an `Active Design Synth` is listed, also free its `MIDIdef`s, release `~synthGroup.set(\gate, 0)`, and schedule a `fork { 6.wait; ... }` cleanup for `~synthGroup` and `~fxGroup`.
 
 ### 6. CROSS-CUTTING DIRECTIVE (Global Transformation)
 When the user asks to transform the mood, tempo, or space of the entire piece:

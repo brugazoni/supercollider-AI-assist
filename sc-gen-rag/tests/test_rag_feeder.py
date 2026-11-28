@@ -412,16 +412,17 @@ def test_xappend_state_tracking_lean_and_standard_and_failsafe_reset(monkeypatch
     gui_backend._composition_states.pop(file_key, None)
     gui_backend._design_ran_in_session.pop(file_key, None)
 
-    # Seed initial state via cmd_reset_composition_state with a Design block
+    # Seed initial state via cmd_reset_composition_state with a normalized Design block
+    normalized_design, _ = code_validator.normalize_for_xappend(SAMPLE_DESIGN, mode="design")
     gui_backend.cmd_reset_composition_state({
-        "code": SAMPLE_DESIGN,
+        "code": normalized_design,
         "active_file": file_key,
         "mode": "design",
     })
     assert gui_backend._design_ran_in_session[file_key] is True
     assert "z1_Lead" in gui_backend._composition_states[file_key]
 
-    # 1. Lean prompt cross_append (compose) should see Design + SynthDef + Patch JSON
+    # 1. Lean prompt cross_append (compose) should see compact Design + SynthDef state (without redundant Patch JSON tail)
     captured_prompts.clear()
     res_lean = gui_backend.cmd_cross_append({
         "mode": "compose",
@@ -432,13 +433,14 @@ def test_xappend_state_tracking_lean_and_standard_and_failsafe_reset(monkeypatch
     })
     assert len(captured_prompts) == 1
     assert "=== CURRENT COMPOSITION STATE ===" in captured_prompts[0][0]
-    assert "Patch JSON:" in captured_prompts[0][0]
+    assert "Patch JSON:" not in captured_prompts[0][0]
     assert "z1_Lead" in captured_prompts[0][0]
     assert "=== CURRENT COMPOSITION STATE ===" in captured_prompts[0][1]
     assert "shimmerBell" in res_lean["composition_state"]
+    assert "Patch JSON:" in res_lean["composition_state"]
     assert "shimmerBell" in res_lean["patch_state_json"]["ndefs"]
 
-    # 2. Standard two-stage cross_append (generate) should ALSO pass CURRENT COMPOSITION STATE to plan AND code
+    # 2. Standard two-stage cross_append (generate) should ALSO pass compact CURRENT COMPOSITION STATE to plan AND code
     captured_prompts.clear()
     res_std = gui_backend.cmd_cross_append({
         "mode": "generate",
@@ -451,7 +453,8 @@ def test_xappend_state_tracking_lean_and_standard_and_failsafe_reset(monkeypatch
     assert "=== CURRENT COMPOSITION STATE ===" in captured_prompts[0][0]
     assert "shimmerBell" in captured_prompts[0][0]
     assert "=== CURRENT COMPOSITION STATE ===" in captured_prompts[1][0]
-    assert "Patch JSON:" in captured_prompts[1][0]
+    assert "Patch JSON:" not in captured_prompts[1][0]
+    assert "Patch JSON:" in res_std["composition_state"]
 
     # 3. Failsafe reset ("start from scratch"): replaces entire state with failsafe block & resets design tracker
     gui_backend.cmd_reset_composition_state({

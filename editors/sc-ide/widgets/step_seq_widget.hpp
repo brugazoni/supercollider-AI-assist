@@ -285,6 +285,7 @@ private:
     QPushButton* mAdaptBtn;
     QComboBox* mPresetCombo;
     QPushButton* mApplyPresetBtn;
+    QPushButton* mRandomizeBtn;
     QComboBox* mMidiCtrlCombo;
     QPushButton* mMidiRefreshBtn;
 

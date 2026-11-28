@@ -13,7 +13,8 @@ Implementation Rules:
    - Pbindef Bus Routing (CRITICAL): Explicitly route all Pattern outputs to your master JITLib mixer by including `\out, ~synthBus` inside every Pbind/Pbindef. Failure to do this will send discrete events straight to hardware out and bypass the FX chains entirely.
    - Node Ordering & Ndef.play Safety (CRITICAL — PREVENTS SILENT OUTPUT):
      - Mix continuous `Ndef` sources inside `Ndef(\masterMix)` using `Ndef.ar(\sourceName, 2)` (NEVER `In.ar(~recBuses.sourceName, 2)`, which breaks node order).
-     - Output `Ndef(\masterMix)` directly to hardware bus 0 via `Ndef(\masterMix).play;` (NEVER route `Ndef(\masterMix)` to a private bus read by a separate output Synth inside `Group.head(RootNode(s))`, which executes BEFORE `s.defaultGroup` and outputs pure silence!).
+     - Output `Ndef(\masterMix)` directly to hardware bus 0 via `Ndef(\masterMix).play(0);` (NEVER call `Ndef(\masterMix).play(~recBuses.master)` before `.play;` — bare `.play;` reuses the private bus monitor and produces moving faders with ZERO audible output! Keep `master: 0` in `~recBuses`, and NEVER route `Ndef(\masterMix)` to a private bus read by a separate output Synth inside `Group.head(RootNode(s))`).
+     - In `~recBuses.keysValuesDo { |name, bus| ... }`, NEVER call `bus.index` (since `master: 0` is an `Integer` and throws `Message 'index' not understood`). Always pass `bus` directly or use `bus.asControlInput`.
      - If you create private groups, always place them at `Group.after(s.defaultGroup)` (NEVER `Group.head(RootNode(s))`).
      - NEVER pass 5 positional arguments like `.play(bus, 2, 1, nil, ~group)` to `Ndef.play` (the 3rd argument is `group` and the 5th is `vol`!). Use `.play(bus)` or keyword arguments `.play(out: bus, numChannels: 2, group: ~group)`.
 5. Timeline Scripting & Active Wait States:

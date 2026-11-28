@@ -1,0 +1,84 @@
+{
+  "total_cost": 0.04445441,
+  "total_prompt_cost": 0.00738353,
+  "total_completion_cost": 0.03707088,
+  "total_time": 302.78,
+  "total_energy": 0.04909895347462995,
+  "total_gwp": 0.003308199946218107,
+  "total_adpe": 9.214504917018733e-08,
+  "total_pe": 0.25219381191290813,
+  "total_wcf": 0.2999497394449173,
+  "providers": {
+    "openrouter/mistralai/mistral-large-4-0": {
+      "calls": 1,
+      "cost": 0.04445441,
+      "prompt_cost": 0.00738353,
+      "completion_cost": 0.03707088,
+      "time": 302.78,
+      "in_tokens": 9589,
+      "out_tokens": 16048,
+      "reasoning_tokens": 12823,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "energy_kwh": 0.04909895347462995,
+      "gwp_kg": 0.003308199946218107,
+      "adpe_kg": 9.214504917018733e-08,
+      "pe_mj": 0.25219381191290813,
+      "wcf_l": 0.2999497394449173,
+      "context_limit": 1048576,
+      "cost_fb": false,
+      "context_fb": false,
+      "eco_fb": false,
+      "cost_sources": [
+        "openrouter_api"
+      ],
+      "eco_sources": [
+        "ecologits"
+      ],
+      "eco_models": [
+        "mistralai/mistral-large-4-0"
+      ],
+      "upstream_providers": [
+        "Mistral"
+      ]
+    }
+  },
+  "generations": [
+    {
+      "timestamp": "2026-11-23 10:04:21",
+      "command": "append",
+      "model": "openrouter/mistralai/mistral-large-4-0",
+      "in_tokens": 9589,
+      "out_tokens": 16048,
+      "reasoning_tokens": 12823,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "time_s": 302.78,
+      "cost": 0.04445441,
+      "cost_fb": false,
+      "context_limit": 1048576,
+      "context_fb": false,
+      "energy_kwh": 0.04909895347462995,
+      "gwp_kg": 0.003308199946218107,
+      "adpe_kg": 9.214504917018733e-08,
+      "pe_mj": 0.25219381191290813,
+      "wcf_l": 0.2999497394449173,
+      "eco_fb": false,
+      "ttft_s": 274.059,
+      "prompt_cost": 0.00738353,
+      "completion_cost": 0.03707088,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "mistralai/mistral-large-4-0",
+      "eco_warnings": [
+        "model-arch-multimodal"
+      ],
+      "openrouter_id": "gen-1795438754-VxovWnBTnMKvSQvAzrDW",
+      "upstream_provider": "Mistral"
+    }
+  ],
+  "wcf_unit": "L",
+  "any_cost_fb": false,
+  "any_ctx_fb": false,
+  "any_eco_fb": false
+}

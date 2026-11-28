@@ -91,6 +91,7 @@ Produce **ONE** top-level `( ... );` block that executes cleanly in a single eva
 
 3. **Thread-Safe Qt GUI Window inside `defer { ... }` (at end of `s.waitForBoot`)**:
    - Create `~mainWin = Window("...", Rect(100, 100, 620, 360)).front;` with dark theme (`Color.fromHexString("#1A1A24")`) and `Slider` controls for Zone 1, Zone 2, and Master FX that update `~ccVals[k]` and `~buses[k].set(val)`.
+   - Keep the GUI builder concise by iterating over a parameter-spec array (`[[\vol1, "Vol 1 (CC 7)", 0.0, 0.8], ...].do { ... }`) instead of repeating slider boilerplate line-by-line, so the entire synthesizer block stays compact (~120–220 lines) and streams quickly without timing out.
    - Do **NOT** append a trailing teardown block that closes the window or frees the synths during evaluation.
 
 ---

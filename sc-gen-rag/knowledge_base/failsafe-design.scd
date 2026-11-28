@@ -7469,3 +7469,384 @@ s.waitForBoot({
     };
 });
 )
+
+
+// Source: session_2026-11-24_11-47-28
+// MODE: design
+// THEME: Ah! plangentes violões dormentes, mornos, soluços ao luar, choros ao vento... Tristes perfis, os mais vagos contornos, bocas murmurejantes de lamento. Sutis ...
+(
+~cc = (
+    vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
+    vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
+    fxMix: 91, fxDecay: 92
+);
+
+MIDIClient.init;
+~myInDevice = nil;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
+    ~myUid = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        if(MIDIClient.initialized.not) { MIDIClient.init(verbose: false) };
+~myInDevice = if(~scPreferredMidiUid.notNil) {
+    MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid }
+} ?? {
+    if(~scPreferredMidiLabel.notNil and: { ~scPreferredMidiLabel.asString.size > 0 }) {
+        var pref = ~scPreferredMidiLabel.asString.toLower;
+        MIDIClient.sources.detect { |src|
+            (src.device.asString ++ " " ++ src.name.asString).toLower.contains(pref)
+        }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("loopmidi")
+    }
+} ?? {
+    // Fallback 1: Arturia BeatStep Pro (skip secondary MIDIIN2 sysex port)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("beatstep") and: { label.contains("midiin2").not } and: { label.contains("midiin 2").not }
+    }
+} ?? {
+    // Fallback 2: Any real external/hardware MIDI device (skip virtual/bridge/system ports)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("bmt").not
+            and: { label.contains("bome").not }
+            and: { label.contains("midiin2").not }
+            and: { label.contains("midiin 2").not }
+            and: { label.contains("microsoft gs").not }
+            and: { label.contains("wavetable").not }
+            and: { label.contains("midi through").not }
+            and: { label.contains("iac ").not }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        (src.device.asString ++ " " ++ src.name.asString).toLower.contains("midiin2").not
+    }
+} ?? {
+    MIDIClient.sources.first
+};
+    };
+    if(~myInDevice.isNil and: { ~scPreferredMidiLabel.notNil }) {
+        ~myInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(~myInDevice.isNil) {
+        ~myInDevice = MIDIClient.sources.detect { |src|
+            var d;
+            d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not
+            and: { d.contains("microsoft").not }
+            and: { d.contains("wavetable").not }
+        };
+    };
+    if(~myInDevice.isNil) {
+        ~myInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(~myInDevice.isNil and: { MIDIClient.sources.notEmpty }) {
+        ~myInDevice = MIDIClient.sources.first;
+    };
+    if(~myInDevice.notNil) {
+        try { MIDIIn.connect(0, ~myInDevice); } { MIDIIn.connectAll; };
+        ~myUid = ~myInDevice.uid;
+    } {
+        MIDIIn.connectAll;
+        ~myUid = nil;
+    };
+};
+
+s.waitForBoot({
+    var vals, buses, notes, specs, controls, readouts, setValue;
+    var noteOn, noteOff, panic, voiceGroup, audioBus, sourceID, midiLabel;
+
+    ~ccVals = (
+        vol1: 0.35, lpf1: 3500, hpf1: 60, pan1: 0.0, min1: 24, max1: 84,
+        vol2: 0.30, lpf2: 4500, hpf2: 120, pan2: 0.0, min2: 36, max2: 96,
+        fxMix: 0.25, fxDecay: 2.5
+    );
+    vals = ~ccVals;
+    ~buses = IdentityDictionary.new;
+    buses = ~buses;
+    vals.keysValuesDo { |k, v|
+        buses[k] = Bus.control(s, 1).set(v);
+    };
+    ~masterBus = Bus.audio(s, 2);
+    ~synthGroup = Group.new(s);
+    ~fxGroup = Group.after(~synthGroup);
+    voiceGroup = ~synthGroup;
+    audioBus = ~masterBus;
+    sourceID = ~myUid;
+    midiLabel = if(~myInDevice.notNil) {
+        (~myInDevice.device ? "") ++ " / " ++ (~myInDevice.name ? "")
+    } {
+        "Omni / available MIDI inputs"
+    };
+
+    // Zone 1: warm, weeping strings; velocity opens the wooden body.
+    SynthDef(\zone1Voice, {
+        |out=0, freq=220, gate=1, vel=0.7, vol=0.35, lpf=3500, hpf=60, pan=0.0|
+        var env, attack, pitch, string, body, sig;
+        env = EnvGen.kr(Env.adsr(0.006, 0.75, 0.52, 1.6), gate, doneAction: 2);
+        attack = EnvGen.kr(Env.perc(0.001, 0.025));
+        pitch = (freq * SinOsc.kr(4.7, Rand(0, 6.28)).range(0.9985, 1.0015)).clip(25, 12000);
+        string = Pluck.ar(
+            WhiteNoise.ar(0.55) * attack,
+            Impulse.kr(0), 0.05, pitch.reciprocal,
+            5.5, (0.62 - (vel * 0.22)).clip(0.1, 0.8)
+        );
+        body = BPF.ar(string, [110, 205, 410], [0.25, 0.22, 0.3].clip(0.05, 1.0)).sum;
+        sig = (string * 0.85) + (body * 0.65);
+        sig = sig + (SinOsc.ar(pitch, 0, 0.10) * EnvGen.kr(Env.perc(0.004, 0.65)));
+        sig = LPF.ar(sig, (lpf.lag(0.08) * (0.65 + vel)).clip(40, 18000));
+        sig = HPF.ar(sig, hpf.lag(0.08).clip(40, 18000));
+        Out.ar(out, Pan2.ar(LeakDC.ar(sig), pan.lag(0.08).clip(-1, 1),
+            env * vel.pow(1.3) * vol.lag(0.05) * 0.85));
+    }).add;
+
+    // Zone 2: murmuring mouths and a faint silver harmonic in the wind.
+    SynthDef(\zone2Voice, {
+        |out=0, freq=220, gate=1, vel=0.7, vol=0.30, lpf=4500, hpf=120, pan=0.0|
+        var env, pitch, source, vowels, breath, harmonic, sig;
+        env = EnvGen.kr(Env.adsr(0.32, 0.8, 0.68, 2.8), gate, doneAction: 2);
+        pitch = freq * SinOsc.kr(5.1, Rand(0, 6.28)).range(0.997, 1.003);
+        source = Saw.ar(pitch * [0.998, 1.002]).sum * 0.18;
+        vowels = BPF.ar(source,
+            [
+                SinOsc.kr(0.13).range(420, 610),
+                SinOsc.kr(0.09, 1).range(1050, 1450),
+                SinOsc.kr(0.07, 2).range(2200, 2700)
+            ].clip(40, 18000),
+            [0.17, 0.12, 0.1].clip(0.05, 1.0)
+        ).sum * 2.2;
+        breath = BPF.ar(PinkNoise.ar(0.12), 1600, 0.45.clip(0.05, 1.0));
+        harmonic = SinOsc.ar(pitch * 2.001, 0, 0.10)
+            + SinOsc.ar(pitch, 0, 0.12);
+        sig = (vowels + breath + harmonic) * SinOsc.kr(0.8).range(0.86, 1);
+        sig = LPF.ar(sig, lpf.lag(0.1).clip(40, 18000));
+        sig = HPF.ar(sig, hpf.lag(0.1).clip(40, 18000));
+        Out.ar(out, Pan2.ar(sig, pan.lag(0.08).clip(-1, 1),
+            env * vel.pow(1.15) * vol.lag(0.05) * 0.7));
+    }).add;
+
+    // Only this instrument enters this chain; existing session layers are untouched.
+    SynthDef(\designMasterFx, { |inBus=0, out=0, fxMix=0.25, fxDecay=2.5|
+        var dry, echoes, wet, mix, decay, sig;
+        dry = In.ar(inBus, 2);
+        mix = fxMix.lag(0.12).clip(0, 1);
+        decay = fxDecay.lag(0.2).clip(0.2, 8);
+        echoes = CombC.ar(dry, 0.5, [0.281, 0.367], decay) * 0.32;
+        wet = FreeVerb2.ar(
+            dry[0] + echoes[0], dry[1] + echoes[1],
+            1, decay.linlin(0.2, 8, 0.45, 0.95).clip(0, 1), 0.58
+        );
+        wet = LPF.ar(wet + echoes, 6200);
+        sig = (dry * (1 - mix)) + (wet * mix);
+        Out.ar(out, Limiter.ar(LeakDC.ar(sig), 0.9));
+    }).add;
+
+    s.sync;
+    ~masterFx = Synth.tail(~fxGroup, \designMasterFx, [
+        \inBus, audioBus.index, \out, 0,
+        \fxMix, buses[\fxMix].asMap,
+        \fxDecay, buses[\fxDecay].asMap
+    ]);
+
+    ~notes = Array.fill(2, { |zone| Array.newClear(128) });
+    notes = ~notes;
+    controls = IdentityDictionary.new;
+    readouts = IdentityDictionary.new;
+    specs = IdentityDictionary.new;
+    [\vol1, \vol2, \fxMix].do { |k, i|
+        specs[k] = ControlSpec(0, 1, \lin);
+    };
+    [\lpf1, \lpf2].do { |k, i|
+        specs[k] = ControlSpec(100, 18000, \exp);
+    };
+    [\hpf1, \hpf2].do { |k, i|
+        specs[k] = ControlSpec(40, 4000, \exp);
+    };
+    [\pan1, \pan2].do { |k, i|
+        specs[k] = ControlSpec(-1, 1, \lin);
+    };
+    [\min1, \max1, \min2, \max2].do { |k, i|
+        specs[k] = ControlSpec(0, 127, \lin, 1);
+    };
+    specs[\fxDecay] = ControlSpec(0.2, 8, \exp);
+
+    setValue = { |key, value|
+        var mapped;
+        mapped = specs[key].constrain(value);
+        vals[key] = mapped;
+        buses[key].set(mapped);
+        {
+            if(controls[key].notNil) {
+                controls[key].value_(specs[key].unmap(mapped));
+                readouts[key].string_(mapped.round(0.01).asString);
+            };
+        }.defer;
+    };
+
+    noteOff = { |vel, num, chan, src|
+        var identity;
+        identity = src.asString ++ ":" ++ chan.asString;
+        notes.do { |zoneNotes, zone|
+            var held, node;
+            held = zoneNotes[num];
+            if(held.notNil) {
+                node = held.removeAt(identity);
+                if(node.notNil) { node.set(\gate, 0); };
+            };
+        };
+    };
+
+    noteOn = { |vel, num, chan, src|
+        var identity;
+        identity = src.asString ++ ":" ++ chan.asString;
+        if(vel == 0) {
+            noteOff.value(vel, num, chan, src);
+        } {
+            // A retrigger releases the previous voice, including after a range edit.
+            noteOff.value(0, num, chan, src);
+            2.do { |zone|
+                var suffix, low, high, held, defName;
+                suffix = (zone + 1).asString;
+                low = vals[("min" ++ suffix).asSymbol];
+                high = vals[("max" ++ suffix).asSymbol];
+                if((num >= low) and: { num <= high }) {
+                    held = notes[zone][num];
+                    if(held.isNil) {
+                        held = Dictionary.new;
+                        notes[zone][num] = held;
+                    };
+                    defName = [\zone1Voice, \zone2Voice][zone];
+                    held[identity] = Synth.head(voiceGroup, defName, [
+                        \out, audioBus.index,
+                        \freq, num.midicps, \vel, vel / 127,
+                        \vol, buses[("vol" ++ suffix).asSymbol].asMap,
+                        \lpf, buses[("lpf" ++ suffix).asSymbol].asMap,
+                        \hpf, buses[("hpf" ++ suffix).asSymbol].asMap,
+                        \pan, buses[("pan" ++ suffix).asSymbol].asMap
+                    ]);
+                };
+            };
+        };
+    };
+
+    panic = {
+        notes.do { |zoneNotes, zone|
+            zoneNotes.do { |held, num|
+                if(held.notNil) {
+                    held.values.do { |node, i| node.set(\gate, 0); };
+                    held.clear;
+                };
+            };
+        };
+    };
+
+    MIDIdef.noteOn(\designNoteOn, { |vel, num, chan, src|
+        noteOn.value(vel, num, chan, src);
+    }, srcID: sourceID);
+    MIDIdef.noteOff(\designNoteOff, { |vel, num, chan, src|
+        noteOff.value(vel, num, chan, src);
+    }, srcID: sourceID);
+    MIDIdef.cc(\designCC, { |val, ccNum, chan, src|
+        if((ccNum == 123) or: { ccNum == 120 }) { panic.value; };
+        ~cc.keysValuesDo { |key, number|
+            if(ccNum == number) {
+                setValue.value(key, specs[key].map(val / 127));
+            };
+        };
+    }, srcID: sourceID);
+
+    {
+        var win, pages, titles, pageKeys, labels, background, foreground, accent;
+        background = Color.fromHexString("#1A1A24");
+        foreground = Color.fromHexString("#DDDDE8");
+        accent = Color.fromHexString("#9EADD8");
+        titles = ["I  Violões dormentes", "II  Bocas de lamento", "III  Rua ao luar"];
+        pageKeys = [
+            [\vol1, \lpf1, \hpf1, \pan1, \min1, \max1],
+            [\vol2, \lpf2, \hpf2, \pan2, \min2, \max2],
+            [\fxMix, \fxDecay]
+        ];
+        labels = (
+            vol1: "Warm strings / level", lpf1: "Moonlit brightness",
+            hpf1: "Wood / low cut", pan1: "Position",
+            min1: "Lowest MIDI note", max1: "Highest MIDI note",
+            vol2: "Murmuring choir / level", lpf2: "Veil / brightness",
+            hpf2: "Wind / low cut", pan2: "Position",
+            min2: "Lowest MIDI note", max2: "Highest MIDI note",
+            fxMix: "Distance / wet mix", fxDecay: "Echo memory / seconds"
+        );
+
+        ~mainWin = Window("Violões chorosos — moonlit lament", Rect(100, 100, 620, 360));
+        win = ~mainWin;
+        win.background_(background);
+        StaticText(win, Rect(18, 8, 584, 25))
+            .string_("CORDAS VIVAS  /  two overlapping MIDI zones")
+            .stringColor_(foreground);
+        StaticText(win, Rect(18, 34, 584, 20))
+            .string_("MIDI: " ++ midiLabel)
+            .stringColor_(accent);
+
+        pages = Array.fill(3, { |pageIndex|
+            var page;
+            page = CompositeView(win, Rect(12, 96, 596, 216));
+            page.background_(background);
+            pageKeys[pageIndex].do { |key, row|
+                var y, ccText;
+                y = row * 35;
+                ccText = if(~cc[key].notNil) { "  CC " ++ ~cc[key] } { "" };
+                StaticText(page, Rect(6, y + 4, 220, 24))
+                    .string_(labels[key] ++ ccText)
+                    .stringColor_(foreground);
+                controls[key] = Slider(page, Rect(230, y + 5, 264, 22))
+                    .value_(specs[key].unmap(vals[key]))
+                    .action_({ |slider|
+                        setValue.value(key, specs[key].map(slider.value));
+                    });
+                readouts[key] = StaticText(page, Rect(505, y + 4, 82, 24))
+                    .string_(vals[key].round(0.01).asString)
+                    .stringColor_(accent);
+            };
+            if(pageIndex == 2) {
+                StaticText(page, Rect(6, 91, 574, 76))
+                    .string_("Strings: MIDI 24–84   /   Murmurs: MIDI 36–96\nOverlapping notes blend both voices. All MIDI channels accepted.\nRange edits affect new notes. Release notes normally to hear their tails.")
+                    .stringColor_(foreground);
+            };
+            page.visible_(pageIndex == 0);
+            page;
+        });
+
+        titles.do { |title, index|
+            Button(win, Rect(18 + (index * 198), 63, 190, 27))
+                .states_([[title, foreground, Color.fromHexString("#303044")]])
+                .action_({ |button|
+                    pages.do { |page, pIdx| page.visible_(pIdx == index); };
+                });
+        };
+
+        Button(win, Rect(18, 321, 160, 26))
+            .states_([["Audition / hold", foreground, Color.fromHexString("#303044")]])
+            .mouseDownAction_({ |view, x, y, modifiers, buttonNumber, clickCount|
+                noteOn.value(94, 60, 0, -1);
+            })
+            .mouseUpAction_({ |view, x, y, modifiers, buttonNumber|
+                noteOff.value(0, 60, 0, -1);
+            });
+        Button(win, Rect(190, 321, 140, 26))
+            .states_([["Release all notes", foreground, Color.fromHexString("#403044")]])
+            .action_({ |button| panic.value; });
+        StaticText(win, Rect(345, 322, 260, 23))
+            .string_("No sequencer — play softly, let it linger.")
+            .stringColor_(accent);
+        win.front;
+    }.defer;
+});
+)

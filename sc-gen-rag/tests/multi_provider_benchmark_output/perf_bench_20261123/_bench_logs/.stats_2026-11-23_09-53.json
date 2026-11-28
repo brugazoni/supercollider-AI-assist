@@ -1,0 +1,327 @@
+{
+  "total_cost": 0.21517000000000003,
+  "total_prompt_cost": 0.10737000000000001,
+  "total_completion_cost": 0.1078,
+  "total_time": 149.31,
+  "total_energy": 0.01909253578040867,
+  "total_gwp": 0.007727675247240448,
+  "total_adpe": 2.3642551671554847e-08,
+  "total_pe": 0.18989244992110887,
+  "total_wcf": 0.06885277536702844,
+  "providers": {
+    "openrouter/openai/gpt-6.1-sol": {
+      "calls": 5,
+      "cost": 0.21517000000000003,
+      "prompt_cost": 0.10737000000000001,
+      "completion_cost": 0.1078,
+      "time": 149.31,
+      "in_tokens": 42951,
+      "out_tokens": 10780,
+      "reasoning_tokens": 256,
+      "cached_tokens": 0,
+      "cache_write_tokens": 42936,
+      "energy_kwh": 0.01909253578040867,
+      "gwp_kg": 0.007727675247240448,
+      "adpe_kg": 2.3642551671554847e-08,
+      "pe_mj": 0.18989244992110887,
+      "wcf_l": 0.06885277536702844,
+      "context_limit": 1050000,
+      "cost_fb": false,
+      "context_fb": false,
+      "eco_fb": false,
+      "cost_sources": [
+        "openrouter_api"
+      ],
+      "eco_sources": [
+        "ecologits"
+      ],
+      "eco_models": [
+        "openai/gpt-6.1-sol"
+      ],
+      "upstream_providers": [
+        "OpenAI"
+      ]
+    }
+  },
+  "generations": [
+    {
+      "timestamp": "2026-11-23 09:54:07",
+      "command": "append",
+      "model": "openrouter/openai/gpt-6.1-sol",
+      "in_tokens": 9488,
+      "out_tokens": 1125,
+      "reasoning_tokens": 101,
+      "cached_tokens": 0,
+      "cache_write_tokens": 9485,
+      "time_s": 17.91,
+      "cost": 0.0349685,
+      "cost_fb": false,
+      "context_limit": 1050000,
+      "context_fb": false,
+      "energy_kwh": 0.0020217685725519648,
+      "gwp_kg": 0.0008238106717469945,
+      "adpe_kg": 2.8118118597277493e-09,
+      "pe_mj": 0.020177943900193694,
+      "wcf_l": 0.007291036610908398,
+      "eco_fb": false,
+      "ttft_s": 5.9,
+      "prompt_cost": 0.0237185,
+      "completion_cost": 0.01125,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "openai/gpt-6.1-sol",
+      "eco_warnings": [
+        "model-arch-not-released",
+        "model-arch-multimodal"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.001566692994002894,
+          "max": 0.0024768441511010355
+        },
+        "gwp_kg": {
+          "min": 0.0006488796193527317,
+          "max": 0.0009987417241412574
+        },
+        "adpe_kg": {
+          "min": 2.7669641614617382e-09,
+          "max": 2.85665955799376e-09
+        },
+        "pe_mj": {
+          "min": 0.015768989664978875,
+          "max": 0.02458689813540851
+        },
+        "wcf_l": {
+          "min": 0.005649912721172837,
+          "max": 0.00893216050064396
+        }
+      },
+      "openrouter_id": "gen-1795438424-pKdSk0w6EoPCrlw57vJC",
+      "upstream_provider": "OpenAI"
+    },
+    {
+      "timestamp": "2026-11-23 09:54:42",
+      "command": "cross_append_compose_lean",
+      "model": "openrouter/openai/gpt-6.1-sol",
+      "in_tokens": 8863,
+      "out_tokens": 2382,
+      "reasoning_tokens": 69,
+      "cached_tokens": 0,
+      "cache_write_tokens": 8860,
+      "time_s": 34.89,
+      "cost": 0.045976,
+      "cost_fb": false,
+      "context_limit": 1050000,
+      "context_fb": false,
+      "energy_kwh": 0.004242886107557693,
+      "gwp_kg": 0.0017218338679628872,
+      "adpe_kg": 5.507875991214457e-09,
+      "pe_mj": 0.04225667164343005,
+      "wcf_l": 0.01530097874014839,
+      "eco_fb": false,
+      "ttft_s": 5.647,
+      "prompt_cost": 0.022156,
+      "completion_cost": 0.02382,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "openai/gpt-6.1-sol",
+      "eco_warnings": [
+        "model-arch-not-released",
+        "model-arch-multimodal"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.0032793394159097936,
+          "max": 0.005206432799205592
+        },
+        "gwp_kg": {
+          "min": 0.0013514465196934346,
+          "max": 0.0020922212162323398
+        },
+        "adpe_kg": {
+          "min": 5.412918464752557e-09,
+          "max": 5.602833517676358e-09
+        },
+        "pe_mj": {
+          "min": 0.032921445876068545,
+          "max": 0.05159189741079155
+        },
+        "wcf_l": {
+          "min": 0.011826172424281625,
+          "max": 0.018775785056015154
+        }
+      },
+      "openrouter_id": "gen-1795438442-aCWLrxo0geD2Tkz1nRvU",
+      "upstream_provider": "OpenAI"
+    },
+    {
+      "timestamp": "2026-11-23 09:55:37",
+      "command": "cross_append_design_lean",
+      "model": "openrouter/openai/gpt-6.1-sol",
+      "in_tokens": 9872,
+      "out_tokens": 4323,
+      "reasoning_tokens": 86,
+      "cached_tokens": 0,
+      "cache_write_tokens": 9869,
+      "time_s": 55.25,
+      "cost": 0.0679085,
+      "cost_fb": false,
+      "context_limit": 1050000,
+      "context_fb": false,
+      "energy_kwh": 0.007599321656266011,
+      "gwp_kg": 0.0030650660511119883,
+      "adpe_kg": 8.808326356401083e-09,
+      "pe_mj": 0.07544608210316713,
+      "wcf_l": 0.02740518037827024,
+      "eco_fb": false,
+      "ttft_s": 8.583,
+      "prompt_cost": 0.0246785,
+      "completion_cost": 0.04323,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "openai/gpt-6.1-sol",
+      "eco_warnings": [
+        "model-arch-not-released",
+        "model-arch-multimodal"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.005850617899761449,
+          "max": 0.009348025412770572
+        },
+        "gwp_kg": {
+          "min": 0.002392864327111635,
+          "max": 0.0037372677751123418
+        },
+        "adpe_kg": {
+          "min": 8.63599160119756e-09,
+          "max": 8.980661111604608e-09
+        },
+        "pe_mj": {
+          "min": 0.058503940628648325,
+          "max": 0.09238822357768592
+        },
+        "wcf_l": {
+          "min": 0.021098888311313055,
+          "max": 0.033711472445227424
+        }
+      },
+      "openrouter_id": "gen-1795438477-g2o5lAPvHMqEzI84Wt1S",
+      "upstream_provider": "OpenAI"
+    },
+    {
+      "timestamp": "2026-11-23 09:56:07",
+      "command": "cross_append_generate_lean",
+      "model": "openrouter/openai/gpt-6.1-sol",
+      "in_tokens": 10258,
+      "out_tokens": 1459,
+      "reasoning_tokens": 0,
+      "cached_tokens": 0,
+      "cache_write_tokens": 10255,
+      "time_s": 29.8,
+      "cost": 0.0402335,
+      "cost_fb": false,
+      "context_limit": 1050000,
+      "context_fb": false,
+      "energy_kwh": 0.002702485596424936,
+      "gwp_kg": 0.001116091950838845,
+      "adpe_kg": 4.5936339778869745e-09,
+      "pe_mj": 0.027160402910063546,
+      "wcf_l": 0.009745883723534032,
+      "eco_fb": false,
+      "ttft_s": 8.951,
+      "prompt_cost": 0.0256435,
+      "completion_cost": 0.01459,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "openai/gpt-6.1-sol",
+      "eco_warnings": [
+        "model-arch-not-released",
+        "model-arch-multimodal"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.0021123031349999633,
+          "max": 0.003292668057849909
+        },
+        "gwp_kg": {
+          "min": 0.0008892258126670854,
+          "max": 0.0013429580890106044
+        },
+        "adpe_kg": {
+          "min": 4.535471496313543e-09,
+          "max": 4.651796459460406e-09
+        },
+        "pe_mj": {
+          "min": 0.02144247915079384,
+          "max": 0.03287832666933325
+        },
+        "wcf_l": {
+          "min": 0.007617528385645868,
+          "max": 0.011874239061422197
+        }
+      },
+      "openrouter_id": "gen-1795438532-LJH6hAR6ilYp4YWEDKLW",
+      "upstream_provider": "OpenAI"
+    },
+    {
+      "timestamp": "2026-11-23 09:56:19",
+      "command": "fix_generate_xappend",
+      "model": "openrouter/openai/gpt-6.1-sol",
+      "in_tokens": 4470,
+      "out_tokens": 1491,
+      "reasoning_tokens": 0,
+      "cached_tokens": 0,
+      "cache_write_tokens": 4467,
+      "time_s": 11.46,
+      "cost": 0.0260835,
+      "cost_fb": false,
+      "context_limit": 1050000,
+      "context_fb": false,
+      "energy_kwh": 0.0025260738476080647,
+      "gwp_kg": 0.0010008727055797338,
+      "adpe_kg": 1.920903486324583e-09,
+      "pe_mj": 0.02485134936425446,
+      "wcf_l": 0.009109695914167376,
+      "eco_fb": false,
+      "ttft_s": 2.279,
+      "prompt_cost": 0.0111735,
+      "completion_cost": 0.01491,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "openai/gpt-6.1-sol",
+      "eco_warnings": [
+        "model-arch-not-released",
+        "model-arch-multimodal"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.00192294701417103,
+          "max": 0.0031292006810450996
+        },
+        "gwp_kg": {
+          "min": 0.0007690307508065376,
+          "max": 0.0012327146603529299
+        },
+        "adpe_kg": {
+          "min": 1.861465336889363e-09,
+          "max": 1.9803416357598024e-09
+        },
+        "pe_mj": {
+          "min": 0.019008015351183093,
+          "max": 0.030694683377325827
+        },
+        "wcf_l": {
+          "min": 0.00693465971897118,
+          "max": 0.011284732109363574
+        }
+      },
+      "openrouter_id": "gen-1795438562-zjy1Asf3afuLOYQWDhAE",
+      "upstream_provider": "OpenAI"
+    }
+  ],
+  "wcf_unit": "L",
+  "any_cost_fb": false,
+  "any_ctx_fb": false,
+  "any_eco_fb": false
+}

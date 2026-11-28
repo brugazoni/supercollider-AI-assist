@@ -30,8 +30,9 @@ def test_start_dictation_sets_active_flag(mock_recorder_class, capture_daemon_st
     assert gui_backend._dictation_active is True
     
     # Wait for the thread to load the mock model
+    from conftest import wait_for_recorder
+    assert wait_for_recorder() is not None, "_dictation_recorder not set after 5s"
     time.sleep(0.1)
-    assert gui_backend._dictation_recorder is not None
     
     out = capture_daemon_stdout.getvalue()
     assert "dictation_started" in out
@@ -81,11 +82,11 @@ def test_stop_during_model_load(mock_recorder_class, capture_daemon_stdout):
     assert len(stopped_events) > 0
 
 def test_dictation_final_emits_json(mock_recorder_class, capture_daemon_stdout):
+    from conftest import wait_for_recorder
     cmd_start_dictation({})
-    time.sleep(0.1)
+    assert wait_for_recorder() is not None, "_dictation_recorder not set after 5s"
     
     import gui_backend
-    assert gui_backend._dictation_recorder is not None
     
     gui_backend._dictation_recorder.inject_text("hello world")
     

@@ -358,17 +358,20 @@ ScPerfMixer {
 			var smBins = (smear.clip(0.0, 1.0) * 16.0).round(1);
 			var scr = scramble.clip(0.0, 1.0);
 			var scrTrig = Impulse.kr(6);
-			var cL = FFT(bufL, dry[0]);
-			var cR = FFT(bufR, dry[1]);
+			var cL = FFT(bufL, dry[0] + WhiteNoise.ar(1e-5), 0.5, 1);
+			var cR = FFT(bufR, dry[1] + WhiteNoise.ar(1e-5), 0.5, 1);
 			var wet, outSig;
 
 			cL = PV_MagFreeze(cL, frz);
 			cR = PV_MagFreeze(cR, frz);
+			cL = PV_Diffuser(cL, Dust.kr(12) * frz);
+			cR = PV_Diffuser(cR, Dust.kr(12) * frz);
 			cL = PV_MagSmear(cL, smBins);
 			cR = PV_MagSmear(cR, smBins);
 			cL = PV_BinScramble(cL, scr, 0.25, scrTrig);
 			cR = PV_BinScramble(cR, scr, 0.25, scrTrig);
-			wet = [IFFT(cL), IFFT(cR)];
+			wet = [IFFT(cL, 1), IFFT(cR, 1)];
+			wet = wet * (1.0 + (Lag.kr(frz, 0.04) * 0.6));
 			wet = LPF.ar(LeakDC.ar(wet), Lag.kr(tone.clip(300, 18000), 0.03));
 			outSig = XFade2.ar(dry, wet, (Lag.kr(mix.clip(0.0, 1.0), 0.02) * 2.0) - 1.0);
 			XOut.ar(bus, env, outSig);
@@ -990,7 +993,8 @@ ScPerfMixer {
 		var slot = fxSlotStr.asSymbol;
 		var tr = tracks[id];
 		var enable = enableFlag.asBoolean;
-		var fxOrder = #[\dist, \filter, \comp, \gate, \reson, \pitch, \stutter, \spectral, \delay, \reverb];
+		// Creative FX first, then Core FX (so Filter/Dist/Comp/Delay/Reverb process Stutter/Spectral/etc.)
+		var fxOrder = #[\stutter, \spectral, \pitch, \gate, \reson, \dist, \filter, \comp, \delay, \reverb];
 		var defMap = (
 			dist: \scPerfFxDist2,
 			filter: \scPerfFxFilter2,
@@ -1099,6 +1103,8 @@ ScPerfMixer {
 						bufRec[\started] = true;
 						if(bufRec[\cancelled]) {
 							try { newSynth.set(\gate, 0) } {};
+						} {
+							defer({ this.pushSync(force: true) }, 0.01);
 						};
 					})
 					.put(\n_end, {
@@ -1114,7 +1120,6 @@ ScPerfMixer {
 
 				// Atomic server-side completion chain: alloc bL -> alloc bR -> spawn Synth
 				bL.alloc({ bR.allocMsg({ spawnMsg }) });
-				this.pushSync(force: true);
 			} {
 				newSynth = Synth(defMap[slot], args, targetNode, addAct);
 				NodeWatcher.register(newSynth);

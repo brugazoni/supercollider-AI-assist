@@ -515,6 +515,7 @@ def _fix_non_vanilla_classes(code: str) -> tuple[str, list[str]]:
       - `DPW4Saw` (sc3-plugins) -> `Saw`
       - `Decimator.ar(sig, rate, bits)` (sc3-plugins) -> `Latch.ar(sig, Impulse.ar(rate))`
       - `TabbedView` / `PageLayout` (wslib / crucial Quarks) -> `CompositeView`
+      - Hallucinated `Max.ar`/`Max.kr` -> `max` and `Min.ar`/`Min.kr` -> `min`
     """
     applied = []
 
@@ -536,6 +537,79 @@ def _fix_non_vanilla_classes(code: str) -> tuple[str, list[str]]:
     if re.search(r'\b(?:TabbedView|PageLayout)(?:\.new)?\s*\(', code):
         code = re.sub(r'\b(?:TabbedView|PageLayout)(?:\.new)?\s*\(', 'CompositeView(', code)
         applied.append("normalized third-party GUI class (TabbedView/PageLayout) to CompositeView")
+
+    # 4. Hallucinated Max.ar/kr(...) and Min.ar/kr(...) -> max(...) / min(...)
+    max_min_pat = re.compile(r'\b(Max|Min)\.(?:ar|kr)\s*\(')
+    if max_min_pat.search(code):
+        def _repl_max_min(m: re.Match) -> str:
+            if _is_in_line_comment(code, m.start()):
+                return m.group(0)
+            cls_name = m.group(1)
+            fn_name = cls_name.lower()
+            note = f"normalized hallucinated {cls_name}.ar/kr to {fn_name}"
+            if note not in applied:
+                applied.append(note)
+            return f"{fn_name}("
+
+        code = max_min_pat.sub(_repl_max_min, code)
+
+    return code, applied
+
+
+def _fix_filter_slot_mono_indexing(code: str) -> tuple[str, list[str]]:
+    """
+    Guard Ndef `\\filter -> { |in| ... }` blocks and invalid 2-arg `.wrapAt(0, 1)` calls
+    against mono `UGen` signals throwing `ERROR: Message 'at' not understood.`
+    """
+    applied = []
+
+    # 1. Invalid 2-arg .wrapAt(0, 1) -> [var.asArray.wrapAt(0), var.asArray.wrapAt(1)]
+    wrap_pat = re.compile(r'(\b~?[a-zA-Z_]\w*)\.wrapAt\(\s*0\s*,\s*1\s*\)')
+    if wrap_pat.search(code):
+        def _repl_wrap(m: re.Match) -> str:
+            if _is_in_line_comment(code, m.start()):
+                return m.group(0)
+            var_name = m.group(1)
+            note = f"rewrote invalid 2-arg {var_name}.wrapAt(0, 1) to stereo-safe asArray.wrapAt array"
+            if note not in applied:
+                applied.append(note)
+            return f"[{var_name}.asArray.wrapAt(0), {var_name}.asArray.wrapAt(1)]"
+
+        code = wrap_pat.sub(_repl_wrap, code)
+
+    # 2. Inside \filter -> { |in| ... }, rewrite FreeVerb2.ar(in[0], in[1], ...) safely
+    filter_pat = re.compile(r'\\filter\w*\s*->\s*\{')
+    out_parts = []
+    pos = 0
+    for m in filter_pat.finditer(code):
+        if m.start() < pos or _is_in_line_comment(code, m.start()):
+            continue
+        brace_pos = m.end() - 1
+        end_pos = _scan_balanced_delim(code, brace_pos)
+        if end_pos == -1:
+            continue
+        block_src = code[brace_pos:end_pos]
+        arg_m = re.match(r'\{\s*(?:\|\s*([a-zA-Z_]\w*)|arg\s+([a-zA-Z_]\w*))', block_src)
+        arg_name = (arg_m.group(1) or arg_m.group(2)) if arg_m else "in"
+        fv_pat = re.compile(
+            rf'FreeVerb2\.ar\(\s*{re.escape(arg_name)}\[\s*0\s*\]\s*,\s*{re.escape(arg_name)}\[\s*1\s*\]\s*,'
+        )
+        if fv_pat.search(block_src):
+            new_block = fv_pat.sub(
+                f"FreeVerb2.ar({arg_name}.asArray.wrapAt(0), {arg_name}.asArray.wrapAt(1),",
+                block_src,
+            )
+            if new_block != block_src:
+                note = "guarded FreeVerb2.ar(in[0], in[1], ...) inside \\filter slot with .asArray.wrapAt"
+                if note not in applied:
+                    applied.append(note)
+                out_parts.append(code[pos:brace_pos])
+                out_parts.append(new_block)
+                pos = end_pos
+
+    if out_parts:
+        out_parts.append(code[pos:])
+        code = "".join(out_parts)
 
     return code, applied
 
@@ -708,6 +782,22 @@ def _fix_group_head_rootnode(code: str) -> tuple[str, list[str]]:
         return "Group.after(s.defaultGroup)"
 
     code = pattern.sub(_repl, code)
+
+    # Also catch mix/output/private/master/record groups placed at Group.head(s) or Group.head(s.defaultGroup)
+    # which would execute before Ndefs/Pbindefs appended to s.defaultGroup.
+    mix_head_pat = re.compile(
+        r'(~(?:[a-zA-Z_0-9]*(?:mix|out|output|master|private|rec|record|fx|bus)[a-zA-Z_0-9]*)\s*=\s*)Group\.head\s*\(\s*(?:s|s\.defaultGroup|Server\.default(?:\.defaultGroup)?)\s*\)',
+        re.IGNORECASE,
+    )
+
+    def _repl_mix(m: re.Match) -> str:
+        if _is_in_line_comment(code, m.start()):
+            return m.group(0)
+        if "replaced Group.head(s) on mix/output group with Group.after(s.defaultGroup) to preserve Ndef/Pbindef execution order" not in applied:
+            applied.append("replaced Group.head(s) on mix/output group with Group.after(s.defaultGroup) to preserve Ndef/Pbindef execution order")
+        return f"{m.group(1)}Group.after(s.defaultGroup)"
+
+    code = mix_head_pat.sub(_repl_mix, code)
     return code, applied
 
 
@@ -878,6 +968,10 @@ def validate_and_fix(code: str) -> tuple[str, list[str]]:
     # 6e. Guard Balance2.ar(sig[0], sig[1]) against mono UGens (avoids UGen 'at' not understood)
     code, b2_fixes = _fix_balance2_on_mono_ugen(code)
     fixes.extend(b2_fixes)
+
+    # 6e2. Guard \filter -> { |in| ... } FreeVerb2 indexing and invalid .wrapAt(0, 1)
+    code, filter_mono_fixes = _fix_filter_slot_mono_indexing(code)
+    fixes.extend(filter_mono_fixes)
 
     # 6f. Normalize non-vanilla classes (DPW4Saw, Decimator, TabbedView, PageLayout)
     code, class_fixes = _fix_non_vanilla_classes(code)
@@ -1812,6 +1906,49 @@ def normalize_for_xappend(
             code = re.sub(r'\bs\.makeGui\s*;?', '// s.makeGui;', code)
             fixes.append("commented out s.makeGui for auto-run")
 
+    # Guard against silent master Ndef bug (recurrent C7 class of errors):
+    # 1. `Ndef(\foo).play(~privateBus);` followed (immediately or later in the block) by bare
+    #    `Ndef(\foo).play;` — in SuperCollider, bare `.play;` reuses the private bus monitor
+    #    instead of routing to hardware out 0, so PerfMixer faders move with zero audible output.
+    # 2. A master/mix Ndef (`masterMix`, `masterMixSede`, `pieceMix_*`, etc.) played ONLY to a
+    #    private `~...RecBuses.master` bus without `.play(0)`.
+    _priv_play_rx = re.compile(r'Ndef\(\s*\\([A-Za-z0-9_]+)\s*\)\.play\(\s*(~[^);\n]+)\)\s*;')
+    _priv_played_names = list(dict.fromkeys(m.group(1) for m in _priv_play_rx.finditer(code)))
+    _fixed_silent_play = False
+    for _ndef_name in _priv_played_names:
+        _bare_rx = re.compile(rf'Ndef\(\s*\\{re.escape(_ndef_name)}\s*\)\.play\s*;')
+        _explicit0_rx = re.compile(rf'Ndef\(\s*\\{re.escape(_ndef_name)}\s*\)\.play\(\s*0\b')
+        _is_master = bool(re.search(r'(?:master|mix)', _ndef_name, re.IGNORECASE))
+        _has_bare = bool(_bare_rx.search(code))
+        _has_zero = bool(_explicit0_rx.search(code))
+        if _has_bare or (_is_master and not _has_zero):
+            # Rewrite private-bus .play(~...) for this master/re-played Ndef to .play(0)
+            _this_priv_rx = re.compile(
+                rf'Ndef\(\s*\\{re.escape(_ndef_name)}\s*\)\.play\(\s*~[^);\n]+\)\s*;'
+            )
+            code = _this_priv_rx.sub(f'Ndef(\\\\{_ndef_name}).play(0);', code)
+            if _has_bare:
+                # Also ensure any bare .play; for this Ndef explicitly targets bus 0
+                code = _bare_rx.sub(f'Ndef(\\\\{_ndef_name}).play(0);', code)
+            _fixed_silent_play = True
+    if _fixed_silent_play:
+        fixes.append("fixed silent Ndef.play(~privateBus) -> .play(0) for master/re-played Ndef")
+
+    # Guard against `ERROR: Message 'index' not understood` when `~recBuses` contains `master: 0`
+    # (Integer 0 does not understand `.index`, whereas `.asControlInput` works on both Bus and Integer 0).
+    if re.search(r'\bmaster\s*:\s*0\b', code):
+        _n_bus_idx = 0
+        code, c1 = re.subn(r'\bbus\.index\b', 'bus.asControlInput', code)
+        _n_bus_idx += c1
+        code, c2 = re.subn(
+            r'(~[A-Za-z0-9_]*[Rr]ec[Bb]uses\s*\[[^\]]+\])\.index\b',
+            r'\1.asControlInput',
+            code,
+        )
+        _n_bus_idx += c2
+        if _n_bus_idx > 0:
+            fixes.append("replaced .index on recBus/bus with .asControlInput (safe for master: 0 Integer)")
+
     segments = _extract_top_level_blocks_and_segments(code)
     block_segments = [s for s in segments if s['type'] == 'block']
 
@@ -1877,18 +2014,19 @@ def normalize_for_xappend(
             ttext = seg['text'].strip()
             if not ttext:
                 continue
-            tlines = ttext.splitlines()
-            has_exec = any(
-                l.strip() and not l.strip().startswith('//') and not l.strip().startswith('/*')
-                for l in tlines
-            )
-            if has_exec:
+            if not _is_non_executable_fragment(ttext):
                 commented_teardowns.append(
                     _comment_out_lines(ttext, header="// [Auto-Run: Live tweaks kept commented for manual evaluation]")
                 )
                 fixes.append("commented out trailing unparenthesized live tweaks")
             else:
-                commented_teardowns.append(ttext)
+                # Ignore bare trailing semicolons (e.g., `);`) and keep pure comments only
+                comment_only = "\n".join(
+                    l for l in ttext.splitlines()
+                    if l.strip() and not re.fullmatch(r';+', l.strip())
+                ).strip()
+                if comment_only:
+                    commented_teardowns.append(comment_only)
 
     if len(active_parts) == 1:
         part = active_parts[0]
@@ -2147,6 +2285,18 @@ def _unpack_consolidated_closures(inner_code: str) -> list[str]:
     return unpacked if len(unpacked) >= 2 else []
 
 
+def _is_non_executable_fragment(text: str) -> bool:
+    """Return True if `text` contains only whitespace, comments (// or /* */), and/or bare semicolons."""
+    if not text or not text.strip():
+        return True
+    # Strip block comments and line comments
+    no_comments = re.sub(r'/\*[\s\S]*?\*/', '', text)
+    no_comments = re.sub(r'//[^\n]*', '', no_comments)
+    # Strip whitespace and bare semicolons
+    residual = re.sub(r'[\s;]+', '', no_comments)
+    return len(residual) == 0
+
+
 def extract_executable_rag_blocks(code: str, mode: str = "append") -> list[str]:
     """
     Break a verified SuperCollider generation into clean, standalone `(...)`
@@ -2167,7 +2317,7 @@ def extract_executable_rag_blocks(code: str, mode: str = "append") -> list[str]:
 
     if not block_segments:
         stripped = cleaned.strip()
-        if stripped and not _is_teardown_block("", stripped, mode):
+        if stripped and not _is_non_executable_fragment(stripped) and not _is_teardown_block("", stripped, mode):
             if not (stripped.startswith("(") and stripped.endswith(")")):
                 stripped = f"(\n{stripped}\n)"
             if _check_balanced_brackets(stripped):
@@ -2184,14 +2334,20 @@ def extract_executable_rag_blocks(code: str, mode: str = "append") -> list[str]:
             between_code = []
             for line in between.splitlines():
                 sline = line.strip()
-                if not sline or sline.startswith("//") or sline.startswith("/*") or sline.startswith("*"):
+                if not sline or re.fullmatch(r';+', sline):
+                    continue
+                if sline.startswith("//") or sline.startswith("/*") or sline.startswith("*"):
                     between_comments.append(line)
                 else:
                     between_code.append(line)
 
             if between_code:
                 stmt_text = "\n".join(between_code).strip()
-                if stmt_text and not _is_teardown_block("\n".join(between_comments), stmt_text, mode):
+                if (
+                    stmt_text
+                    and not _is_non_executable_fragment(stmt_text)
+                    and not _is_teardown_block("\n".join(between_comments), stmt_text, mode)
+                ):
                     comment_hdr = "\n".join(between_comments).strip()
                     wrapped_stmt = f"(\n{comment_hdr}\n{stmt_text}\n)" if comment_hdr else f"(\n{stmt_text}\n)"
                     if _check_balanced_brackets(wrapped_stmt):
@@ -2202,7 +2358,7 @@ def extract_executable_rag_blocks(code: str, mode: str = "append") -> list[str]:
                 continue
 
             inner = btext[1:-1].strip() if (btext.startswith("(") and btext.endswith(")")) else btext
-            if not inner:
+            if not inner or _is_non_executable_fragment(inner):
                 continue
 
             # For generate/append without waitForBoot, unpack consolidated { ... }.value; closures
@@ -2221,15 +2377,13 @@ def extract_executable_rag_blocks(code: str, mode: str = "append") -> list[str]:
 
         elif seg.get("type") == "trailing":
             ttext = seg["text"].strip()
-            if not ttext:
+            if not ttext or _is_non_executable_fragment(ttext):
                 continue
-            has_exec = any(
-                l.strip() and not l.strip().startswith("//") and not l.strip().startswith("/*")
-                for l in ttext.splitlines()
-            )
-            if not has_exec or _is_teardown_block("", ttext, mode):
+            # Strip leading bare semicolon(s) left over from `);`
+            ttext_clean = re.sub(r'^\s*;+\s*', '', ttext).strip()
+            if not ttext_clean or _is_non_executable_fragment(ttext_clean) or _is_teardown_block("", ttext_clean, mode):
                 continue
-            wrapped_trailing = f"(\n{ttext}\n)"
+            wrapped_trailing = f"(\n{ttext_clean}\n)"
             if _check_balanced_brackets(wrapped_trailing):
                 exec_blocks.append(wrapped_trailing)
 

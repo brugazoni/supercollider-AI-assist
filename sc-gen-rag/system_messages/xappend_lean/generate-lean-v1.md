@@ -63,6 +63,12 @@ Structure your response as ONE self-contained top-level `( ... );` block:
      Ndef(\uniqueLayerName)[10] = \filter -> { |in| FreeVerb2.ar(in[0], in[1], 0.4, 0.75, 0.3) };
      Ndef(\uniqueLayerName).set(\wet10, 0.35);
      ```
+4. **Live Coding Tweak Variations (MANDATORY — Commented for On-Demand Evaluation)**:
+   - Immediately **after** the closing `);` of the main executable block, emit a `// --- LIVE CODING TWEAKS ---` section where **every tweak line is commented with `//`** (so X-Append auto-evaluates the main `( ... );` block cleanly without firing tweaks prematurely, while the performer can evaluate any tweak line live).
+   - You MUST include **AT LEAST ONE distinct variation tweak for EVERY possible parameter** you exposed:
+     - Every unsequenced `Ndef` argument (`// Ndef(\name).xset(\param, val); // description` + revert line).
+     - Every sequenced `Pbindef` key (`// Pbindef(\seqName, \key, newPattern); // description` + revert line).
+     - Every effect slot (`\wet10`, `\wet11`, `\wet12`) plus at least one combined multi-parameter scene variation and a dry reset.
 
 ---
 

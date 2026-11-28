@@ -1,0 +1,16 @@
+{
+  "sc-gen-rag\\tests\\multi_provider_benchmark_output\\perf_bench_20261123\\session_gemini-3.8-flash.scd": "2026-11-23_09-48.md",
+  "sc-gen-rag\\tests\\multi_provider_benchmark_output\\perf_bench_20261123\\session_claude-sonnet-5.5.scd": "2026-11-23_09-48_1.md",
+  "sc-gen-rag\\tests\\multi_provider_benchmark_output\\perf_bench_20261123\\session_gemini-4-carbon.scd": "2026-11-23_09-48_2.md",
+  "sc-gen-rag\\tests\\multi_provider_benchmark_output\\perf_bench_20261123\\session_claude-haiku-5.5.scd": "2026-11-23_09-48_3.md",
+  "sc-gen-rag\\tests\\multi_provider_benchmark_output\\perf_bench_20261123\\session_deepseek-v4.1-flash.scd": "2026-11-23_09-50.md",
+  "sc-gen-rag\\tests\\multi_provider_benchmark_output\\perf_bench_20261123\\session_deepseek-v4-pro.scd": "2026-11-23_09-50_1.md",
+  "sc-gen-rag\\tests\\multi_provider_benchmark_output\\perf_bench_20261123\\session_gpt-6-luna.scd": "2026-11-23_09-51.md",
+  "sc-gen-rag\\tests\\multi_provider_benchmark_output\\perf_bench_20261123\\session_gpt-6.1-sol.scd": "2026-11-23_09-53.md",
+  "sc-gen-rag\\tests\\multi_provider_benchmark_output\\perf_bench_20261123\\session_qwen3.8-flash.scd": "2026-11-23_09-54.md",
+  "sc-gen-rag\\tests\\multi_provider_benchmark_output\\perf_bench_20261123\\session_glm-5.3-flash.scd": "2026-11-23_09-55.md",
+  "sc-gen-rag\\tests\\multi_provider_benchmark_output\\perf_bench_20261123\\session_minimax-m3.1-flash.scd": "2026-11-23_09-56.md",
+  "sc-gen-rag\\tests\\multi_provider_benchmark_output\\perf_bench_20261123\\session_qwen4-max.scd": "2026-11-23_09-58.md",
+  "sc-gen-rag\\tests\\multi_provider_benchmark_output\\perf_bench_20261123\\session_kimi-k2.7-code.scd": "2026-11-23_09-58_1.md",
+  "sc-gen-rag\\tests\\multi_provider_benchmark_output\\perf_bench_20261123\\session_mistral-large-4.0.scd": "2026-11-23_09-59.md"
+}

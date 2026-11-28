@@ -1,0 +1,268 @@
+{
+  "total_cost": 0.026399600000000002,
+  "total_prompt_cost": 0.0057436,
+  "total_completion_cost": 0.020655999999999997,
+  "total_time": 166.53000000000003,
+  "total_energy": 0.004070753646035583,
+  "total_gwp": 0.001605454538355913,
+  "total_adpe": 2.6784506941454644e-09,
+  "total_pe": 0.039953581163551154,
+  "total_wcf": 0.015484662250222646,
+  "providers": {
+    "openrouter/anthropic/claude-haiku-5.5": {
+      "calls": 4,
+      "cost": 0.026399600000000002,
+      "prompt_cost": 0.0057436,
+      "completion_cost": 0.020655999999999997,
+      "time": 166.53000000000003,
+      "in_tokens": 57436,
+      "out_tokens": 41312,
+      "reasoning_tokens": 28427,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "energy_kwh": 0.004070753646035583,
+      "gwp_kg": 0.001605454538355913,
+      "adpe_kg": 2.6784506941454644e-09,
+      "pe_mj": 0.039953581163551154,
+      "wcf_l": 0.015484662250222646,
+      "context_limit": 1000000,
+      "cost_fb": false,
+      "context_fb": false,
+      "eco_fb": false,
+      "cost_sources": [
+        "openrouter_api"
+      ],
+      "eco_sources": [
+        "ecologits"
+      ],
+      "eco_models": [
+        "anthropic/claude-haiku-5-5"
+      ],
+      "upstream_providers": [
+        "Claude Platform on AWS"
+      ]
+    }
+  },
+  "generations": [
+    {
+      "timestamp": "2026-11-23 09:49:11",
+      "command": "append",
+      "model": "openrouter/anthropic/claude-haiku-5.5",
+      "in_tokens": 14472,
+      "out_tokens": 3004,
+      "reasoning_tokens": 1831,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "time_s": 12.63,
+      "cost": 0.0029492,
+      "cost_fb": false,
+      "context_limit": 1000000,
+      "context_fb": false,
+      "energy_kwh": 0.00029657863401036345,
+      "gwp_kg": 0.00011708892880240052,
+      "adpe_kg": 2.0197508390753314e-10,
+      "pe_mj": 0.002912400174585614,
+      "wcf_l": 0.0011281266692087812,
+      "eco_fb": false,
+      "ttft_s": 9.524,
+      "prompt_cost": 0.0014472,
+      "completion_cost": 0.001502,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "anthropic/claude-haiku-5-5",
+      "eco_warnings": [
+        "model-arch-not-released"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.00016031657477500407,
+          "max": 0.00043284069324572285
+        },
+        "gwp_kg": {
+          "min": 6.368175926938944e-05,
+          "max": 0.0001704960983354116
+        },
+        "adpe_kg": {
+          "min": 1.3096403812795122e-10,
+          "max": 2.729861296871151e-10
+        },
+        "pe_mj": {
+          "min": 0.0015792295942765552,
+          "max": 0.004245570754894673
+        },
+        "wcf_l": {
+          "min": 0.0005212478692846713,
+          "max": 0.001735005469132891
+        }
+      },
+      "openrouter_id": "gen-1795438134-d7XrB6K7ua0iw4VKomNX",
+      "upstream_provider": "Claude Platform on AWS"
+    },
+    {
+      "timestamp": "2026-11-23 09:50:01",
+      "command": "cross_append_compose_lean",
+      "model": "openrouter/anthropic/claude-haiku-5.5",
+      "in_tokens": 13007,
+      "out_tokens": 12275,
+      "reasoning_tokens": 8840,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "time_s": 49.43,
+      "cost": 0.0074382,
+      "cost_fb": false,
+      "context_limit": 1000000,
+      "context_fb": false,
+      "energy_kwh": 0.0012094788933001057,
+      "gwp_kg": 0.00047699050244792414,
+      "adpe_kg": 7.950827655919167e-10,
+      "pe_mj": 0.011870614711809176,
+      "wcf_l": 0.004600716171958086,
+      "eco_fb": false,
+      "ttft_s": 40.116,
+      "prompt_cost": 0.0013007,
+      "completion_cost": 0.0061375,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "anthropic/claude-haiku-5-5",
+      "eco_warnings": [
+        "model-arch-not-released"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.0006535320197111909,
+          "max": 0.0017654257668890205
+        },
+        "gwp_kg": {
+          "min": 0.00025926225228589076,
+          "max": 0.0006947187526099575
+        },
+        "adpe_kg": {
+          "min": 5.149979943139988e-10,
+          "max": 1.0751675368698347e-09
+        },
+        "pe_mj": {
+          "min": 0.006433479221076855,
+          "max": 0.017307750202541498
+        },
+        "wcf_l": {
+          "min": 0.0021248718247745355,
+          "max": 0.007076560519141638
+        }
+      },
+      "openrouter_id": "gen-1795438147-a9cjwFSKBFLY613YzDjN",
+      "upstream_provider": "Claude Platform on AWS"
+    },
+    {
+      "timestamp": "2026-11-23 09:51:37",
+      "command": "cross_append_design_lean",
+      "model": "openrouter/anthropic/claude-haiku-5.5",
+      "in_tokens": 14697,
+      "out_tokens": 23809,
+      "reasoning_tokens": 17756,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "time_s": 95.61,
+      "cost": 0.0133742,
+      "cost_fb": false,
+      "context_limit": 1000000,
+      "context_fb": false,
+      "energy_kwh": 0.0023456649883817574,
+      "gwp_kg": 0.0009250163567262203,
+      "adpe_kg": 1.5386426895907749e-09,
+      "pe_mj": 0.023021131084988128,
+      "wcf_l": 0.008922646435693325,
+      "eco_fb": false,
+      "ttft_s": 78.352,
+      "prompt_cost": 0.0014697,
+      "completion_cost": 0.0119045,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "anthropic/claude-haiku-5-5",
+      "eco_warnings": [
+        "model-arch-not-released"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.001267430972456043,
+          "max": 0.0034238990043074717
+        },
+        "gwp_kg": {
+          "min": 0.0005027622892736181,
+          "max": 0.0013472704241788225
+        },
+        "adpe_kg": {
+          "min": 9.965569256593781e-10,
+          "max": 2.0807284535221715e-09
+        },
+        "pe_mj": {
+          "min": 0.012476305174576669,
+          "max": 0.03356595699539959
+        },
+        "wcf_l": {
+          "min": 0.004120882040957357,
+          "max": 0.013724410830429294
+        }
+      },
+      "openrouter_id": "gen-1795438196-GpNe8xFRMhAQKJm1gVva",
+      "upstream_provider": "Claude Platform on AWS"
+    },
+    {
+      "timestamp": "2026-11-23 09:51:46",
+      "command": "cross_append_generate_lean",
+      "model": "openrouter/anthropic/claude-haiku-5.5",
+      "in_tokens": 15260,
+      "out_tokens": 2224,
+      "reasoning_tokens": 0,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "time_s": 8.86,
+      "cost": 0.002638,
+      "cost_fb": false,
+      "context_limit": 1000000,
+      "context_fb": false,
+      "energy_kwh": 0.00021903113034335667,
+      "gwp_kg": 8.635875037936825e-05,
+      "adpe_kg": 1.427501550552398e-10,
+      "pe_mj": 0.0021494351921682348,
+      "wcf_l": 0.0008331729733624553,
+      "eco_fb": false,
+      "ttft_s": 0.97,
+      "prompt_cost": 0.001526,
+      "completion_cost": 0.001112,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "anthropic/claude-haiku-5-5",
+      "eco_warnings": [
+        "model-arch-not-released"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.0001183406211111894,
+          "max": 0.0003197216395755239
+        },
+        "gwp_kg": {
+          "min": 4.6932257338729174e-05,
+          "max": 0.00012578524342000733
+        },
+        "adpe_kg": {
+          "min": 9.243889298377572e-11,
+          "max": 1.930614171267039e-10
+        },
+        "pe_mj": {
+          "min": 0.0011647805995400862,
+          "max": 0.0031340897847963833
+        },
+        "wcf_l": {
+          "min": 0.000384768678413966,
+          "max": 0.0012815772683109445
+        }
+      },
+      "openrouter_id": "gen-1795438292-YPfnvbNyxHAx98W8o9fN",
+      "upstream_provider": "Claude Platform on AWS"
+    }
+  ],
+  "wcf_unit": "L",
+  "any_cost_fb": false,
+  "any_ctx_fb": false,
+  "any_eco_fb": false
+}

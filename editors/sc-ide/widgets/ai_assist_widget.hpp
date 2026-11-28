@@ -156,7 +156,9 @@ private slots:
     void onBootupClicked();
     void onApiKeysClicked();
     void onStatusClicked();
+    void onQueueClicked();
     void onCancelClicked();
+    void cancelActivePromptOnly();
     void onModelChanged(const QString& modelName);
     void onOpenRouterModelChanged(int index);
     void onOpenRouterBrowseClicked();
@@ -252,6 +254,7 @@ private:
     QPushButton* mBootupBtn;
     QPushButton* mApiKeysBtn;
     QPushButton* mStatusBtn;
+    QPushButton* mQueueBtn = nullptr;
     QPushButton* mCancelBtn = nullptr;
     QPushButton* mEcoLabel;
     QLabel* mTotalWaitLabel;
@@ -323,9 +326,11 @@ private:
     QComboBox* mDictModelCombo;      // Whisper model size selector
     QComboBox* mDictMicCombo = nullptr;
     QPushButton* mDictMicRefreshBtn = nullptr;
+    QComboBox* mDictNrCombo = nullptr;
     QTextEdit* mAutoAppendLog;       // dedicated log area for auto-append activity
     int mDictationBlockIndex = 0;     // monotonic counter for indexed dictation separators
     bool mDictating = false;
+    bool mDictationTargetIsXAppend = true; // tab that started dictation (prevents prompt loss on tab switch)
     bool mDictationMuted = false;
     bool mDictationModelLoaded = false;
     bool mDictationLoading = false;
@@ -354,6 +359,7 @@ private:
     bool mWaitingForErrorCheck = false;
     QTimer* mErrorCheckTimer = nullptr;
     bool mXErrorCheckInFlight = false;
+    bool mXFallbackInFlight = false;
     QString mXCurrentCandidateCode;
     QString mXCurrentMode;
     QString mXCurrentOkTag;
@@ -384,6 +390,7 @@ private:
     QComboBox* mXDictModelCombo;
     QComboBox* mXDictMicCombo = nullptr;
     QPushButton* mXDictMicRefreshBtn = nullptr;
+    QComboBox* mXDictNrCombo = nullptr;
     QComboBox* mXDesignMidiCombo = nullptr;
     QPushButton* mXDesignMidiRefreshBtn = nullptr;
     bool mUpdatingDeviceCombos = false;
@@ -393,6 +400,7 @@ private:
     void populateDesignMidiCombos(const QString& yamlData);
     void applySelectedDesignMidiToLang(const QString& spec);
     void onMicSelectionChanged(QComboBox* sourceCombo);
+    void onNoiseReductionChanged(QComboBox* sourceCombo);
     void onDesignMidiSelectionChanged(const QString& spec);
     QTextEdit* mXAutoAppendLog;
     int mXDictationBlockIndex = 0;
@@ -406,6 +414,19 @@ private:
     QString startXPromptTimer(qint64 startMs = 0);
     void updateXPromptTimerDisplay();
     double finishXPromptTimer(const QString& colorHex = QStringLiteral("#2ecc71"));
+
+    // Regressive countdown timer for fixed-length Compose RAG failsafe blocks
+    QLabel* mXComposeFailsafeTimerLabel = nullptr;
+    QTimer* mXComposeFailsafeCountdownTimer = nullptr;
+    int mXComposeFailsafeSeq = 0;
+    int mXComposeFailsafeTotalSec = 0;
+    qint64 mXComposeFailsafeEndMs = 0;
+    QString mXComposeFailsafeToken;
+    static double estimateComposeDurationSeconds(const QString& code);
+    static QString formatMmSs(int totalSeconds);
+    void startComposeFailsafeCountdown(const QString& code);
+    void updateComposeFailsafeCountdown();
+    void stopComposeFailsafeCountdown(bool finished = false);
 
     // Parallel Validation Server UI & process (X-Append)
     QLabel* mValServerStatusLabel = nullptr;
@@ -489,7 +510,38 @@ private:
     };
     QMap<QString, XModeModelOverride> mXModeModelOverrides; // keys: "append", "compose", "design", "generate"
 
+    // Named X-Append presets changing all 4 modes' Fast/Better models and active slots at once
+    struct XAppendPresetModeConfig {
+        QString fastModel = QStringLiteral("openai/gpt-6-luna");
+        QString betterModel = QStringLiteral("openai/gpt-6.1-sol");
+        int activeSlot = 0; // -1 = Global, 0 = Fast, 1 = Better
+    };
+    struct XAppendPreset {
+        QString name;
+        QString description;
+        bool leanPrompt = false;
+        bool useKb = true;
+        QMap<QString, XAppendPresetModeConfig> modes; // keys: "append", "compose", "design", "generate"
+    };
+    QList<XAppendPreset> mXAppendPresets;
+    QString mActiveXPresetName;
+    QComboBox* mXPresetCombo = nullptr;
+    QPushButton* mXPresetNewBtn = nullptr;
+    QPushButton* mXPresetEditBtn = nullptr;
+    QPushButton* mXPresetDeleteBtn = nullptr;
+
     void initXModeModelOverrides();
+    static QList<XAppendPreset> builtInXAppendPresets();
+    void initDefaultXAppendPresets();
+    QJsonObject captureCurrentXModesJson() const;
+    void refreshXPresetCombo();
+    void applyXAppendPreset(const QString& presetName, bool logChange = true, bool saveDefaults = true);
+    void syncXPresetComboToCurrentModes();
+    void onXCheckboxPresetSync();
+    void onXPresetComboActivated(int index);
+    void onXPresetNewClicked();
+    void onXPresetEditClicked();
+    void onXPresetDeleteClicked();
     QString currentXAppendMode() const;
     void selectXAppendModeRadio(const QString& mode);
     QString effectiveXAppendModelKey(const QString& mode) const;

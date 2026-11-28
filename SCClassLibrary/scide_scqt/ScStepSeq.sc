@@ -1123,12 +1123,12 @@ ScStepSeq {
 			},
 			"bass", {
 				var bassPattern = #[0, 0, -1, 0, 3, -1, 5, 0, 0, 0, 7, -1, 5, 3, 0, -1];
-				var bassBase = gMin.max(36).min(52);
+				var bassBase = gMin.clip(24, 60);
 				16.do { |i|
 					var p = bassPattern[i];
 					steps[i][\active] = (p >= 0);
 					if(p >= 0) {
-						steps[i][\note] = (bassBase + p).clip(24, 72);
+						steps[i][\note] = (bassBase + p).clip(gMin, gMax.max(gMin + 12));
 						steps[i][\vel] = if((i % 4) == 0) { 118 } { 92 };
 						steps[i][\ccVal] = (40 + ((i * 13) % 70)).clip(20, 115);
 					} {
@@ -1177,6 +1177,26 @@ ScStepSeq {
 					steps[i][\active] = false;
 					steps[i][\ccVal] = -1;
 					steps[i][\ratchet] = 1;
+				};
+			},
+			"randomize", {
+				var anyActive = false;
+				var rootNote = (center - (center % 12)) + (fx[\scale][\root].asInteger % 12);
+				16.do { |i|
+					var act = 0.65.coin;
+					var iv = scaleIvs.choose;
+					var oct = #[-12, 0, 0, 12].choose;
+					if(act) { anyActive = true };
+					steps[i][\active] = act;
+					steps[i][\note] = (rootNote + iv + oct).clip(gMin, gMax);
+					steps[i][\vel] = rrand(48, 127);
+					steps[i][\gate] = rrand(0.25, 1.35).round(0.05);
+					steps[i][\prob] = #[0.5, 0.7, 0.85, 1.0, 1.0].choose;
+					steps[i][\ccVal] = if(0.6.coin) { rrand(15, 120) } { -1 };
+					steps[i][\ratchet] = if(0.2.coin) { #[2, 3, 4].choose } { 1 };
+				};
+				if(anyActive.not) {
+					steps[0][\active] = true;
 				};
 			}
 		);

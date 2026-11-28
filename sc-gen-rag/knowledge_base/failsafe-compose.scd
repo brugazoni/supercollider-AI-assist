@@ -17011,3 +17011,855 @@ s.waitForBoot({
     Tdef(\masterScore).play;
 });
 )
+
+
+// Source: session_2026-11-23_11-44-23
+// MODE: compose
+// THEME: Sozinho, noite de vento embebo um naco de pão seco num copo de vinho sede vermelha.
+(
+s.waitForBoot({
+    var recFolder, timestamp;
+
+    // --------------------------------------------------------------------
+    // GLOBAL CONFIGURATION & MULTITRACK RECORDING TOGGLE
+    // --------------------------------------------------------------------
+    ~enableRecording = false; // Set to true to record multitrack stems
+    // ~enableRecording = true;
+
+    // --------------------------------------------------------------------
+    // PRE-SETUP: BUS ROUTING & BUFFERS
+    // --------------------------------------------------------------------
+    if (~synthBus.isNil) { ~synthBus = Bus.audio(s, 2); };
+
+    ~recFolderSede = "~/Desktop/SC_SedeVermelha_Recording/".standardizePath;
+    if (~enableRecording) { File.mkdir(~recFolderSede); };
+
+    ~sedeRecBuses = (
+        paoSeco: Bus.audio(s, 2),
+        gota: Bus.audio(s, 2),
+        corda: Bus.audio(s, 2),
+        pulso: Bus.audio(s, 2),
+        vento: Bus.audio(s, 2),
+        copo: Bus.audio(s, 2),
+        dobra: Bus.audio(s, 2),
+        master: 0
+    );
+
+    ~sedeRecBufs = ();
+    ~sedeRecBuses.keysValuesDo { |name, bus|
+        ~sedeRecBufs[name] = Buffer.alloc(s, 65536, 2);
+    };
+
+    SynthDef(\diskRecorderSede, { |bus, bufnum|
+        var sig;
+        sig = In.ar(bus, 2);
+        DiskOut.ar(bufnum, sig);
+    }).add;
+
+    // --------------------------------------------------------------------
+    // 0. SAFETY FIRST: PERSISTENT MASTER LIMITER
+    // --------------------------------------------------------------------
+    SynthDef(\safetyLimiterSede, {
+        var sig;
+        sig = In.ar(0, 2);
+        sig = LeakDC.ar(sig);
+        sig = Limiter.ar(sig, level: 0.85, dur: 0.01);
+        ReplaceOut.ar(0, sig);
+    }).add;
+
+    s.sync;
+
+    // Non-destructive addition to ServerTree for shared server safety
+    ServerTree.add({ Synth.tail(RootNode(s), \safetyLimiterSede) });
+    if (s.serverRunning) { Synth.tail(RootNode(s), \safetyLimiterSede); };
+
+    // --------------------------------------------------------------------
+    // 1. INSTRUMENTS & SYNTHS (Node Safe, doneAction: 2)
+    // --------------------------------------------------------------------
+
+    // Bread crust cracking & granular fracture
+    SynthDef(\paoSecoCrack, { |out=0, recOut=0, freq=2400, amp=0.15, pan=0, decay=0.03, res=0.2|
+        var env, noise, burst, res1, res2, sig, finalSig;
+        env = EnvGen.ar(Env.perc(0.001, decay.clip(0.008, 0.4), 1, -8), doneAction: 2);
+        noise = WhiteNoise.ar * env;
+        burst = BPF.ar(noise, freq.clip(200, 12000), res.clip(0.05, 0.9)) * 4.0;
+        res1 = Ringz.ar(burst * 0.5, (freq * 1.4).clip(300, 16000), decay * 0.8);
+        res2 = BPF.ar(BrownNoise.ar, (freq * 0.4).clip(100, 3000), 0.3) * 2.0;
+        sig = (burst + res1 + (res2 * 0.6)) * env * amp;
+        sig = sig.tanh;
+        finalSig = Pan2.ar(sig, pan.clip(-1, 1));
+        Out.ar(out, finalSig);
+        Out.ar(recOut, finalSig);
+    }).add;
+
+    // Hydro-acoustic droplet and fluid suction burst
+    SynthDef(\gotaVinho, { |out=0, recOut=0, startFreq=1200, endFreq=90, dur=0.28, amp=0.2, pan=0, suction=0.4|
+        var env, pEnv, body, comb, suckNoise, sig, finalSig;
+        env = EnvGen.ar(Env.perc(0.002, dur.clip(0.05, 2.0), 1, -4), doneAction: 2);
+        pEnv = XLine.ar(startFreq.clip(40, 14000), endFreq.clip(30, 4000), dur * 0.7);
+        body = SinOsc.ar(pEnv) + (SinOsc.ar(pEnv * 2.02) * 0.25);
+        suckNoise = BPF.ar(PinkNoise.ar, pEnv * 1.8, 0.18) * EnvGen.ar(Env.perc(dur * 0.2, dur * 0.8));
+        sig = (body * 0.8) + (suckNoise * suction * 2.5);
+        comb = CombL.ar(sig, 0.05, (pEnv * 0.001).clip(0.001, 0.04), dur * 0.6);
+        sig = (sig + (comb * 0.35)) * env * amp;
+        sig = LeakDC.ar(sig.softclip);
+        finalSig = Pan2.ar(sig, pan.clip(-1, 1));
+        Out.ar(out, finalSig);
+        Out.ar(recOut, finalSig);
+    }).add;
+
+    // Struck resonant glass/bar with microtonal overtones
+    SynthDef(\cordaRubra, { |out=0, recOut=0, freq=440, amp=0.18, pan=0, decay=1.5, brightness=1.0|
+        var env, exc, freqs, amps, rings, klank, sig, finalSig;
+        env = EnvGen.ar(Env.perc(0.001, decay.clip(0.1, 6.0), 1, -5), doneAction: 2);
+        exc = Impulse.ar(0) + (LPF.ar(WhiteNoise.ar, 3000) * EnvGen.ar(Env.perc(0.001, 0.015)));
+        freqs = [freq, freq * 2.756, freq * 5.404, freq * 8.93];
+        amps = [0.8, 0.35 * brightness, 0.18 * brightness, 0.09 * brightness];
+        rings = [decay, decay * 0.75, decay * 0.45, decay * 0.2];
+        klank = DynKlank.ar(Ref([freqs, amps, rings]), exc);
+        sig = klank * env * amp;
+        finalSig = Pan2.ar(sig.tanh, pan.clip(-1, 1));
+        Out.ar(out, finalSig);
+        Out.ar(recOut, finalSig);
+    }).add;
+
+    // Punchy staccato FM bass pulse with crack transient
+    SynthDef(\pulsoSede, { |out=0, recOut=0, freq=55, amp=0.2, pan=0, dur=0.18, modIdx=2.5, foldAmt=1.2|
+        var env, modEnv, mod, car, click, sig, finalSig;
+        env = EnvGen.ar(Env.perc(0.004, dur.clip(0.04, 1.2), 1, -6), doneAction: 2);
+        modEnv = EnvGen.ar(Env.perc(0.001, dur * 0.5, 1, -4));
+        mod = SinOsc.ar(freq * 1.995) * freq * modIdx * modEnv;
+        car = SinOsc.ar(freq + mod);
+        click = BPF.ar(WhiteNoise.ar, freq * 8, 0.25) * EnvGen.ar(Env.perc(0.001, 0.01)) * 3.0;
+        sig = (car + click) * foldAmt;
+        sig = Fold.ar(sig, -0.85, 0.85);
+        sig = RLPF.ar(sig, (freq * 6).clip(80, 8000), 0.35);
+        finalSig = Pan2.ar(sig * env * amp, pan.clip(-1, 1));
+        Out.ar(out, finalSig);
+        Out.ar(recOut, finalSig);
+    }).add;
+
+    s.sync;
+
+    // --------------------------------------------------------------------
+    // 2. NDEFS & EFFECTS ARCHITECTURE
+    // --------------------------------------------------------------------
+
+    // Continuous nocturnal wind with dual bandpass modulation
+    Ndef(\ventoNoite, { |amp=0, cutoff=780, rq=0.15, modRate=0.18, pan=0|
+        var n, sweep1, sweep2, bpf1, bpf2, sig;
+        n = PinkNoise.ar(0.35) + (BrownNoise.ar(0.2));
+        sweep1 = SinOsc.kr(modRate, 0).range(0.75, 1.35);
+        sweep2 = SinOsc.kr(modRate * 1.37, 1.2).range(0.65, 1.5);
+        bpf1 = BPF.ar(n, (cutoff * sweep1).clip(80, 14000), rq.clip(0.04, 0.95)) * (1.2 / rq.sqrt);
+        bpf2 = Resonz.ar(n, (cutoff * 1.84 * sweep2).clip(120, 16000), (rq * 0.8).clip(0.03, 0.8)) * 1.4;
+        sig = (bpf1 + bpf2) * amp;
+        Balance2.ar(sig, DelayC.ar(sig, 0.04, SinOsc.kr(0.07).range(0.005, 0.025)), pan.clip(-1, 1));
+    });
+    Ndef(\ventoNoite).play(~sedeRecBuses.vento);
+
+    Ndef(\ventoNoite)[10] = \filter -> { |in|
+        var dTime;
+        dTime = LFNoise2.kr(0.2).exprange(0.04, 0.22);
+        CombC.ar(in, 0.5, [dTime, dTime * 1.08], 2.2);
+    };
+    Ndef(\ventoNoite).set(\wet10, 0);
+
+    // Resonant wine glass rim with evolving AM and harmonic beating
+    Ndef(\copoVinho, { |amp=0, baseFreq=440, amRate=4.0, harmonicSpread=1.0, pan=0|
+        var am, p1, p2, p3, p4, glass, sig;
+        am = SinOsc.kr(amRate).range(0.65, 1.0);
+        p1 = SinOsc.ar(baseFreq, 0, 0.5);
+        p2 = SinOsc.ar(baseFreq * 2.005 * harmonicSpread, 0, 0.28);
+        p3 = SinOsc.ar(baseFreq * 3.014 * harmonicSpread, 0, 0.16);
+        p4 = SinOsc.ar(baseFreq * 4.98 * harmonicSpread, 0, 0.08);
+        glass = (p1 + p2 + p3 + p4) * am;
+        sig = glass * amp;
+        Pan2.ar(sig, pan.clip(-1, 1));
+    });
+    Ndef(\copoVinho).play(~sedeRecBuses.copo);
+
+    Ndef(\copoVinho)[10] = \filter -> { |in|
+        FreeVerb2.ar(in[0], in[1], 1.0, 0.9, 0.22);
+    };
+    Ndef(\copoVinho).set(\wet10, 0.45);
+
+    // Wavefolded visceral crimson climax generator
+    Ndef(\sedeDobra, { |amp=0, freq=55, cutoff=400, driveFold=1.0, pan=0|
+        var fmMod, osc, folded, filtered, sig;
+        fmMod = SinOsc.ar(freq * 1.5) * (freq * 2.2 * driveFold);
+        osc = LFSaw.ar(freq + fmMod) + (SinOsc.ar(freq * 0.5) * 0.4);
+        folded = Fold.ar(osc * driveFold, -0.7, 0.7);
+        filtered = MoogFF.ar(folded, cutoff.clip(60, 16000), 2.2);
+        sig = filtered * amp * 0.35;
+        Pan2.ar(sig.tanh, pan.clip(-1, 1));
+    });
+    Ndef(\sedeDobra).play(~sedeRecBuses.dobra);
+
+    // Master bus summing discrete and continuous elements for this piece
+    Ndef(\masterMixSede, {
+        var synths, cont, sig;
+        synths = In.ar(~synthBus, 2);
+        cont = Ndef.ar(\ventoNoite, 2) + Ndef.ar(\copoVinho, 2) + Ndef.ar(\sedeDobra, 2);
+        sig = synths + cont;
+        sig = LeakDC.ar(sig);
+        Limiter.ar(sig, 0.82, 0.01);
+    });
+    Ndef(\masterMixSede).play(0); // Output directly to hardware stereo out
+
+    s.sync;
+
+    // --------------------------------------------------------------------
+    // RECORDING CONTROL FUNCTIONS
+    // --------------------------------------------------------------------
+    ~startSedeRecording = {
+        var path;
+        timestamp = Date.getDate.stamp;
+        ~sedeRecSynths = ();
+
+        "--- MULTITRACK RECORDING INITIALIZED (Sede Vermelha) ---".postln;
+        "Saving to: %".format(~recFolderSede).postln;
+
+        ~sedeRecBuses.keysValuesDo { |name, bus|
+            path = ~recFolderSede ++ timestamp ++ "_" ++ name ++ ".wav";
+            ~sedeRecBufs[name].write(path, "wav", "int24", 0, 0, true);
+        };
+
+        ~sedeRecBuses.keysValuesDo { |name, bus|
+            ~sedeRecSynths[name] = Synth.tail(RootNode(s), \diskRecorderSede, [\bus, bus, \bufnum, ~sedeRecBufs[name]]);
+        };
+
+        CmdPeriod.doOnce({ ~stopSedeRecording.value });
+    };
+
+    ~stopSedeRecording = {
+        if (~sedeRecSynths.notNil) {
+            "--- CLOSING AUDIO FILES (Sede Vermelha) ---".postln;
+            ~sedeRecSynths.do(_.free);
+            ~sedeRecBufs.do(_.close);
+            ~sedeRecBufs.do(_.free);
+            ~sedeRecSynths = nil;
+            "Multitrack Recording Complete.".postln;
+        };
+    };
+
+    // --------------------------------------------------------------------
+    // 3. THE SCRIPT (Tdef Timeline Score)
+    // --------------------------------------------------------------------
+    Tdef(\sedeTimeline, {
+        if (~enableRecording) {
+            ~startSedeRecording.value;
+        } {
+            "--- PLAYBACK ONLY (Sede Vermelha: Recording Disabled) ---".postln;
+        };
+
+        // 0:00.0 - Pre-Roll
+        0.5.wait;
+
+        // 0:00.5 — Movement I [Cue 1: Vento Rasteiro (1.7s)]
+        "0:00.5 - [Cue 1: Vento Rasteiro]".postln;
+        Ndef(\ventoNoite).fadeTime = 0.8;
+        Ndef(\ventoNoite).xset(\amp, 0.12, \cutoff, 780, \rq, 0.12, \modRate, 0.15, \pan, -0.2);
+        1.7.wait;
+
+        // 0:02.2 — Movement II [Cue 2: Fratura Seca (1.2s)]
+        "0:02.2 - [Cue 2: Fratura Seca]".postln;
+        Pbindef(\paoSecoSeq,
+            \instrument, \paoSecoCrack,
+            \out, ~synthBus,
+            \recOut, ~sedeRecBuses.paoSeco,
+            \dur, 0.08,
+            \freq, Pseq([2800, 3400, 1950, 4200], 1),
+            \decay, 0.022,
+            \res, 0.18,
+            \amp, 0.24,
+            \pan, Pseq([-0.4, 0.3, -0.2, 0.5], 1)
+        ).play;
+        1.2.wait;
+
+        // 0:03.4 — Movement III [Cue 3: Taça Noturna (8.4s)]
+        "0:03.4 - [Cue 3: Taça Noturna]".postln;
+        Pbindef(\paoSecoSeq).stop;
+        Ndef(\copoVinho).fadeTime = 1.5;
+        Ndef(\copoVinho).xset(\amp, 0.14, \baseFreq, 440, \amRate, 3.2, \harmonicSpread, 1.0, \pan, 0.1);
+        Ndef(\copoVinho).set(\wet10, 0.45);
+
+        // Active wait: evolving glass micro-drifts
+        4.do { |i|
+            Ndef(\copoVinho).xset(\amRate, 3.0 + (i * 1.2), \harmonicSpread, 1.0 + (i * 0.003));
+            2.1.wait;
+        };
+
+        // 0:11.8 — Movement IV [Cue 4: O Golpe (1.4s)]
+        "0:11.8 - [Cue 4: O Golpe]".postln;
+        Synth(\gotaVinho, [
+            \out, ~synthBus,
+            \recOut, ~sedeRecBuses.gota,
+            \startFreq, 1200,
+            \endFreq, 85,
+            \dur, 0.38,
+            \suction, 0.6,
+            \amp, 0.28,
+            \pan, 0
+        ]);
+        1.4.wait;
+
+        // 0:13.2 — Movement V [Cue 5: Absorção Viscosa (1.8s)]
+        "0:13.2 - [Cue 5: Absorção Viscosa]".postln;
+        Pbindef(\gotaSeq,
+            \instrument, \gotaVinho,
+            \out, ~synthBus,
+            \recOut, ~sedeRecBuses.gota,
+            \dur, Pwhite(0.08, 0.15),
+            \startFreq, Pexprand(600, 1800),
+            \endFreq, Pexprand(120, 320),
+            \dur, Pwhite(0.08, 0.18),
+            \suction, Pwhite(0.3, 0.8),
+            \amp, Pexprand(0.12, 0.22),
+            \pan, Pwhite(-0.6, 0.6)
+        ).play;
+        1.8.wait;
+
+        // 0:15.0 — Movement VI [Cue 6: Sede Rítmica (9.6s)]
+        "0:15.0 - [Cue 6: Sede Rítmica]".postln;
+        Pbindef(\gotaSeq).stop;
+        Pbindef(\pulsoSedeSeq,
+            \instrument, \pulsoSede,
+            \out, ~synthBus,
+            \recOut, ~sedeRecBuses.pulso,
+            \dur, Pseq([0.25, 0.25, 0.125, 0.125, 0.25], inf),
+            \freq, Pseq([55, 55, 62, 58, 55], inf),
+            \durVal, 0.16,
+            \modIdx, 2.2,
+            \foldAmt, 1.3,
+            \amp, 0.22,
+            \pan, Pseq([0, -0.3, 0.3, 0], inf)
+        ).play;
+
+        // Active wait: evolving percussive tension
+        3.do { |i|
+            Pbindef(\pulsoSedeSeq, \foldAmt, 1.2 + (i * 0.25), \modIdx, 2.2 + (i * 0.6));
+            3.2.wait;
+        };
+
+        // 0:24.6 — Movement VII [Cue 7: Rajada Súbita (1.4s)]
+        "0:24.6 - [Cue 7: Rajada Súbita]".postln;
+        Pbindef(\pulsoSedeSeq).stop;
+        Ndef(\ventoNoite).set(\amp, 0.28, \cutoff, 1850, \rq, 0.55, \modRate, 0.9);
+        1.4.wait;
+
+        // 0:26.0 — Movement VIII [Cue 8: Fermentação Lenta (8.2s)]
+        "0:26.0 - [Cue 8: Fermentação Lenta]".postln;
+        Ndef(\ventoNoite).fadeTime = 2.0;
+        Ndef(\ventoNoite).xset(\amp, 0.08, \cutoff, 520, \rq, 0.15);
+        Ndef(\copoVinho).fadeTime = 3.0;
+        Ndef(\copoVinho).xset(\amp, 0.18, \baseFreq, 220, \harmonicSpread, 1.015, \amRate, 1.8);
+
+        // Active wait
+        2.do { |i|
+            Ndef(\copoVinho).xset(\harmonicSpread, 1.015 + (i * 0.01), \baseFreq, 220 + (i * 1.5));
+            4.1.wait;
+        };
+
+        // 0:34.2 — Movement IX [Cue 9: Estalo de Borda (1.3s)]
+        "0:34.2 - [Cue 9: Estalo de Borda]".postln;
+        Synth(\cordaRubra, [
+            \out, ~synthBus,
+            \recOut, ~sedeRecBuses.corda,
+            \freq, 2480,
+            \decay, 1.2,
+            \brightness, 1.4,
+            \amp, 0.25,
+            \pan, 0.4
+        ]);
+        1.3.wait;
+
+        // 0:35.5 — Movement X [Cue 10: Pão e Pedra (9.3s)]
+        "0:35.5 - [Cue 10: Pão e Pedra]".postln;
+        Pbindef(\paoSecoSeq,
+            \instrument, \paoSecoCrack,
+            \out, ~synthBus,
+            \recOut, ~sedeRecBuses.paoSeco,
+            \dur, Pseq([0.14, 0.11, 0.18, 0.09], inf),
+            \freq, Pexprand(1200, 4800),
+            \decay, Pwhite(0.02, 0.08),
+            \res, Pwhite(0.12, 0.4),
+            \amp, Pwhite(0.12, 0.22),
+            \pan, Pwhite(-0.7, 0.7)
+        ).play;
+
+        // Active wait: grinding sweep
+        3.do { |i|
+            Pbindef(\paoSecoSeq, \amp, 0.14 + (i * 0.03));
+            3.1.wait;
+        };
+
+        // 0:44.8 — Movement XI [Cue 11: A Gota Rubra (1.2s - Abrupt Decrease)]
+        "0:44.8 - [Cue 11: A Gota Rubra]".postln;
+        Pbindef(\paoSecoSeq).stop;
+        Ndef(\ventoNoite).set(\amp, 0);
+        Ndef(\copoVinho).set(\amp, 0.03);
+        Synth(\gotaVinho, [
+            \out, ~synthBus,
+            \recOut, ~sedeRecBuses.gota,
+            \startFreq, 1850,
+            \endFreq, 180,
+            \dur, 0.8,
+            \suction, 0.85,
+            \amp, 0.24,
+            \pan, 0
+        ]);
+        1.2.wait;
+
+        // 0:46.0 — Movement XII [Cue 12: O Vento Adentra (10.5s)]
+        "0:46.0 - [Cue 12: O Vento Adentra]".postln;
+        Ndef(\ventoNoite).fadeTime = 3.0;
+        Ndef(\ventoNoite).xset(\amp, 0.18, \cutoff, 1200, \rq, 0.18, \modRate, 0.25);
+        Ndef(\ventoNoite).set(\wet10, 0.35);
+
+        // Active wait: stereo spatial sweep
+        3.do { |i|
+            Ndef(\ventoNoite).xset(\pan, (i % 2 * 1.4 - 0.7), \cutoff, 600 + (i * 400));
+            3.5.wait;
+        };
+
+        // 0:56.5 — Movement XIII [Cue 13: Espasmo da Fome (1.7s)]
+        "0:56.5 - [Cue 13: Espasmo da Fome]".postln;
+        Pbindef(\pulsoSedeSeq,
+            \instrument, \pulsoSede,
+            \out, ~synthBus,
+            \recOut, ~sedeRecBuses.pulso,
+            \dur, 0.0625,
+            \freq, Pseq([110, 82, 123, 73], 7),
+            \durVal, 0.08,
+            \modIdx, 4.5,
+            \foldAmt, 2.0,
+            \amp, 0.24,
+            \pan, Pwhite(-0.5, 0.5)
+        ).play;
+        1.7.wait;
+
+        // 0:58.2 — Movement XIV [Cue 14: Dissolução Rubra (9.2s)]
+        "0:58.2 - [Cue 14: Dissolução Rubra]".postln;
+        Pbindef(\pulsoSedeSeq).stop;
+        Ndef(\copoVinho).fadeTime = 2.0;
+        Ndef(\copoVinho).xset(\amp, 0.16, \baseFreq, 330, \amRate, 5.5, \harmonicSpread, 1.02);
+        Pbindef(\gotaSeq,
+            \instrument, \gotaVinho,
+            \out, ~synthBus,
+            \recOut, ~sedeRecBuses.gota,
+            \dur, Pseq([0.22, 0.35, 0.18, 0.42], inf),
+            \startFreq, Pseq([920, 1150, 780, 1340], inf),
+            \endFreq, Pseq([140, 190, 110, 220], inf),
+            \durVal, 0.25,
+            \suction, 0.5,
+            \amp, 0.16,
+            \pan, Pwhite(-0.4, 0.4)
+        ).play;
+
+        // Active wait: wet saturating red mid-range
+        3.do { |i|
+            Ndef(\copoVinho).xset(\baseFreq, 330 - (i * 12));
+            3.0.wait;
+        };
+        0.2.wait;
+
+        // 1:07.4 — Movement XV [Cue 15: O Toque do Vidro (1.4s)]
+        "1:07.4 - [Cue 15: O Toque do Vidro]".postln;
+        Synth(\cordaRubra, [
+            \out, ~synthBus, \recOut, ~sedeRecBuses.corda,
+            \freq, 1800, \decay, 0.9, \brightness, 1.2, \amp, 0.16, \pan, -0.5
+        ]);
+        Synth(\cordaRubra, [
+            \out, ~synthBus, \recOut, ~sedeRecBuses.corda,
+            \freq, 1920, \decay, 0.8, \brightness, 1.2, \amp, 0.14, \pan, 0.1
+        ]);
+        Synth(\cordaRubra, [
+            \out, ~synthBus, \recOut, ~sedeRecBuses.corda,
+            \freq, 2150, \decay, 0.7, \brightness, 1.5, \amp, 0.13, \pan, 0.6
+        ]);
+        1.4.wait;
+
+        // 1:08.8 — Movement XVI [Cue 16: Torrente Vermelha (10.7s - Climax)]
+        "1:08.8 - [Cue 16: Torrente Vermelha (CLIMAX)]".postln;
+        Pbindef(\gotaSeq).stop;
+        Ndef(\copoVinho).fadeTime = 1.0;
+        Ndef(\copoVinho).xset(\amp, 0.06);
+        Ndef(\ventoNoite).xset(\amp, 0.08);
+
+        Ndef(\sedeDobra).fadeTime = 1.0;
+        Ndef(\sedeDobra).set(\amp, 0.26, \freq, 48.99, \cutoff, 500, \driveFold, 1.2);
+
+        Pbindef(\pulsoSedeSeq,
+            \instrument, \pulsoSede,
+            \out, ~synthBus,
+            \recOut, ~sedeRecBuses.pulso,
+            \dur, Pseq([0.125, 0.125, 0.25, 0.125, 0.25], inf), // 7/16 feel
+            \freq, Pseq([48.99, 48.99, 58.27, 48.99, 65.41], inf),
+            \durVal, 0.14,
+            \modIdx, 3.5,
+            \foldAmt, 1.8,
+            \amp, 0.24,
+            \pan, Pseq([-0.3, 0.3, 0, -0.2, 0.2], inf)
+        ).play;
+
+        // Active wait: exponential automation pushing driveFold and cutoff to ceiling
+        5.do { |i|
+            Ndef(\sedeDobra).xset(
+                \driveFold, 1.5 + (i * 1.25),
+                \cutoff, 600 + (i * 1500)
+            );
+            Pbindef(\pulsoSedeSeq, \modIdx, 3.5 + (i * 0.8));
+            2.1.wait;
+        };
+        0.2.wait;
+
+        // 1:19.5 — Movement XVII [Cue 17: Ruptura do Vaso (1.5s)]
+        "1:19.5 - [Cue 17: Ruptura do Vaso]".postln;
+        Synth(\cordaRubra, [
+            \out, ~synthBus,
+            \recOut, ~sedeRecBuses.corda,
+            \freq, 137.5,
+            \decay, 4.0,
+            \brightness, 1.8,
+            \amp, 0.32,
+            \pan, 0
+        ]);
+        1.5.wait;
+
+        // 1:21.0 — Movement XVIII [Cue 18: Vácuo Encharcado (3.2s - Settling Down)]
+        "1:21.0 - [Cue 18: Vácuo Encharcado]".postln;
+        Ndef(\sedeDobra).stop;
+        Pbindef(\pulsoSedeSeq).stop;
+        Ndef(\ventoNoite).xset(\amp, 0.04);
+        Ndef(\copoVinho).xset(\amp, 0.05);
+
+        Pbindef(\gotaSeq,
+            \instrument, \gotaVinho,
+            \out, ~synthBus,
+            \recOut, ~sedeRecBuses.gota,
+            \dur, Pseq([0.45, 0.65, 0.85], 2),
+            \startFreq, Pseq([450, 320, 240], 2),
+            \endFreq, Pseq([80, 60, 50], 2),
+            \durVal, 0.4,
+            \suction, 0.7,
+            \amp, 0.14,
+            \pan, Pseq([-0.3, 0.3, 0], 2)
+        ).play;
+        3.2.wait;
+
+        // 1:24.2 — Movement XIX [Cue 19: Cinzas e Borras (9.4s)]
+        "1:24.2 - [Cue 19: Cinzas e Borras]".postln;
+        Pbindef(\gotaSeq).stop;
+        Pbindef(\cordaRubraSeq,
+            \instrument, \cordaRubra,
+            \out, ~synthBus,
+            \recOut, ~sedeRecBuses.corda,
+            \dur, Pseq([2.2, 2.4, 2.3, 2.5], 1),
+            \freq, Pseq([184, 162, 137, 108], 1),
+            \decay, 2.8,
+            \brightness, 0.6,
+            \amp, 0.18,
+            \pan, Pseq([-0.4, 0.4, -0.2, 0.2], 1)
+        ).play;
+
+        // Active wait
+        3.do {
+            3.1.wait;
+        };
+        0.1.wait;
+
+        // 1:33.6 — Movement XX [Cue 20: Soplo Frio (1.4s)]
+        "1:33.6 - [Cue 20: Soplo Frio]".postln;
+        Ndef(\ventoNoite).set(\wet10, 0);
+        Ndef(\ventoNoite).set(\amp, 0.22, \cutoff, 3200, \rq, 0.08);
+        Ndef(\ventoNoite).xset(\cutoff, 140, \amp, 0.1);
+        1.4.wait;
+
+        // 1:35.0 — Movement XXI [Cue 21: Memória do Pão (9.2s - Flashback)]
+        "1:35.0 - [Cue 21: Memória do Pão]".postln;
+        Ndef(\ventoNoite).fadeTime = 2.0;
+        Ndef(\ventoNoite).xset(\amp, 0.12, \cutoff, 760, \rq, 0.14, \modRate, 0.14, \pan, 0);
+
+        Pbindef(\paoSecoSeq,
+            \instrument, \paoSecoCrack,
+            \out, ~synthBus,
+            \recOut, ~sedeRecBuses.paoSeco,
+            \dur, Pseq([0.35, 0.45, 0.28, 0.65], inf),
+            \freq, Pseq([2600, 3100, 2200, 3800], inf),
+            \decay, 0.025,
+            \res, 0.16,
+            \amp, 0.12,
+            \pan, Pwhite(-0.5, 0.5)
+        ).play;
+
+        // Active wait: nostalgic recurrence
+        3.do { |i|
+            Ndef(\ventoNoite).xset(\cutoff, 760 + (i * 80));
+            3.0.wait;
+        };
+        0.2.wait;
+
+        // 1:44.2 — Movement XXII [Cue 22: O Gole Final (1.8s)]
+        "1:44.2 - [Cue 22: O Gole Final]".postln;
+        Pbindef(\paoSecoSeq).stop;
+        Synth(\gotaVinho, [
+            \out, ~synthBus,
+            \recOut, ~sedeRecBuses.gota,
+            \startFreq, 220,
+            \endFreq, 45,
+            \dur, 0.9,
+            \suction, 0.8,
+            \amp, 0.26,
+            \pan, 0
+        ]);
+        1.8.wait;
+
+        // 1:46.0 — Movement XXIII [Cue 23: Vento Solitário (11.5s)]
+        "1:46.0 - [Cue 23: Vento Solitário]".postln;
+        Ndef(\copoVinho).fadeTime = 3.0;
+        Ndef(\copoVinho).xset(\amp, 0);
+
+        // Active wait: gradual fading of wind to threshold of hearing
+        4.do { |i|
+            Ndef(\ventoNoite).xset(
+                \amp, (0.10 * (1 - (i * 0.25))).max(0.005),
+                \cutoff, 700 - (i * 120)
+            );
+            2.8.wait;
+        };
+        0.3.wait;
+
+        // 1:57.5 — Movement XXIV [Cue 24: Corte Extrínseco (2.5s TERMINATION)]
+        "1:57.5 - [Cue 24: Corte Extrínseco (Cessation)]".postln;
+        if (~enableRecording) { ~stopSedeRecording.value; };
+
+        // Clean, selective clearance of THIS composition's resources only
+        Pbindef(\paoSecoSeq).stop; Pbindef(\paoSecoSeq).clear;
+        Pbindef(\gotaSeq).stop; Pbindef(\gotaSeq).clear;
+        Pbindef(\pulsoSedeSeq).stop; Pbindef(\pulsoSedeSeq).clear;
+        Pbindef(\cordaRubraSeq).stop; Pbindef(\cordaRubraSeq).clear;
+
+        Ndef(\ventoNoite).clear(2);
+        Ndef(\copoVinho).clear(2);
+        Ndef(\sedeDobra).clear(2);
+        Ndef(\masterMixSede).clear(2);
+
+        2.5.wait;
+        Tdef(\sedeTimeline).stop;
+        "Sede Vermelha Complete. Shared server state maintained.".postln;
+    });
+
+    s.sync;
+
+    // Start execution
+    Tdef(\sedeTimeline).play;
+});
+)
+
+
+// Source: session_2026-11-24_11-42-59
+// MODE: compose
+// THEME: PÁGINA 4 (5 QUADROS). QUADRO 1: Plano aberto do telhado sob tempestade. RAIO corta o céu. RECORDATÓRIO: 'São Paulo nunca dorme quando falta energia.' QUADRO ...
+(
+// PÁGINA 4: TELHADO EM SÃO PAULO / INTERCEPTAÇÃO SUBTERRÂNEA DA SÉ
+s.waitForBoot({
+	var busCheck;
+
+	// 1. Shared Audio Routing Bus
+	if(~synthBus.isNil or: { ~synthBus.index.isNil }) {
+		~synthBus = Bus.audio(s, 2);
+	};
+
+	// 2. Safety Limiter (Vanilla)
+	SynthDef(\safetyLimiter, {
+		var inSig;
+		inSig = In.ar(0, 2);
+		inSig = LeakDC.ar(inSig);
+		inSig = Limiter.ar(inSig, 0.85, 0.01);
+		ReplaceOut.ar(0, inSig);
+	}).add;
+
+	// 3. Expressive Discrete SynthDefs
+	// SFX: Raio elétrico rasgando o céu paulistano
+	SynthDef(\spRaioKrak, { |out=0, freq=3200, amp=0.22, pan=0, atk=0.001, rel=0.42|
+		var env, crackle, blast, click, sig;
+		env = EnvGen.ar(Env.perc(atk, rel, 1, 0 - 8), doneAction: 2);
+		click = Dust.ar(160) * EnvGen.ar(Env.perc(0.001, 0.06));
+		crackle = HPF.ar(WhiteNoise.ar, 1400) * EnvGen.ar(Env([0, 1, 0.25, 0], [0.002, 0.04, rel]));
+		blast = BPF.ar(ClipNoise.ar(0.75), freq.clip(600, 9000), 0.32) * 2.8;
+		sig = (crackle * 0.7) + (blast * 0.85) + (click * 0.35);
+		sig = (sig * 2.6).tanh;
+		Out.ar(out, Pan2.ar(sig * env * amp, pan.clip(0 - 1, 1)));
+	}).add;
+
+	// SFX: Trovão reverberando na densidade de concreto da metrópole
+	SynthDef(\spTrovaoBoom, { |out=0, freq=54, amp=0.28, pan=0, atk=0.07, rel=3.4|
+		var env, rumLow, rumMid, body, sig;
+		env = EnvGen.ar(Env([0, 1, 0.65, 0.25, 0], [atk, rel * 0.22, rel * 0.48, rel * 0.3], \sin), doneAction: 2);
+		rumLow = LPF.ar(BrownNoise.ar, freq.clip(32, 110)) * 3.8;
+		rumMid = BPF.ar(PinkNoise.ar, freq * 2.1, 0.42) * 1.9;
+		body = SinOsc.ar(freq * Line.kr(1.22, 0.82, rel), 0, 0.45);
+		sig = (rumLow + rumMid + body) * 1.5;
+		sig = sig.softclip;
+		Out.ar(out, Pan2.ar(sig * env * amp, pan.clip(0 - 1, 1)));
+	}).add;
+
+	// SFX: Sinal interceptado por Nina / interface ótica dos óculos
+	SynthDef(\spSinalBeep, { |out=0, freq=1760, amp=0.1, pan=0, atk=0.004, rel=0.11, modIndex=3.2|
+		var env, fEnv, mod, car, noiseEdge, sig;
+		env = EnvGen.ar(Env.perc(atk, rel, 1, 0 - 5), doneAction: 2);
+		fEnv = freq.clip(200, 8000) * Line.kr(1.0, 1.07, rel);
+		mod = SinOsc.ar(fEnv * 2.5) * (fEnv * modIndex * env);
+		car = SinOsc.ar(fEnv + mod) * 0.65;
+		noiseEdge = BPF.ar(WhiteNoise.ar, fEnv * 1.8, 0.16) * 0.25;
+		sig = car + noiseEdge;
+		Out.ar(out, Pan2.ar(sig * env * amp, pan.clip(0 - 1, 1)));
+	}).add;
+
+	// 4. Continuous Textures
+	// Atmosfera: Chuva torrencial contínua no telhado
+	Ndef(\spChuvaTelhado, { |amp=0.0, cutoff=1900, windRate=0.16|
+		var rain, drops, wind, gust, sig;
+		gust = SinOsc.kr(windRate).range(0.35, 1.0);
+		rain = LPF.ar(PinkNoise.ar(0.32), cutoff.clip(300, 6500));
+		drops = BPF.ar(WhiteNoise.ar(0.18), [2200, 3300, 4100], 0.14).sum * 1.7;
+		wind = BPF.ar(BrownNoise.ar(0.38), SinOsc.kr(windRate * 0.6).range(170, 440), 0.32) * 2.4;
+		sig = (rain * 0.5) + (drops * 0.35) + (wind * gust * 0.55);
+		Pan2.ar(sig * amp, SinOsc.kr(0.08) * 0.35);
+	});
+
+	// Subterrâneo: Zumbido de rede elétrica falha e vibração do subsolo da Sé
+	Ndef(\spSubsoloHum, { |amp=0.0, baseFreq=55, grit=0.16|
+		var flutter, sub, hum, rumble, sig;
+		flutter = LFNoise1.kr(0.7).range(0.97, 1.03);
+		sub = SinOsc.ar([baseFreq, baseFreq * 1.009] * flutter) * 0.55;
+		hum = LPF.ar(Pulse.ar(baseFreq * 2, 0.46) * 0.22, 450);
+		rumble = BPF.ar(BrownNoise.ar(grit), baseFreq * 2.8, 0.24) * 1.4;
+		sig = (sub + hum + rumble) * amp;
+		sig;
+	});
+
+	// 5. Master Submix Ndef
+	Ndef(\pieceMix_spTempestade, { |revMix=0.34|
+		var dry, rainTex, subTex, sig, wet;
+		dry = In.ar(~synthBus, 2);
+		rainTex = Ndef.ar(\spChuvaTelhado, 2);
+		subTex = Ndef.ar(\spSubsoloHum, 2);
+		sig = dry + rainTex + subTex;
+		wet = FreeVerb2.ar(sig[0], sig[1], revMix.clip(0.05, 0.8), 0.84, 0.32);
+		Limiter.ar(LeakDC.ar(wet), 0.85);
+	}).play;
+
+	// 6. Discrete Pattern: Fluxo de dados cifrados interceptados
+	Pbindef(\spSinalSeq,
+		\instrument, \spSinalBeep,
+		\out, ~synthBus,
+		\dur, Pseq([0.09, 0.09, 0.18, 0.09, 0.27, 0.13, 0.09], inf),
+		\freq, Pseq([1480, 1975, 2960, 2217, 3951, 2469], inf),
+		\amp, Pexprand(0.06, 0.12, inf),
+		\modIndex, Pwhite(1.8, 4.2, inf),
+		\pan, Pwhite(0 - 0.75, 0.75, inf)
+	);
+
+	// 7. Timeline Score (Aproximadamente 30 segundos)
+	Tdef(\masterScore, {
+		s.sync;
+
+		// Assegurar limiter na cauda do servidor
+		if(s.serverRunning) { Synth.tail(nil, \safetyLimiter); };
+
+		// 0:00 - QUADRO 1: Plano aberto do telhado sob tempestade. Chuva densa e zumbido distante da cidade.
+		Ndef(\spChuvaTelhado).fadeTime = 2.5;
+		Ndef(\spChuvaTelhado).xset(\amp, 0.22, \cutoff, 2100, \windRate, 0.18);
+		Ndef(\spSubsoloHum).fadeTime = 3.0;
+		Ndef(\spSubsoloHum).xset(\amp, 0.14, \baseFreq, 58, \grit, 0.2);
+		2.8.wait;
+
+		// 0:02.8 - O RAIO corta o céu de São Paulo (Flash e estalo imediato)
+		Synth(\spRaioKrak, [
+			\out, ~synthBus,
+			\freq, 4100,
+			\amp, 0.32,
+			\pan, 0 - 0.2,
+			\atk, 0.001,
+			\rel, 0.38
+		]);
+		0.45.wait;
+
+		// 0:03.25 - O trovão ressoa pela laje e ecoa entre prédios
+		Synth(\spTrovaoBoom, [
+			\out, ~synthBus,
+			\freq, 48,
+			\amp, 0.38,
+			\pan, 0.1,
+			\atk, 0.08,
+			\rel, 3.8
+		]);
+		3.2.wait;
+
+		// 0:06.45 - RECORDATÓRIO: 'São Paulo nunca dorme quando falta energia.'
+		// A rede elétrica vacila; zumbido cai e sobe
+		Ndef(\spSubsoloHum).xset(\baseFreq, 49, \amp, 0.2);
+		Ndef(\spChuvaTelhado).xset(\cutoff, 1600, \windRate, 0.26);
+		2.5.wait;
+
+		// 0:08.95 - QUADRO 2: Close nos olhos da protagonista ajustando os óculos.
+		// Interceptação de dados: micro-pulsos cibernéticos emergem
+		Pbindef(\spSinalSeq).play;
+		4.2.wait;
+
+		// 0:13.15 - BALÃO (NINA): 'Sinal interceptado. Eles estão no subsolo da Sé.'
+		// O fluxo de dados acelera e se desloca no estéreo
+		Pbindef(\spSinalSeq,
+			\dur, Pseq([0.06, 0.06, 0.12, 0.06, 0.18], inf),
+			\amp, Pexprand(0.08, 0.15, inf)
+		);
+		Ndef(\spSubsoloHum).xset(\baseFreq, 42, \amp, 0.26, \grit, 0.28);
+		3.5.wait;
+
+		// 0:16.65 - SFX: KRAK-BOOM! (Impacto próximo, descarga violenta)
+		Synth(\spRaioKrak, [
+			\out, ~synthBus,
+			\freq, 2800,
+			\amp, 0.38,
+			\pan, 0.35,
+			\atk, 0.001,
+			\rel, 0.5
+		]);
+		0.25.wait;
+		Synth(\spTrovaoBoom, [
+			\out, ~synthBus,
+			\freq, 40,
+			\amp, 0.44,
+			\pan, 0 - 0.15,
+			\atk, 0.05,
+			\rel, 4.5
+		]);
+		4.5.wait;
+
+		// 0:21.4 - Resíduos da interceptação: o sinal mergulha na frequência do subsolo
+		Pbindef(\spSinalSeq,
+			\dur, Pseq([0.15, 0.25, 0.3], inf),
+			\freq, Pseq([880, 1174, 660, 440], inf),
+			\amp, 0.07
+		);
+		3.5.wait;
+
+		// 0:24.9 - Desfecho da cena: cessa a interceptação e a chuva dissipa no horizonte
+		Pbindef(\spSinalSeq).stop;
+		Ndef(\spChuvaTelhado).fadeTime = 5.0;
+		Ndef(\spChuvaTelhado).xset(\amp, 0.0);
+		Ndef(\spSubsoloHum).fadeTime = 5.0;
+		Ndef(\spSubsoloHum).xset(\amp, 0.0);
+		Ndef(\pieceMix_spTempestade).fadeTime = 6.0;
+		5.2.wait;
+
+		// 0:30.1 - Limpeza segura estrita apenas dos recursos criados neste bloco
+		Ndef(\spChuvaTelhado).clear(1);
+		Ndef(\spSubsoloHum).clear(1);
+		Ndef(\pieceMix_spTempestade).clear(2);
+		Tdef(\masterScore).stop;
+	}).play;
+});
+)

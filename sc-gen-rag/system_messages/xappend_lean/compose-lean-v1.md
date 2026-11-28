@@ -26,7 +26,7 @@ Translate the user's text fragment, poem, scene, or musical directive into an **
    - NEVER pre-initialize `Ndef(\name).ar(2)` or `Ndef(\name).kr(1)`. Assign `Ndef(\name, { ... }).play` directly.
    - NEVER read `Ndef.kr(\other)` inside another `Ndef` source closure; keep `LFNoise1.kr` / `SinOsc.kr` modulators internal or use `Ndef.ar(\other, 2)`.
    - Never use `\instrument` inside a `Pbindef` bound via `Ndef(\x)[1] = \set -> Pbindef(\y)`. (Only use `\instrument` in standalone `Pbindef`s that spawn discrete `SynthDef`s).
-   - NEVER put mix/output groups inside `Group.head(RootNode(s))` (it runs BEFORE `s.defaultGroup` and silences Ndefs/Pbindefs); always call `Ndef(\pieceMix_NAME).play;` directly to bus 0, and never pass 5 positional args like `.play(bus, 2, 1, nil, ~group)`.
+   - NEVER put mix/output groups inside `Group.head(RootNode(s))` (it runs BEFORE `s.defaultGroup` and silences Ndefs/Pbindefs); always call `Ndef(\pieceMix_NAME).play(0);` directly to hardware bus 0 (NEVER `.play(~recBuses.master)` before `.play;`), never call `bus.index` when `master: 0` is in a bus dictionary (use `bus.asControlInput`), and never pass 5 positional args like `.play(bus, 2, 1, nil, ~group)`.
 7. **Live Session Coexistence (No Global Destructive Resets)**:
    - NEVER call `s.freeAll`, `Ndef.clear`, `Pbindef.clear`, `Tdef.removeAll`, or `Buffer.freeAll`.
    - Choose unique descriptive camelCase symbols for your new `SynthDef`s, `Ndef`s, `Pbindef`s, and `Tdef` so they do not collide with `=== CURRENT COMPOSITION STATE ===`.

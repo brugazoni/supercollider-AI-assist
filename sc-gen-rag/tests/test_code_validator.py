@@ -524,6 +524,40 @@ pageButtons = [];
     assert "WARNING: brackets are unbalanced" not in fixes
 
 
+def test_fix_max_min_ugens_and_filter_mono_indexing():
+    code = """(
+// Keep Max.ar(a, b) inside comments untouched
+Ndef(\\vinicolaMelodia, { |t_trig=0, amp=0.1|
+    var trig = Max.ar(K2A.ar(t_trig), Impulse.kr(0.33, 0.01));
+    var lo = Min.kr(amp, 0.25);
+    SinOsc.ar(440) * Decay.ar(trig, 0.3) * lo;
+}).play;
+
+Ndef(\\vinicolaMelodia)[10] = \\filter -> { |in|
+    FreeVerb2.ar(in[0], in[1], 0.7, 0.8, 0.3);
+};
+
+Ndef(\\contrabaixoPizz)[10] = \\filter -> { |in|
+    var sig = in.wrapAt(0, 1);
+    FreeVerb2.ar(sig[0], sig[1], 0.7, 0.8, 0.3);
+};
+)"""
+    fixed, fixes = validate_and_fix(code)
+    assert "// Keep Max.ar(a, b) inside comments untouched" in fixed
+    assert "var trig = max(K2A.ar(t_trig), Impulse.kr(0.33, 0.01));" in fixed
+    assert "var lo = min(amp, 0.25);" in fixed
+    assert "Max.ar(" not in fixed.split("\n", 2)[2]
+    assert "Min.kr(" not in fixed
+    assert "FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.7, 0.8, 0.3);" in fixed
+    assert "var sig = [in.asArray.wrapAt(0), in.asArray.wrapAt(1)];" in fixed
+    assert any("normalized hallucinated Max.ar/kr to max" in f for f in fixes)
+    assert any("normalized hallucinated Min.ar/kr to min" in f for f in fixes)
+    assert any("rewrote invalid 2-arg in.wrapAt(0, 1)" in f for f in fixes)
+    assert any("guarded FreeVerb2.ar(in[0], in[1], ...)" in f for f in fixes)
+    assert "WARNING: brackets are unbalanced" not in fixes
+
+
+
 
 
 

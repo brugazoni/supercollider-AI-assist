@@ -184,8 +184,8 @@ Ndef(\dataStream, {
 	// We use the noise to drive a simple Sine wave
 	var sig = SinOsc.ar(freq);
 
-	// Add bitcrushing for extra digital feel
-	sig = Decimator.ar(sig, 44100, 4);
+	// Add bitcrushing for extra digital feel (Vanilla quantize)
+	sig = Latch.ar(sig, Impulse.ar(44100)).round(2.pow(-4));
 
 	sig * 0.2 ! 2;
 }).play;

@@ -1,26 +1,309 @@
 {
+    "active_x_preset": "Audacious",
     "better_model": "openai/gpt-6.1-sol",
     "fast_model": "openai/gpt-6-luna",
     "x_append_modes": {
         "append": {
-            "active_slot": 0,
+            "active_slot": 1,
             "better_model": "openai/gpt-6.1-sol",
-            "fast_model": "openai/gpt-6-luna"
+            "fast_model": "z-ai/glm-5.3-flash"
         },
         "compose": {
-            "active_slot": -1,
-            "better_model": "openai/gpt-6.1-sol",
-            "fast_model": "openai/gpt-6-luna"
+            "active_slot": 1,
+            "better_model": "google/gemini-4-carbon",
+            "fast_model": "google/gemini-3.8-flash"
         },
         "design": {
-            "active_slot": -1,
+            "active_slot": 1,
             "better_model": "openai/gpt-6.1-sol",
-            "fast_model": "openai/gpt-6-luna"
+            "fast_model": "google/gemini-3.8-flash"
         },
         "generate": {
-            "active_slot": -1,
-            "better_model": "openai/gpt-6.1-sol",
-            "fast_model": "openai/gpt-6-luna"
+            "active_slot": 1,
+            "better_model": "google/gemini-4-carbon",
+            "fast_model": "minimax/minimax-m3.1-flash"
         }
-    }
+    },
+    "x_append_presets": [
+        {
+            "description": "Ultra-low-cost reliable mix (~$0.09/25 prompts): GLM-5.3 Flash (Append/Compose), Haiku 5.5 (Design), MiniMax M3.1 Flash (Generate)",
+            "lean_prompt": false,
+            "modes": {
+                "append": {
+                    "active_slot": 0,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "z-ai/glm-5.3-flash"
+                },
+                "compose": {
+                    "active_slot": 0,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "z-ai/glm-5.3-flash"
+                },
+                "design": {
+                    "active_slot": 0,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "anthropic/claude-haiku-5.5"
+                },
+                "generate": {
+                    "active_slot": 0,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "minimax/minimax-m3.1-flash"
+                }
+            },
+            "name": "Budget",
+            "use_kb": true
+        },
+        {
+            "description": "Lean-prompt Budget mix: single-step lean prompts with ultra-low-cost models and KB",
+            "lean_prompt": true,
+            "modes": {
+                "append": {
+                    "active_slot": 0,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "z-ai/glm-5.3-flash"
+                },
+                "compose": {
+                    "active_slot": 0,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "z-ai/glm-5.3-flash"
+                },
+                "design": {
+                    "active_slot": 0,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "anthropic/claude-haiku-5.5"
+                },
+                "generate": {
+                    "active_slot": 0,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "minimax/minimax-m3.1-flash"
+                }
+            },
+            "name": "Budget (Lean)",
+            "use_kb": true
+        },
+        {
+            "description": "Best quality/audacity per dollar (~$0.40/25 prompts): GLM-5.3 Flash (Append), Gemini 3.8 Flash (Compose), GPT-6.1 Sol (Design), MiniMax M3.1 Flash (Generate)",
+            "lean_prompt": false,
+            "modes": {
+                "append": {
+                    "active_slot": 0,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "z-ai/glm-5.3-flash"
+                },
+                "compose": {
+                    "active_slot": 0,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "design": {
+                    "active_slot": 1,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "generate": {
+                    "active_slot": 0,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "minimax/minimax-m3.1-flash"
+                }
+            },
+            "name": "Balanced",
+            "use_kb": true
+        },
+        {
+            "description": "Lean-prompt Balanced mix: single-step lean prompts with KB context",
+            "lean_prompt": true,
+            "modes": {
+                "append": {
+                    "active_slot": 0,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "z-ai/glm-5.3-flash"
+                },
+                "compose": {
+                    "active_slot": 0,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "design": {
+                    "active_slot": 1,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "generate": {
+                    "active_slot": 0,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "minimax/minimax-m3.1-flash"
+                }
+            },
+            "name": "Balanced (Lean)",
+            "use_kb": true
+        },
+        {
+            "description": "Balanced mix without RAG KB context (standard multi-step prompts)",
+            "lean_prompt": false,
+            "modes": {
+                "append": {
+                    "active_slot": 0,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "z-ai/glm-5.3-flash"
+                },
+                "compose": {
+                    "active_slot": 0,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "design": {
+                    "active_slot": 1,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "generate": {
+                    "active_slot": 0,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "minimax/minimax-m3.1-flash"
+                }
+            },
+            "name": "Balanced (No KB)",
+            "use_kb": false
+        },
+        {
+            "description": "Lean-prompt Balanced mix without RAG KB context",
+            "lean_prompt": true,
+            "modes": {
+                "append": {
+                    "active_slot": 0,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "z-ai/glm-5.3-flash"
+                },
+                "compose": {
+                    "active_slot": 0,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "design": {
+                    "active_slot": 1,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "generate": {
+                    "active_slot": 0,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "minimax/minimax-m3.1-flash"
+                }
+            },
+            "name": "Balanced (Lean, No KB)",
+            "use_kb": false
+        },
+        {
+            "description": "Peak musical audacity & UGen variety (~$1.46/25 prompts): GPT-6.1 Sol (Append/Design) & Gemini 4 Carbon (Compose/Generate)",
+            "lean_prompt": false,
+            "modes": {
+                "append": {
+                    "active_slot": 1,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "z-ai/glm-5.3-flash"
+                },
+                "compose": {
+                    "active_slot": 1,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "design": {
+                    "active_slot": 1,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "generate": {
+                    "active_slot": 1,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "minimax/minimax-m3.1-flash"
+                }
+            },
+            "name": "Audacious",
+            "use_kb": true
+        },
+        {
+            "description": "Lean-prompt Audacious mix: single-step lean prompts with flagship models and KB",
+            "lean_prompt": true,
+            "modes": {
+                "append": {
+                    "active_slot": 1,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "z-ai/glm-5.3-flash"
+                },
+                "compose": {
+                    "active_slot": 1,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "design": {
+                    "active_slot": 1,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "generate": {
+                    "active_slot": 1,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "minimax/minimax-m3.1-flash"
+                }
+            },
+            "name": "Audacious (Lean)",
+            "use_kb": true
+        },
+        {
+            "description": "Fastest response & 100% 1st-pass (~10s/prompt, ~$0.33/25 prompts): MiniMax M3.1 Flash (Append/Generate), GLM-5.3 Flash (Compose), Claude Sonnet 5.5 (Design)",
+            "lean_prompt": false,
+            "modes": {
+                "append": {
+                    "active_slot": 0,
+                    "better_model": "anthropic/claude-sonnet-5.5",
+                    "fast_model": "minimax/minimax-m3.1-flash"
+                },
+                "compose": {
+                    "active_slot": 0,
+                    "better_model": "anthropic/claude-sonnet-5.5",
+                    "fast_model": "z-ai/glm-5.3-flash"
+                },
+                "design": {
+                    "active_slot": 1,
+                    "better_model": "anthropic/claude-sonnet-5.5",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "generate": {
+                    "active_slot": 0,
+                    "better_model": "anthropic/claude-sonnet-5.5",
+                    "fast_model": "minimax/minimax-m3.1-flash"
+                }
+            },
+            "name": "Speed / Live",
+            "use_kb": true
+        },
+        {
+            "description": "Lean-prompt Speed / Live mix: single-step lean prompts for minimum latency",
+            "lean_prompt": true,
+            "modes": {
+                "append": {
+                    "active_slot": 0,
+                    "better_model": "anthropic/claude-sonnet-5.5",
+                    "fast_model": "minimax/minimax-m3.1-flash"
+                },
+                "compose": {
+                    "active_slot": 0,
+                    "better_model": "anthropic/claude-sonnet-5.5",
+                    "fast_model": "z-ai/glm-5.3-flash"
+                },
+                "design": {
+                    "active_slot": 1,
+                    "better_model": "anthropic/claude-sonnet-5.5",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "generate": {
+                    "active_slot": 0,
+                    "better_model": "anthropic/claude-sonnet-5.5",
+                    "fast_model": "minimax/minimax-m3.1-flash"
+                }
+            },
+            "name": "Speed / Live (Lean)",
+            "use_kb": true
+        }
+    ]
 }

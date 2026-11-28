@@ -3,6 +3,7 @@ import contextvars
 import importlib.metadata
 import json
 import sys
+import threading
 import urllib.request
 import config
 
@@ -662,7 +663,7 @@ class LLMClient:
                     pass
 
     @traceable(name="LLM_Generate", run_type="llm")
-    def generate(self, prompt, system_instruction=None, temperature=0.7, thinking_budget=0, thinking_effort=None, cancel_event=None, on_delta=None):
+    def generate(self, prompt, system_instruction=None, temperature=0.7, thinking_budget=0, thinking_effort=None, cancel_event=None, on_delta=None, timeout=None, on_reasoning_progress=None):
         import time
         active_cancel = cancel_event if cancel_event is not None else self.cancel_event
         if active_cancel is not None and active_cancel.is_set():
@@ -690,13 +691,15 @@ class LLMClient:
                     text, in_tok, out_tok, response_obj = self._generate_with_provider(
                         prompt, system_instruction, temperature, thinking_budget,
                         thinking_effort=thinking_effort,
-                        active_cancel=active_cancel, on_delta=on_delta
+                        active_cancel=active_cancel, on_delta=on_delta,
+                        timeout=timeout, on_reasoning_progress=on_reasoning_progress
                     )
             else:
                 text, in_tok, out_tok, response_obj = self._generate_with_provider(
                     prompt, system_instruction, temperature, thinking_budget,
                     thinking_effort=thinking_effort,
-                    active_cancel=active_cancel, on_delta=on_delta
+                    active_cancel=active_cancel, on_delta=on_delta,
+                    timeout=timeout, on_reasoning_progress=on_reasoning_progress
                 )
 
             if active_cancel is not None and active_cancel.is_set():
@@ -911,16 +914,16 @@ class LLMClient:
 
         return text, stats_dict
 
-    def _generate_with_provider(self, prompt, system_instruction, temperature=0.7, thinking_budget=0, thinking_effort=None, active_cancel=None, on_delta=None):
+    def _generate_with_provider(self, prompt, system_instruction, temperature=0.7, thinking_budget=0, thinking_effort=None, active_cancel=None, on_delta=None, timeout=None, on_reasoning_progress=None):
         """Internal router that also returns the raw response object for impact metadata extraction."""
         if self.provider == "gemini":
             return self._generate_gemini(prompt, system_instruction, temperature, thinking_budget, active_cancel=active_cancel, on_delta=on_delta)
         elif self.provider == "openai":
-            return self._generate_openai(prompt, system_instruction, temperature, thinking_budget, thinking_effort=thinking_effort, active_cancel=active_cancel, on_delta=on_delta)
+            return self._generate_openai(prompt, system_instruction, temperature, thinking_budget, thinking_effort=thinking_effort, active_cancel=active_cancel, on_delta=on_delta, timeout=timeout, on_reasoning_progress=on_reasoning_progress)
         elif self.provider == "anthropic":
             return self._generate_anthropic(prompt, system_instruction, temperature, thinking_budget, active_cancel=active_cancel, on_delta=on_delta)
         elif self.provider == "openrouter":
-            return self._generate_openai(prompt, system_instruction, temperature, thinking_budget, thinking_effort=thinking_effort, active_cancel=active_cancel, on_delta=on_delta)
+            return self._generate_openai(prompt, system_instruction, temperature, thinking_budget, thinking_effort=thinking_effort, active_cancel=active_cancel, on_delta=on_delta, timeout=timeout, on_reasoning_progress=on_reasoning_progress)
         else:
             raise ValueError(f"unknown provider: {self.provider}")
 
@@ -1102,17 +1105,18 @@ class LLMClient:
                 return self.openai_client.chat.completions.create(**fallback_kwargs)
             raise
 
-    def _generate_openai(self, prompt, system_instruction, temperature=0.7, thinking_budget=0, thinking_effort=None, active_cancel=None, on_delta=None):
+    def _generate_openai(self, prompt, system_instruction, temperature=0.7, thinking_budget=0, thinking_effort=None, active_cancel=None, on_delta=None, timeout=None, on_reasoning_progress=None):
         import time
         messages = []
         if system_instruction:
             messages.append({'role': 'system', 'content': system_instruction})
         messages.append({'role': 'user', 'content': prompt})
 
+        effective_timeout = float(timeout) if (timeout is not None and float(timeout) > 0) else 120.0
         kwargs = {
             "model": self.model_name,
             "messages": messages,
-            "timeout": 120.0,
+            "timeout": effective_timeout,
         }
         if temperature is not None:
             include_temp = True
@@ -1128,7 +1132,7 @@ class LLMClient:
                 thinking_effort=thinking_effort,
             )
 
-        if on_delta is not None:
+        if on_delta is not None or on_reasoning_progress is not None:
             kwargs["stream"] = True
             kwargs["stream_options"] = {"include_usage": True}
             stream_t0 = time.time()
@@ -1141,11 +1145,70 @@ class LLMClient:
             stream_provider = None
             stream_model = None
             ttft_s = None
+            reasoning_chars = 0
+            last_reasoning_report = stream_t0
             fence_filter = _StreamFenceFilter(on_delta)
+            wall_timed_out = threading.Event()
+            # Allow actively streaming long outputs (e.g., Design synths) a progress grace window
+            # up to max(effective_timeout * 1.5, effective_timeout + 45s), while still enforcing
+            # `effective_timeout` if no content tokens have started or if the stream stalls.
+            max_wall_timeout = (
+                max(effective_timeout * 1.5, effective_timeout + 45.0)
+                if (effective_timeout and effective_timeout > 0)
+                else 0.0
+            )
+            stall_timeout = min(effective_timeout, 45.0) if (effective_timeout and effective_timeout > 0) else 0.0
+            last_activity_ts = [stream_t0]
+            got_content = [False]
+            timeout_reason = [f"Request timed out after {effective_timeout:.0f}s (total stream wall-clock deadline exceeded)."]
+
+            def _force_close_stream():
+                wall_timed_out.set()
+                try:
+                    close_fn = getattr(stream, "close", None)
+                    if callable(close_fn):
+                        close_fn()
+                except Exception:
+                    pass
+                try:
+                    if hasattr(self, "openai_client") and self.openai_client is not None and hasattr(self.openai_client, "close"):
+                        self.openai_client.close()
+                except Exception:
+                    pass
+
+            watchdog_stop = threading.Event()
+
+            def _watchdog():
+                while not watchdog_stop.wait(0.5):
+                    now = time.time()
+                    elapsed = now - stream_t0
+                    idle = now - last_activity_ts[0]
+                    if not got_content[0] and elapsed > effective_timeout:
+                        timeout_reason[0] = f"Request timed out after {effective_timeout:.0f}s (no content received before deadline)."
+                        _force_close_stream()
+                        return
+                    if got_content[0] and stall_timeout > 0 and idle > stall_timeout:
+                        timeout_reason[0] = f"Request timed out after {idle:.0f}s stream stall."
+                        _force_close_stream()
+                        return
+                    if max_wall_timeout > 0 and elapsed > max_wall_timeout:
+                        timeout_reason[0] = f"Request timed out after {max_wall_timeout:.0f}s (total stream wall-clock deadline exceeded)."
+                        _force_close_stream()
+                        return
+
+            wall_timer = None
+            if effective_timeout and effective_timeout > 0:
+                wall_timer = threading.Thread(target=_watchdog, daemon=True)
+                wall_timer.start()
+
             try:
                 for chunk in stream:
                     if active_cancel is not None and active_cancel.is_set():
                         raise RequestCancelledError("Request cancelled")
+                    now_wall = time.time()
+                    last_activity_ts[0] = now_wall
+                    if wall_timed_out.is_set() or (max_wall_timeout and (now_wall - stream_t0) > max_wall_timeout):
+                        raise TimeoutError(timeout_reason[0])
                     last_chunk = chunk
                     if stream_id is None:
                         stream_id = getattr(chunk, "id", None)
@@ -1162,10 +1225,28 @@ class LLMClient:
                         delta_text = getattr(delta_obj, "content", None) if delta_obj is not None else None
                         if delta_text:
                             if ttft_s is None:
-                                ttft_s = time.time() - stream_t0
+                                ttft_s = now_wall - stream_t0
+                            got_content[0] = True
                             raw_parts.append(delta_text)
                             fence_filter.feed(delta_text)
+                        elif delta_obj is not None:
+                            reasoning_delta = _field_get(delta_obj, "reasoning") or _field_get(delta_obj, "reasoning_content")
+                            if isinstance(reasoning_delta, str) and reasoning_delta:
+                                reasoning_chars += len(reasoning_delta)
+                                if on_reasoning_progress is not None and (now_wall - last_reasoning_report) >= 2.0:
+                                    last_reasoning_report = now_wall
+                                    try:
+                                        on_reasoning_progress(reasoning_chars, now_wall - stream_t0)
+                                    except Exception:
+                                        pass
+            except RequestCancelledError:
+                raise
+            except Exception as stream_exc:
+                if wall_timed_out.is_set():
+                    raise TimeoutError(timeout_reason[0]) from stream_exc
+                raise
             finally:
+                watchdog_stop.set()
                 close_fn = getattr(stream, "close", None)
                 if callable(close_fn):
                     try:

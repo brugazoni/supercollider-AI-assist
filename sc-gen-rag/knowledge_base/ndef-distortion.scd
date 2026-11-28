@@ -322,8 +322,8 @@ Ndef(\lofiChain, {
 	var delayTime = \delayTime.kr(0.3);
 	var feedback = \feedback.kr(0.4);
 
-	// 1. MPC/SP-404 STYLE BITCRUSHING
-	sig = Decimator.ar(sig, sRate, bits);
+	// 1. MPC/SP-404 STYLE BITCRUSHING (Vanilla Latch + quantize)
+	sig = Latch.ar(sig, Impulse.ar(sRate.clip(200, 44100))).round(2.pow(0 - bits.clip(1, 16)));
 
 	// 2. TELEPHONE EQ (Bandpass filtering out lows and highs)
 	sig = BPF.ar(sig, 1200, 0.8);

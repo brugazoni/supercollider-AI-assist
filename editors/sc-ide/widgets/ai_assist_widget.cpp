@@ -342,6 +342,204 @@ private:
     QComboBox* mBetterCombo = nullptr;
 };
 
+class XAppendPresetDialog : public QDialog {
+public:
+    static constexpr int RestoreBuiltInsResult = 2;
+
+    XAppendPresetDialog(const QJsonArray& models,
+                        const QString& initialName,
+                        const QString& initialDesc,
+                        const QJsonObject& initialModesJson,
+                        const QJsonObject& capturedModesJson,
+                        bool isNew,
+                        QWidget* parent = nullptr)
+        : QDialog(parent)
+        , mModels(models)
+        , mCapturedModesJson(capturedModesJson)
+    {
+        setWindowTitle(isNew ? tr("New X-Append Preset") : tr("Edit X-Append Preset"));
+        resize(820, 360);
+
+        QVBoxLayout* layout = new QVBoxLayout(this);
+
+        QFormLayout* metaForm = new QFormLayout;
+        mNameEdit = new QLineEdit(initialName);
+        mNameEdit->setPlaceholderText(tr("e.g., Live Poetry Set, Budget Rehearsal..."));
+        metaForm->addRow(tr("Preset Name:"), mNameEdit);
+
+        mDescEdit = new QLineEdit(initialDesc);
+        mDescEdit->setPlaceholderText(tr("Optional description / budget notes..."));
+        metaForm->addRow(tr("Description:"), mDescEdit);
+        layout->addLayout(metaForm);
+
+        QGridLayout* grid = new QGridLayout;
+        grid->setHorizontalSpacing(6);
+        grid->setVerticalSpacing(6);
+        grid->addWidget(new QLabel(tr("<b>Mode</b>")), 0, 0);
+        grid->addWidget(new QLabel(tr("<b>Active Slot</b>")), 0, 1);
+        grid->addWidget(new QLabel(tr("<b>Fast Model</b>")), 0, 2);
+        grid->addWidget(new QLabel(tr("<b>Better Model</b>")), 0, 3);
+
+        const QStringList modes = {
+            QStringLiteral("append"),
+            QStringLiteral("compose"),
+            QStringLiteral("design"),
+            QStringLiteral("generate")
+        };
+
+        auto makeModelPicker = [&](const QString& initId, QComboBox*& outCombo) {
+            QWidget* w = new QWidget;
+            QHBoxLayout* h = new QHBoxLayout(w);
+            h->setContentsMargins(0, 0, 0, 0);
+            h->setSpacing(3);
+
+            outCombo = new QComboBox;
+            outCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+            outCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+            outCombo->setMinimumContentsLength(14);
+            outCombo->setEditable(true);
+            outCombo->setInsertPolicy(QComboBox::NoInsert);
+            fillOpenRouterCombo(outCombo, mModels, initId);
+            h->addWidget(outCombo, 1);
+
+            QPushButton* browseBtn = new QPushButton(QStringLiteral("..."));
+            browseBtn->setFixedWidth(26);
+            browseBtn->setEnabled(!mModels.isEmpty());
+            browseBtn->setToolTip(tr("Browse OpenRouter models..."));
+            connect(browseBtn, &QPushButton::clicked, this, [this, outCombo]() {
+                OpenRouterBrowserDialog dlg(mModels, this);
+                if (dlg.exec() == QDialog::Accepted) {
+                    const QString id = dlg.selectedModelId();
+                    if (!id.isEmpty()) {
+                        int idx = outCombo->findData(id);
+                        outCombo->setCurrentIndex(idx);
+                        if (idx < 0) outCombo->setEditText(id);
+                    }
+                }
+            });
+            h->addWidget(browseBtn);
+            return w;
+        };
+
+        for (int i = 0; i < modes.size(); ++i) {
+            const QString& m = modes[i];
+            const int row = i + 1;
+
+            QLabel* modeLbl = new QLabel(m.left(1).toUpper() + m.mid(1));
+            modeLbl->setStyleSheet("font-weight: bold;");
+            grid->addWidget(modeLbl, row, 0);
+
+            QComboBox* slotCombo = new QComboBox;
+            slotCombo->addItem(tr("Fast"), 0);
+            slotCombo->addItem(tr("Better"), 1);
+            slotCombo->addItem(tr("Global"), -1);
+            grid->addWidget(slotCombo, row, 1);
+
+            QComboBox* fastCombo = nullptr;
+            QComboBox* betterCombo = nullptr;
+            grid->addWidget(makeModelPicker(QStringLiteral("openai/gpt-6-luna"), fastCombo), row, 2);
+            grid->addWidget(makeModelPicker(QStringLiteral("openai/gpt-6.1-sol"), betterCombo), row, 3);
+
+            mRows.insert(m, { slotCombo, fastCombo, betterCombo });
+        }
+        grid->setColumnStretch(2, 1);
+        grid->setColumnStretch(3, 1);
+        layout->addLayout(grid);
+
+        loadModesJson(initialModesJson);
+
+        QHBoxLayout* btnLayout = new QHBoxLayout;
+        QPushButton* captureBtn = new QPushButton(tr("Capture Current Modes"));
+        captureBtn->setToolTip(tr("Fill all 4 mode rows from the current X-Append tab state"));
+        connect(captureBtn, &QPushButton::clicked, this, [this]() {
+            loadModesJson(mCapturedModesJson);
+        });
+        btnLayout->addWidget(captureBtn);
+
+        QPushButton* restoreBtn = new QPushButton(tr("Restore Built-in Presets"));
+        restoreBtn->setToolTip(tr("Restore the benchmark-tuned Budget, Balanced, Audacious, and Speed / Live presets"));
+        connect(restoreBtn, &QPushButton::clicked, this, [this]() {
+            if (QMessageBox::question(
+                    this,
+                    tr("Restore Built-in Presets"),
+                    tr("Restore the 4 benchmark-tuned built-in presets (Budget, Balanced, Audacious, Speed / Live)?\n"
+                       "Any custom presets with different names will be kept."),
+                    QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes) {
+                done(RestoreBuiltInsResult);
+            }
+        });
+        btnLayout->addWidget(restoreBtn);
+
+        btnLayout->addStretch();
+
+        QPushButton* cancelBtn = new QPushButton(tr("Cancel"));
+        QPushButton* saveBtn = new QPushButton(tr("Save Preset"));
+        saveBtn->setDefault(true);
+        connect(cancelBtn, &QPushButton::clicked, this, &QDialog::reject);
+        connect(saveBtn, &QPushButton::clicked, this, [this]() {
+            if (mNameEdit->text().trimmed().isEmpty()) {
+                QMessageBox::warning(this, tr("Missing Name"), tr("Please enter a preset name."));
+                mNameEdit->setFocus();
+                return;
+            }
+            accept();
+        });
+        btnLayout->addWidget(cancelBtn);
+        btnLayout->addWidget(saveBtn);
+        layout->addLayout(btnLayout);
+    }
+
+    QString presetName() const { return mNameEdit->text().trimmed(); }
+    QString presetDescription() const { return mDescEdit->text().trimmed(); }
+
+    QJsonObject modesJson() const {
+        QJsonObject out;
+        for (auto it = mRows.constBegin(); it != mRows.constEnd(); ++it) {
+            QJsonObject mObj;
+            mObj["active_slot"] = it.value().slotCombo->currentData().toInt();
+            QString fastId = comboModelId(it.value().fastCombo);
+            QString betterId = comboModelId(it.value().betterCombo);
+            if (fastId.isEmpty()) fastId = QStringLiteral("openai/gpt-6-luna");
+            if (betterId.isEmpty()) betterId = QStringLiteral("openai/gpt-6.1-sol");
+            mObj["fast_model"] = fastId;
+            mObj["better_model"] = betterId;
+            out[it.key()] = mObj;
+        }
+        return out;
+    }
+
+private:
+    struct ModeRowWidgets {
+        QComboBox* slotCombo = nullptr;
+        QComboBox* fastCombo = nullptr;
+        QComboBox* betterCombo = nullptr;
+    };
+
+    void loadModesJson(const QJsonObject& modesObj) {
+        for (auto it = mRows.begin(); it != mRows.end(); ++it) {
+            const QJsonObject mObj = modesObj.value(it.key()).toObject();
+            const int slot = mObj.value("active_slot").toInt(0);
+            int slotIdx = it.value().slotCombo->findData((slot == 0 || slot == 1 || slot == -1) ? slot : 0);
+            if (slotIdx >= 0) it.value().slotCombo->setCurrentIndex(slotIdx);
+
+            auto applyComboId = [](QComboBox* combo, const QString& id) {
+                if (id.isEmpty()) return;
+                int idx = combo->findData(id);
+                combo->setCurrentIndex(idx);
+                if (idx < 0) combo->setEditText(id);
+            };
+            applyComboId(it.value().fastCombo, mObj.value("fast_model").toString().trimmed());
+            applyComboId(it.value().betterCombo, mObj.value("better_model").toString().trimmed());
+        }
+    }
+
+    QJsonArray mModels;
+    QJsonObject mCapturedModesJson;
+    QLineEdit* mNameEdit = nullptr;
+    QLineEdit* mDescEdit = nullptr;
+    QMap<QString, ModeRowWidgets> mRows;
+};
+
 // SystemMessageDialog removed — replaced by reusable openSysMessageEditor()
 
 AiAssistWidget::AiAssistWidget(PostWindow* postWindow, QWidget* parent)
@@ -592,15 +790,29 @@ AiAssistWidget::AiAssistWidget(PostWindow* postWindow, QWidget* parent)
     connect(mStatusBtn, &QPushButton::clicked, this, &AiAssistWidget::onStatusClicked);
     row2->addWidget(mStatusBtn);
 
+    QVBoxLayout* queueCancelCol = new QVBoxLayout;
+    queueCancelCol->setContentsMargins(0, 0, 0, 0);
+    queueCancelCol->setSpacing(2);
+
+    mQueueBtn = new QPushButton(tr("Queue"));
+    mQueueBtn->setToolTip(tr("View active and queued prompts, their current status, and cancel individual queued items."));
+    mQueueBtn->setStyleSheet(
+        "QPushButton { background-color: #2c3e50; color: #bdc3c7; font-size: 9px; padding: 1px 8px; border-radius: 3px; border: 1px solid #444; }"
+        "QPushButton:hover { background-color: #34495e; color: white; }");
+    connect(mQueueBtn, &QPushButton::clicked, this, &AiAssistWidget::onQueueClicked);
+    queueCancelCol->addWidget(mQueueBtn);
+
     mCancelBtn = new QPushButton(tr("Cancel"));
-    mCancelBtn->setToolTip(tr("Cancel the currently running AI prompt or queued requests."));
+    mCancelBtn->setToolTip(tr("Cancel the currently running AI prompt and clear all queued requests."));
     mCancelBtn->setEnabled(false);
     mCancelBtn->setStyleSheet(
         "QPushButton { background-color: #c0392b; color: white; font-weight: bold; font-size: 10px; padding: 2px 8px; border-radius: 3px; border: none; }"
         "QPushButton:hover { background-color: #e74c3c; }"
         "QPushButton:disabled { background-color: transparent; color: #555; border: 1px solid #444; font-weight: normal; }");
     connect(mCancelBtn, &QPushButton::clicked, this, &AiAssistWidget::onCancelClicked);
-    row2->addWidget(mCancelBtn);
+    queueCancelCol->addWidget(mCancelBtn);
+
+    row2->addLayout(queueCancelCol);
 
     mainLayout->addLayout(row2);
 
@@ -806,6 +1018,29 @@ void AiAssistWidget::saveOpenRouterDefaults() {
         xModesObj[it.key()] = mObj;
     }
     obj["x_append_modes"] = xModesObj;
+    obj["active_x_preset"] = mActiveXPresetName;
+
+    QJsonArray presetsArr;
+    for (const XAppendPreset& preset : mXAppendPresets) {
+        QJsonObject pObj;
+        pObj["name"] = preset.name;
+        pObj["description"] = preset.description;
+        pObj["lean_prompt"] = preset.leanPrompt;
+        pObj["use_kb"] = preset.useKb;
+        QJsonObject pModesObj;
+        for (const QString& mode : { QStringLiteral("append"), QStringLiteral("compose"),
+                                     QStringLiteral("design"), QStringLiteral("generate") }) {
+            const XAppendPresetModeConfig cfg = preset.modes.value(mode);
+            QJsonObject mcObj;
+            mcObj["fast_model"] = cfg.fastModel;
+            mcObj["better_model"] = cfg.betterModel;
+            mcObj["active_slot"] = cfg.activeSlot;
+            pModesObj[mode] = mcObj;
+        }
+        pObj["modes"] = pModesObj;
+        presetsArr.append(pObj);
+    }
+    obj["x_append_presets"] = presetsArr;
 
     QFile f(filePath);
     if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -819,11 +1054,18 @@ void AiAssistWidget::loadOpenRouterDefaults() {
     QString filePath = scriptDir.filePath("openrouter_slots.json");
 
     QFile f(filePath);
-    if (!f.exists() || !f.open(QIODevice::ReadOnly | QIODevice::Text))
+    if (!f.exists() || !f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        initDefaultXAppendPresets();
+        applyXAppendPreset(QStringLiteral("Balanced"), /*logChange=*/false, /*saveDefaults=*/false);
         return;
+    }
 
     QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
-    if (!doc.isObject()) return;
+    if (!doc.isObject()) {
+        initDefaultXAppendPresets();
+        applyXAppendPreset(QStringLiteral("Balanced"), /*logChange=*/false, /*saveDefaults=*/false);
+        return;
+    }
     QJsonObject obj = doc.object();
 
     QString fast = obj["fast_model"].toString().trimmed();
@@ -831,7 +1073,8 @@ void AiAssistWidget::loadOpenRouterDefaults() {
     if (!fast.isEmpty()) mOpenRouterFastModel = fast;
     if (!better.isEmpty()) mOpenRouterBetterModel = better;
 
-    if (obj.contains("x_append_modes") && obj["x_append_modes"].isObject()) {
+    const bool hasModes = obj.contains("x_append_modes") && obj["x_append_modes"].isObject();
+    if (hasModes) {
         const QJsonObject xModesObj = obj["x_append_modes"].toObject();
         for (const QString& mode : { QStringLiteral("append"), QStringLiteral("compose"),
                                      QStringLiteral("design"), QStringLiteral("generate") }) {
@@ -845,6 +1088,50 @@ void AiAssistWidget::loadOpenRouterDefaults() {
             const int slot = mObj["active_slot"].toInt(-1);
             ov.activeSlot = (slot == 0 || slot == 1) ? slot : -1;
         }
+    }
+
+    mXAppendPresets.clear();
+    if (obj.contains("x_append_presets") && obj["x_append_presets"].isArray()) {
+        const QJsonArray arr = obj["x_append_presets"].toArray();
+        for (const QJsonValue& val : arr) {
+            if (!val.isObject()) continue;
+            const QJsonObject pObj = val.toObject();
+            const QString pName = pObj["name"].toString().trimmed();
+            if (pName.isEmpty()) continue;
+            XAppendPreset preset;
+            preset.name = pName;
+            preset.description = pObj["description"].toString().trimmed();
+            preset.leanPrompt = pObj.contains("lean_prompt")
+                ? pObj["lean_prompt"].toBool(false)
+                : pName.contains(QStringLiteral("(Lean"), Qt::CaseInsensitive);
+            preset.useKb = pObj.contains("use_kb")
+                ? pObj["use_kb"].toBool(true)
+                : !pName.contains(QStringLiteral("No KB"), Qt::CaseInsensitive);
+            const QJsonObject pModesObj = pObj["modes"].toObject();
+            for (const QString& mode : { QStringLiteral("append"), QStringLiteral("compose"),
+                                         QStringLiteral("design"), QStringLiteral("generate") }) {
+                const QJsonObject mcObj = pModesObj[mode].toObject();
+                XAppendPresetModeConfig cfg;
+                const QString mf = mcObj["fast_model"].toString().trimmed();
+                const QString mb = mcObj["better_model"].toString().trimmed();
+                if (!mf.isEmpty()) cfg.fastModel = mf;
+                if (!mb.isEmpty()) cfg.betterModel = mb;
+                const int slot = mcObj["active_slot"].toInt(0);
+                cfg.activeSlot = (slot == 0 || slot == 1 || slot == -1) ? slot : 0;
+                preset.modes.insert(mode, cfg);
+            }
+            mXAppendPresets.append(preset);
+        }
+    }
+    if (mXAppendPresets.isEmpty()) {
+        initDefaultXAppendPresets();
+    }
+
+    mActiveXPresetName = obj["active_x_preset"].toString().trimmed();
+    if (!hasModes && !mActiveXPresetName.isEmpty()) {
+        applyXAppendPreset(mActiveXPresetName, /*logChange=*/false, /*saveDefaults=*/false);
+    } else {
+        syncXPresetComboToCurrentModes();
     }
 }
 
@@ -1478,6 +1765,7 @@ void AiAssistWidget::saveSessionFor(Document* doc) {
         xModeModelsObj[it.key()] = mObj;
     }
     session["x_append_mode_models"] = xModeModelsObj;
+    session["x_append_active_preset"] = mActiveXPresetName;
     session["composition_state"] = mCompositionState;
     session["learn_history"] = mLearnHistory->toPlainText();
     session["learn_chat_history"] = mLearnChatHistory;
@@ -1614,6 +1902,10 @@ void AiAssistWidget::restoreSessionFor(const QString& filePath, bool forceNavRes
             ov.activeSlot = (slot == 0 || slot == 1) ? slot : -1;
         }
         updateAllXModeModelUi();
+        if (session.contains("x_append_active_preset")) {
+            mActiveXPresetName = session["x_append_active_preset"].toString().trimmed();
+        }
+        syncXPresetComboToCurrentModes();
     }
     mCompositionState = session["composition_state"].toString();
     mLearnHistory->setPlainText(session["learn_history"].toString());
@@ -2384,6 +2676,22 @@ QWidget* AiAssistWidget::createAppendTab() {
     mDictMicRefreshBtn->setToolTip(tr("Refresh microphone input list"));
     connect(mDictMicRefreshBtn, &QPushButton::clicked, this, &AiAssistWidget::refreshAudioInputDevices);
     micRow->addWidget(mDictMicRefreshBtn);
+
+    QLabel* nrLbl = new QLabel(tr("NR:"));
+    nrLbl->setStyleSheet("QLabel { font-size: 9px; color: #bbb; margin-left: 4px; }");
+    micRow->addWidget(nrLbl);
+
+    mDictNrCombo = new QComboBox;
+    mDictNrCombo->addItem(tr("Concert (AI)"), QStringLiteral("concert"));
+    mDictNrCombo->addItem(tr("Studio (AI)"), QStringLiteral("studio"));
+    mDictNrCombo->addItem(tr("Off"), QStringLiteral("off"));
+    mDictNrCombo->setCurrentIndex(0);
+    mDictNrCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    mDictNrCombo->setToolTip(tr("Live AI speech noise reduction (GTCRN neural denoiser + high-pass + Silero VAD) to suppress loudspeaker playback & audience noise"));
+    connect(mDictNrCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() {
+        onNoiseReductionChanged(mDictNrCombo);
+    });
+    micRow->addWidget(mDictNrCombo);
     layout->addLayout(micRow);
 
     // --- Auto-Append Activity Log ---
@@ -2425,6 +2733,49 @@ QWidget* AiAssistWidget::createCrossAppendTab() {
     mXPrompt->setMinimumHeight(60);
     mXPrompt->setPlaceholderText(tr("Speak or type — routed through the selected mode..."));
     layout->addWidget(mXPrompt, 1);
+
+    // --- X-Append Model Presets bar (Budget / Balanced / Audacious / Speed / Custom) ---
+    QHBoxLayout* presetRow = new QHBoxLayout;
+    presetRow->setContentsMargins(0, 2, 0, 2);
+    presetRow->setSpacing(4);
+
+    QLabel* presetLbl = new QLabel(tr("Preset:"));
+    presetLbl->setStyleSheet("font-weight: bold; font-size: 11px;");
+    presetLbl->setToolTip(tr("Select a preset to configure Fast/Better models and active slots across all 4 X-Append modes at once."));
+    presetRow->addWidget(presetLbl);
+
+    mXPresetCombo = new QComboBox;
+    mXPresetCombo->setObjectName(QStringLiteral("xAppendPresetCombo"));
+    mXPresetCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    mXPresetCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    mXPresetCombo->setMinimumContentsLength(10);
+    connect(mXPresetCombo, QOverload<int>::of(&QComboBox::activated),
+            this, &AiAssistWidget::onXPresetComboActivated);
+    presetRow->addWidget(mXPresetCombo, 1);
+
+    const QString presetBtnStyle = "QPushButton { padding: 2px 6px; font-size: 10px; }";
+    mXPresetNewBtn = new QPushButton(tr("New..."));
+    mXPresetNewBtn->setObjectName(QStringLiteral("xAppendPresetNewBtn"));
+    mXPresetNewBtn->setStyleSheet(presetBtnStyle);
+    mXPresetNewBtn->setToolTip(tr("Create a new X-Append preset (capturing the current 4-mode setup or picking custom models)"));
+    connect(mXPresetNewBtn, &QPushButton::clicked, this, &AiAssistWidget::onXPresetNewClicked);
+    presetRow->addWidget(mXPresetNewBtn);
+
+    mXPresetEditBtn = new QPushButton(tr("Edit..."));
+    mXPresetEditBtn->setObjectName(QStringLiteral("xAppendPresetEditBtn"));
+    mXPresetEditBtn->setStyleSheet(presetBtnStyle);
+    mXPresetEditBtn->setToolTip(tr("Edit the selected X-Append preset's per-mode Fast/Better models and active slots"));
+    connect(mXPresetEditBtn, &QPushButton::clicked, this, &AiAssistWidget::onXPresetEditClicked);
+    presetRow->addWidget(mXPresetEditBtn);
+
+    mXPresetDeleteBtn = new QPushButton(tr("Del"));
+    mXPresetDeleteBtn->setObjectName(QStringLiteral("xAppendPresetDeleteBtn"));
+    mXPresetDeleteBtn->setStyleSheet(presetBtnStyle);
+    mXPresetDeleteBtn->setToolTip(tr("Delete the selected X-Append preset"));
+    connect(mXPresetDeleteBtn, &QPushButton::clicked, this, &AiAssistWidget::onXPresetDeleteClicked);
+    presetRow->addWidget(mXPresetDeleteBtn);
+
+    layout->addLayout(presetRow);
 
     // --- Validation buttons (Send / RAG with "P" presets) + mode selection ---
     // Grid columns: 0 = row label, 1..4 = Append / Compose / Design / Generate.
@@ -2504,6 +2855,7 @@ QWidget* AiAssistWidget::createCrossAppendTab() {
         modeGrid->setColumnStretch(c, 1);
 
     updateAllXModeModelUi();
+    syncXPresetComboToCurrentModes();
 
     layout->addLayout(modeGrid);
 
@@ -2515,11 +2867,13 @@ QWidget* AiAssistWidget::createCrossAppendTab() {
     mXUseKbCheck = new QCheckBox(tr("Use KB"));
     mXUseKbCheck->setChecked(true);
     mXUseKbCheck->setToolTip(tr("Include knowledge base RAG context in the prompt"));
+    connect(mXUseKbCheck, &QCheckBox::toggled, this, [this](bool) { onXCheckboxPresetSync(); });
     btnRow->addWidget(mXUseKbCheck);
 
     mXLeanPromptCheck = new QCheckBox(tr("Lean Prompt"));
     mXLeanPromptCheck->setChecked(false);
     mXLeanPromptCheck->setToolTip(tr("Use a single-step lean prompt for Compose, Design, and Generate (skipping the separate Plan step, like Append mode). Does not affect original prompts or other tabs."));
+    connect(mXLeanPromptCheck, &QCheckBox::toggled, this, [this](bool) { onXCheckboxPresetSync(); });
     btnRow->addWidget(mXLeanPromptCheck);
 
     mXAutoSwitchCheck = new QCheckBox(tr("Auto Switch Case"));
@@ -2657,6 +3011,22 @@ QWidget* AiAssistWidget::createCrossAppendTab() {
     connect(mXDictMicRefreshBtn, &QPushButton::clicked, this, &AiAssistWidget::refreshAudioInputDevices);
     devRow->addWidget(mXDictMicRefreshBtn);
 
+    QLabel* xNrLbl = new QLabel(tr("NR:"));
+    xNrLbl->setStyleSheet("QLabel { font-size: 9px; color: #bbb; margin-left: 4px; }");
+    devRow->addWidget(xNrLbl);
+
+    mXDictNrCombo = new QComboBox;
+    mXDictNrCombo->addItem(tr("Concert (AI)"), QStringLiteral("concert"));
+    mXDictNrCombo->addItem(tr("Studio (AI)"), QStringLiteral("studio"));
+    mXDictNrCombo->addItem(tr("Off"), QStringLiteral("off"));
+    mXDictNrCombo->setCurrentIndex(0);
+    mXDictNrCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    mXDictNrCombo->setToolTip(tr("Live AI speech noise reduction (GTCRN neural denoiser + high-pass + Silero VAD) to suppress loudspeaker playback & audience noise"));
+    connect(mXDictNrCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() {
+        onNoiseReductionChanged(mXDictNrCombo);
+    });
+    devRow->addWidget(mXDictNrCombo);
+
     QLabel* xMidiLbl = new QLabel(tr("Design MIDI:"));
     xMidiLbl->setStyleSheet("QLabel { font-size: 9px; color: #bbb; margin-left: 4px; }");
     devRow->addWidget(xMidiLbl);
@@ -2712,6 +3082,13 @@ QWidget* AiAssistWidget::createCrossAppendTab() {
         startValidationServer();
     });
     valRow->addWidget(mValServerRestartBtn);
+
+    mXComposeFailsafeTimerLabel = new QLabel;
+    mXComposeFailsafeTimerLabel->setVisible(false);
+    mXComposeFailsafeTimerLabel->setStyleSheet(
+        "QLabel { background-color: #4a235a; color: #f8c471; padding: 1px 6px; border-radius: 3px; font-size: 9px; font-weight: bold; }");
+    mXComposeFailsafeTimerLabel->setToolTip(tr("Regressive countdown showing remaining fixed-length duration of the active Compose failsafe score"));
+    valRow->addWidget(mXComposeFailsafeTimerLabel);
 
     layout->addWidget(valBar);
 
@@ -2993,21 +3370,318 @@ void AiAssistWidget::setProcessingState(bool processing) {
 }
 
 void AiAssistWidget::updateCancelButtonState() {
-    if (!mCancelBtn) return;
-    const bool active = mDaemonBusy
-                     || (mCurrentProcess != nullptr)
-                     || mValidationBusy
-                     || mXErrorCheckInFlight
-                     || mWaitingForErrorCheck
-                     || !mAppendQueue.isEmpty()
-                     || !mXAppendQueue.isEmpty();
-    mCancelBtn->setEnabled(active);
+    const bool inFlight = mDaemonBusy
+                       || (mCurrentProcess != nullptr)
+                       || mValidationBusy
+                       || mXFallbackInFlight
+                       || mXErrorCheckInFlight
+                       || mWaitingForErrorCheck;
+    const int queuedCount = mAppendQueue.size() + mXAppendQueue.size();
+    const bool active = inFlight || (queuedCount > 0);
+    if (mCancelBtn) {
+        mCancelBtn->setEnabled(active);
+    }
+    if (mQueueBtn) {
+        if (queuedCount > 0) {
+            mQueueBtn->setText(tr("Queue (%1)").arg(queuedCount));
+            mQueueBtn->setStyleSheet(
+                "QPushButton { background-color: #1b4f72; color: #aed6f1; font-weight: bold; font-size: 9px; padding: 1px 8px; border-radius: 3px; border: 1px solid #2e86c1; }"
+                "QPushButton:hover { background-color: #2874a6; color: white; }");
+        } else if (inFlight) {
+            mQueueBtn->setText(tr("Queue (1*)"));
+            mQueueBtn->setStyleSheet(
+                "QPushButton { background-color: #145a32; color: #abebc6; font-weight: bold; font-size: 9px; padding: 1px 8px; border-radius: 3px; border: 1px solid #27ae60; }"
+                "QPushButton:hover { background-color: #1e8449; color: white; }");
+        } else {
+            mQueueBtn->setText(tr("Queue"));
+            mQueueBtn->setStyleSheet(
+                "QPushButton { background-color: #2c3e50; color: #bdc3c7; font-size: 9px; padding: 1px 8px; border-radius: 3px; border: 1px solid #444; }"
+                "QPushButton:hover { background-color: #34495e; color: white; }");
+        }
+    }
+}
+
+void AiAssistWidget::cancelActivePromptOnly() {
+    const bool inFlight = mDaemonBusy
+        || (mCurrentProcess != nullptr)
+        || mValidationBusy
+        || mXFallbackInFlight
+        || mXErrorCheckInFlight
+        || mWaitingForErrorCheck;
+    if (!inFlight) return;
+
+    const int cancelledReqId = mActiveRequestId;
+    mActiveRequestId = 0;
+    mCurrentCallback = nullptr;
+    mDaemonBusy = false;
+    mXFallbackInFlight = false;
+
+    if (mErrorCheckTimer) mErrorCheckTimer->stop();
+    if (mXPostErrorFixTimer) mXPostErrorFixTimer->stop();
+    mWaitingForErrorCheck = false;
+    mXErrorCheckInFlight = false;
+    mXCurrentCandidateCode.clear();
+    mXLastInsertedChunk.clear();
+    mXLastNavEntryId = 0;
+    mXLastNavDoc = nullptr;
+    mRagFallbackCode.clear();
+    mPendingFallbackMode.clear();
+
+    clearActiveStreamPreview();
+    finishXPromptTimer(QStringLiteral("#e67e22"));
+
+    if (mValidationBusy) {
+        mValidationBusy = false;
+        mValidationCallback = nullptr;
+        if (mValidationTimeoutTimer) mValidationTimeoutTimer->stop();
+    }
+    if (mCurrentProcess) {
+        QProcess* proc = mCurrentProcess;
+        mCurrentProcess = nullptr;
+        proc->disconnect(this);
+        proc->kill();
+        proc->deleteLater();
+    }
+    if (mDaemonProcess && mDaemonReady) {
+        QJsonObject cancelCmd;
+        cancelCmd["command"] = QStringLiteral("cancel");
+        if (cancelledReqId != 0) cancelCmd["request_id"] = cancelledReqId;
+        mDaemonProcess->write(QJsonDocument(cancelCmd).toJson(QJsonDocument::Compact) + "\n");
+    }
+
+    if (mXAutoAppendLog) {
+        mXAutoAppendLog->append(QStringLiteral("<span style='color:#e67e22;'>[QUEUE]</span> Active prompt cancelled — continuing remaining queue..."));
+    }
+    setProcessingState(false);
+    updateCancelButtonState();
+    processAppendQueue();
+    processXAppendQueue();
+}
+
+void AiAssistWidget::onQueueClicked() {
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("Prompt Queue & Status"));
+    dlg.resize(620, 380);
+
+    QVBoxLayout* root = new QVBoxLayout(&dlg);
+    root->setContentsMargins(10, 10, 10, 10);
+    root->setSpacing(6);
+
+    QLabel* headerLbl = new QLabel(&dlg);
+    headerLbl->setStyleSheet("QLabel { font-weight: bold; color: #ddd; font-size: 11px; }");
+    root->addWidget(headerLbl);
+
+    QScrollArea* scroll = new QScrollArea(&dlg);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::StyledPanel);
+    QWidget* listContainer = new QWidget;
+    QVBoxLayout* listLayout = new QVBoxLayout(listContainer);
+    listLayout->setContentsMargins(6, 6, 6, 6);
+    listLayout->setSpacing(4);
+    listLayout->addStretch();
+    scroll->setWidget(listContainer);
+    root->addWidget(scroll, 1);
+
+    QHBoxLayout* btnRow = new QHBoxLayout;
+    QPushButton* clearQueuedBtn = new QPushButton(tr("Clear Queued"), &dlg);
+    clearQueuedBtn->setToolTip(tr("Remove all pending prompts from the queue while letting the active prompt finish."));
+    QPushButton* cancelAllBtn = new QPushButton(tr("Cancel All"), &dlg);
+    cancelAllBtn->setStyleSheet("QPushButton { background-color: #c0392b; color: white; font-weight: bold; padding: 3px 10px; border-radius: 3px; }");
+    QPushButton* closeBtn = new QPushButton(tr("Close"), &dlg);
+    btnRow->addWidget(clearQueuedBtn);
+    btnRow->addWidget(cancelAllBtn);
+    btnRow->addStretch();
+    btnRow->addWidget(closeBtn);
+    root->addLayout(btnRow);
+
+    auto rebuildList = [this, headerLbl, listLayout, clearQueuedBtn, cancelAllBtn]() {
+        while (listLayout->count() > 0) {
+            QLayoutItem* item = listLayout->takeAt(0);
+            if (item->widget()) item->widget()->deleteLater();
+            delete item;
+        }
+
+        const bool inFlight = mDaemonBusy || (mCurrentProcess != nullptr) || mValidationBusy
+                           || mXFallbackInFlight || mXErrorCheckInFlight || mWaitingForErrorCheck;
+        const int totalQueued = mXAppendQueue.size() + mAppendQueue.size();
+        headerLbl->setText(tr("Active: %1  |  Queued: %2  (live view)")
+            .arg(inFlight ? 1 : 0).arg(totalQueued));
+        clearQueuedBtn->setEnabled(totalQueued > 0);
+        cancelAllBtn->setEnabled(inFlight || totalQueued > 0);
+
+        const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+
+        // 1. Active in-flight prompt
+        if (inFlight) {
+            QString statusText = tr("Running");
+            QString badgeColor = QStringLiteral("#2980b9");
+            if (mXFallbackInFlight) {
+                statusText = tr("Applying Fallback + Syncing State");
+                badgeColor = QStringLiteral("#d35400");
+            } else if (mValidationBusy) {
+                statusText = tr("Validating (Val Server)");
+                badgeColor = QStringLiteral("#8e44ad");
+            } else if (mXErrorCheckInFlight || mWaitingForErrorCheck) {
+                statusText = tr("Checking Main Server");
+                badgeColor = QStringLiteral("#16a085");
+            } else if (mFullStatusText.contains(QStringLiteral("Jev"), Qt::CaseInsensitive)) {
+                statusText = tr("Classifying (Jev)");
+                badgeColor = QStringLiteral("#1abc9c");
+            } else {
+                statusText = tr("Generating");
+            }
+
+            QString elapsedStr;
+            if (mXActivePromptStartMs > 0) {
+                double sec = qMax(0.0, (nowMs - mXActivePromptStartMs) / 1000.0);
+                elapsedStr = QString(" (%1s)").arg(sec, 0, 'f', 1);
+            }
+
+            QWidget* rowW = new QWidget;
+            rowW->setStyleSheet("QWidget { background-color: #1f2d3a; border: 1px solid #2e86c1; border-radius: 4px; }");
+            QHBoxLayout* rl = new QHBoxLayout(rowW);
+            rl->setContentsMargins(6, 4, 6, 4);
+            rl->setSpacing(6);
+
+            QLabel* badge = new QLabel(QString("ACTIVE · %1%2").arg(statusText, elapsedStr));
+            badge->setStyleSheet(QString("QLabel { background-color: %1; color: white; font-size: 9px; font-weight: bold; padding: 2px 6px; border-radius: 3px; border: none; }").arg(badgeColor));
+            rl->addWidget(badge);
+
+            QString activePrompt = !mXCurrentPrompt.trimmed().isEmpty() ? mXCurrentPrompt.trimmed() : mFullStatusText;
+            QString preview = activePrompt.simplified();
+            if (preview.length() > 90) preview = preview.left(90) + QStringLiteral("...");
+            QLabel* txt = new QLabel(preview);
+            txt->setToolTip(activePrompt);
+            txt->setStyleSheet("QLabel { color: #ecf0f1; font-size: 10px; border: none; }");
+            rl->addWidget(txt, 1);
+
+            QPushButton* cancelActiveBtn = new QPushButton(tr("Cancel Active"));
+            cancelActiveBtn->setStyleSheet("QPushButton { background-color: #922b21; color: white; font-size: 9px; padding: 2px 6px; border-radius: 3px; border: none; }"
+                                           "QPushButton:hover { background-color: #c0392b; }");
+            connect(cancelActiveBtn, &QPushButton::clicked, this, [this]() {
+                cancelActivePromptOnly();
+            });
+            rl->addWidget(cancelActiveBtn);
+            listLayout->addWidget(rowW);
+        }
+
+        // 2. Queued X-Append jobs
+        for (int i = 0; i < mXAppendQueue.size(); ++i) {
+            const XAppendJob& job = mXAppendQueue.at(i);
+            QWidget* rowW = new QWidget;
+            rowW->setStyleSheet("QWidget { background-color: #262626; border: 1px solid #3c3c3c; border-radius: 4px; }");
+            QHBoxLayout* rl = new QHBoxLayout(rowW);
+            rl->setContentsMargins(6, 4, 6, 4);
+            rl->setSpacing(6);
+
+            QString modeLabel = job.autoSwitch ? tr("AUTO") : job.mode.toUpper();
+            if (job.kind == XJobKind::ValidationRag) modeLabel += QStringLiteral(" RAG");
+            double waitSec = (job.enqueuedAtMs > 0) ? qMax(0.0, (nowMs - job.enqueuedAtMs) / 1000.0) : 0.0;
+            QLabel* badge = new QLabel(QString("#%1 · %2 · %3s").arg(i + 1).arg(modeLabel).arg(waitSec, 0, 'f', 0));
+            badge->setStyleSheet("QLabel { background-color: #34495e; color: #d5dbdb; font-size: 9px; font-weight: bold; padding: 2px 6px; border-radius: 3px; border: none; }");
+            rl->addWidget(badge);
+
+            QString preview = job.prompt.simplified();
+            if (preview.length() > 90) preview = preview.left(90) + QStringLiteral("...");
+            QLabel* txt = new QLabel(preview);
+            txt->setToolTip(job.prompt);
+            txt->setStyleSheet("QLabel { color: #dddddd; font-size: 10px; border: none; }");
+            rl->addWidget(txt, 1);
+
+            QPushButton* rmBtn = new QPushButton(QString::fromUtf8("\xE2\x9C\x96"));
+            rmBtn->setToolTip(tr("Remove this prompt from the queue"));
+            rmBtn->setFixedWidth(24);
+            rmBtn->setStyleSheet("QPushButton { background-color: #641e16; color: #f5b7b1; font-size: 9px; font-weight: bold; padding: 2px; border-radius: 3px; border: none; }"
+                                 "QPushButton:hover { background-color: #c0392b; color: white; }");
+            connect(rmBtn, &QPushButton::clicked, this, [this, i]() {
+                if (i >= 0 && i < mXAppendQueue.size()) {
+                    QString removedPrompt = mXAppendQueue.at(i).prompt.left(80);
+                    mXAppendQueue.removeAt(i);
+                    if (mXAutoAppendLog) {
+                        mXAutoAppendLog->append(QString("<span style='color:#e67e22;'>[QUEUE]</span> Cancelled queued prompt: <span style='color:#aaa;'>%1</span>")
+                            .arg(removedPrompt.toHtmlEscaped()));
+                    }
+                    updateCancelButtonState();
+                }
+            });
+            rl->addWidget(rmBtn);
+            listLayout->addWidget(rowW);
+        }
+
+        // 3. Queued classic Append jobs
+        for (int i = 0; i < mAppendQueue.size(); ++i) {
+            const QString& p = mAppendQueue.at(i);
+            QWidget* rowW = new QWidget;
+            rowW->setStyleSheet("QWidget { background-color: #262626; border: 1px solid #3c3c3c; border-radius: 4px; }");
+            QHBoxLayout* rl = new QHBoxLayout(rowW);
+            rl->setContentsMargins(6, 4, 6, 4);
+            rl->setSpacing(6);
+
+            QLabel* badge = new QLabel(QString("APPEND #%1").arg(i + 1));
+            badge->setStyleSheet("QLabel { background-color: #2c3e50; color: #aed6f1; font-size: 9px; font-weight: bold; padding: 2px 6px; border-radius: 3px; border: none; }");
+            rl->addWidget(badge);
+
+            QString preview = p.simplified();
+            if (preview.length() > 90) preview = preview.left(90) + QStringLiteral("...");
+            QLabel* txt = new QLabel(preview);
+            txt->setToolTip(p);
+            txt->setStyleSheet("QLabel { color: #dddddd; font-size: 10px; border: none; }");
+            rl->addWidget(txt, 1);
+
+            QPushButton* rmBtn = new QPushButton(QString::fromUtf8("\xE2\x9C\x96"));
+            rmBtn->setToolTip(tr("Remove this Append prompt from the queue"));
+            rmBtn->setFixedWidth(24);
+            rmBtn->setStyleSheet("QPushButton { background-color: #641e16; color: #f5b7b1; font-size: 9px; font-weight: bold; padding: 2px; border-radius: 3px; border: none; }"
+                                 "QPushButton:hover { background-color: #c0392b; color: white; }");
+            connect(rmBtn, &QPushButton::clicked, this, [this, i]() {
+                if (i >= 0 && i < mAppendQueue.size()) {
+                    mAppendQueue.removeAt(i);
+                    updateCancelButtonState();
+                }
+            });
+            rl->addWidget(rmBtn);
+            listLayout->addWidget(rowW);
+        }
+
+        if (!inFlight && totalQueued == 0) {
+            QLabel* emptyLbl = new QLabel(tr("No active or queued prompts."));
+            emptyLbl->setAlignment(Qt::AlignCenter);
+            emptyLbl->setStyleSheet("QLabel { color: #7f8c8d; font-style: italic; padding: 20px; }");
+            listLayout->addWidget(emptyLbl);
+        }
+        listLayout->addStretch();
+    };
+
+    connect(clearQueuedBtn, &QPushButton::clicked, this, [this, &rebuildList]() {
+        const int dropped = mXAppendQueue.size() + mAppendQueue.size();
+        mXAppendQueue.clear();
+        mAppendQueue.clear();
+        if (dropped > 0 && mXAutoAppendLog) {
+            mXAutoAppendLog->append(QString("<span style='color:#e67e22;'>[QUEUE]</span> Cleared %1 queued prompt(s) (active prompt continues).").arg(dropped));
+        }
+        updateCancelButtonState();
+        rebuildList();
+    });
+    connect(cancelAllBtn, &QPushButton::clicked, this, [this, &rebuildList]() {
+        onCancelClicked();
+        rebuildList();
+    });
+    connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+
+    rebuildList();
+    QTimer refreshTimer(&dlg);
+    refreshTimer.setInterval(500);
+    connect(&refreshTimer, &QTimer::timeout, &dlg, rebuildList);
+    refreshTimer.start();
+
+    dlg.exec();
 }
 
 void AiAssistWidget::onCancelClicked() {
     const bool hasActiveWork = mDaemonBusy
         || (mCurrentProcess != nullptr)
         || mValidationBusy
+        || mXFallbackInFlight
         || mXErrorCheckInFlight
         || mWaitingForErrorCheck
         || !mAppendQueue.isEmpty()
@@ -3021,6 +3695,7 @@ void AiAssistWidget::onCancelClicked() {
     mActiveRequestId = 0;
     mCurrentCallback = nullptr;
     mDaemonBusy = false;
+    mXFallbackInFlight = false;
 
     mAppendQueue.clear();
     mXAppendQueue.clear();
@@ -3146,14 +3821,8 @@ void AiAssistWidget::updateBootLoadingState(const QString& statusDetail) {
     }
 
     if (mTabWidget) {
-        if (loading) {
-            auto* effect = qobject_cast<QGraphicsOpacityEffect*>(mTabWidget->graphicsEffect());
-            if (!effect) {
-                effect = new QGraphicsOpacityEffect(mTabWidget);
-                mTabWidget->setGraphicsEffect(effect);
-            }
-            effect->setOpacity(0.55);
-        } else if (mTabWidget->graphicsEffect()) {
+        mTabWidget->setEnabled(!loading);
+        if (mTabWidget->graphicsEffect()) {
             mTabWidget->setGraphicsEffect(nullptr);
         }
     }
@@ -3224,7 +3893,9 @@ void AiAssistWidget::updateLiveDictationPartial(const QString& partialText) {
     if (cleaned.isEmpty())
         return;
 
-    const bool isCrossAppend = (mTabWidget && mTabWidget->tabText(mTabWidget->currentIndex()) == tr("X-Append"));
+    const bool isCrossAppend = mDictating
+        ? mDictationTargetIsXAppend
+        : (mTabWidget && mTabWidget->tabText(mTabWidget->currentIndex()) == tr("X-Append"));
     QPlainTextEdit* target = isCrossAppend ? mXPrompt : mAppendPrompt;
     if (!target)
         return;
@@ -3523,7 +4194,9 @@ void AiAssistWidget::handleDaemonResponse(const QByteArray& jsonLine) {
             if (block.trimmed().isEmpty()) return;
             mLastDictationBlock = block;
             
-            bool isCrossAppend = (mTabWidget->tabText(mTabWidget->currentIndex()) == tr("X-Append"));
+            bool isCrossAppend = mDictating
+                ? mDictationTargetIsXAppend
+                : (mTabWidget && mTabWidget->tabText(mTabWidget->currentIndex()) == tr("X-Append"));
             
             if (isCrossAppend) {
                 ++mXDictationBlockIndex;
@@ -3599,21 +4272,60 @@ void AiAssistWidget::handleDaemonResponse(const QByteArray& jsonLine) {
                 const QString micMode = result["mic_mode"].toString();
                 const QString model = result["model"].toString();
                 const QString lang = result["language"].toString();
-                const QString msgHtml = QString("<span style='color:#5dade2;'>[STT ACTIVE]</span> Mic: <b>%1</b> (idx=%2, %3) | Model: %4 | Lang: %5")
+                const QString nrMode = result["noise_reduction"].toString(QStringLiteral("concert"));
+                const QString nrBackend = result["noise_reduction_backend"].toString();
+                const QString nrStr = nrBackend.isEmpty() ? nrMode : QString("%1/%2").arg(nrMode, nrBackend);
+                const QString msgHtml = QString("<span style='color:#5dade2;'>[STT ACTIVE]</span> Mic: <b>%1</b> (idx=%2, %3) | Model: %4 | Lang: %5 | NR: <b>%6</b>")
                     .arg(micName.toHtmlEscaped())
                     .arg(micIdx)
-                    .arg(micMode.toHtmlEscaped(), model.toHtmlEscaped(), (lang.isEmpty() ? QStringLiteral("auto") : lang).toHtmlEscaped());
+                    .arg(micMode.toHtmlEscaped(), model.toHtmlEscaped(), (lang.isEmpty() ? QStringLiteral("auto") : lang).toHtmlEscaped(), nrStr.toHtmlEscaped());
                 if (mXAutoAppendLog) mXAutoAppendLog->append(msgHtml);
                 if (mAutoAppendLog) mAutoAppendLog->append(msgHtml);
             }
-            mFullStatusText = tr("Listening...");
-            mStatusBtn->setText(mFullStatusText);
-            mStatusBtn->setStyleSheet("QPushButton { color: #ff4444; font-size: 10px; padding: 0px 4px; border: none; font-weight: bold; }");
+            if (mDictationMuted) {
+                mFullStatusText = tr("Dictation muted");
+                mStatusBtn->setText(mFullStatusText);
+                mStatusBtn->setStyleSheet("QPushButton { color: #f39c12; font-size: 10px; padding: 0px 4px; border: none; font-weight: bold; }");
+            } else {
+                mFullStatusText = tr("Listening...");
+                mStatusBtn->setText(mFullStatusText);
+                mStatusBtn->setStyleSheet("QPushButton { color: #ff4444; font-size: 10px; padding: 0px 4px; border: none; font-weight: bold; }");
+            }
             if (mDictationLoadingDialog) {
                 mDictationLoadingDialog->accept();
                 mDictationLoadingDialog->deleteLater();
                 mDictationLoadingDialog = nullptr;
             }
+            return;
+        }
+
+        if (type == "dictation_muted") {
+            const bool muted = result.value("muted").toBool(mDictationMuted);
+            mDictationMuted = muted;
+            if (mDictateMuteBtn && mDictateMuteBtn->isChecked() != muted) {
+                QSignalBlocker b(mDictateMuteBtn);
+                mDictateMuteBtn->setChecked(muted);
+            }
+            if (mXDictateMuteBtn && mXDictateMuteBtn->isChecked() != muted) {
+                QSignalBlocker b(mXDictateMuteBtn);
+                mXDictateMuteBtn->setChecked(muted);
+            }
+            if (mDictating) {
+                if (muted) {
+                    mFullStatusText = tr("Dictation muted");
+                    mStatusBtn->setText(mFullStatusText);
+                    mStatusBtn->setStyleSheet("QPushButton { color: #f39c12; font-size: 10px; padding: 0px 4px; border: none; font-weight: bold; }");
+                } else {
+                    mFullStatusText = tr("Listening...");
+                    mStatusBtn->setText(mFullStatusText);
+                    mStatusBtn->setStyleSheet("QPushButton { color: #ff4444; font-size: 10px; padding: 0px 4px; border: none; font-weight: bold; }");
+                }
+            }
+            return;
+        }
+
+        if (type == "dictation_preview_clear") {
+            clearLiveDictationPreview();
             return;
         }
 
@@ -3688,6 +4400,32 @@ void AiAssistWidget::handleDaemonResponse(const QByteArray& jsonLine) {
             appendStreamDelta(result["target"].toString(),
                               result.value("request_id").toInt(0),
                               result["delta"].toString());
+            return;
+        }
+
+        if (type == "stage_progress") {
+            const int reqId = result.value("request_id").toInt(0);
+            if (mActiveRequestId != 0 && reqId != 0 && reqId != mActiveRequestId)
+                return;
+            const QString stage = result["stage"].toString();
+            const QString msg = result["message"].toString();
+            if (!msg.isEmpty()) {
+                mFullStatusText = msg;
+                if (mStatusBtn) {
+                    mStatusBtn->setText(msg.length() > 45 ? (msg.left(45) + QStringLiteral("...")) : msg);
+                }
+                if (mXAutoAppendLog) {
+                    if (stage == QLatin1String("plan_done")) {
+                        mXAutoAppendLog->append(
+                            QString("<span style='color:#3498db;'>[STAGE 1/2 &#10004;]</span> %1")
+                                .arg(msg.toHtmlEscaped()));
+                    } else if (stage == QLatin1String("plan_error")) {
+                        mXAutoAppendLog->append(
+                            QString("<span style='color:#e74c3c;'>[STAGE 1/2 &#10006;]</span> %1")
+                                .arg(msg.toHtmlEscaped()));
+                    }
+                }
+            }
             return;
         }
 
@@ -4913,6 +5651,10 @@ void AiAssistWidget::onDictateMuteToggled() {
     }
 
     mDictationMuted = mDictateMuteBtn->isChecked();
+    if (mXDictateMuteBtn && mXDictateMuteBtn->isChecked() != mDictationMuted) {
+        QSignalBlocker b(mXDictateMuteBtn);
+        mXDictateMuteBtn->setChecked(mDictationMuted);
+    }
 
     QJsonObject cmd;
     cmd["command"] = QStringLiteral("mute_dictation");
@@ -4922,8 +5664,18 @@ void AiAssistWidget::onDictateMuteToggled() {
     
     if (mDictationMuted) {
         mAutoAppendLog->append("<span style='color:#f39c12;'>[DICTATION]</span> Muted");
+        if (mDictating) {
+            mFullStatusText = tr("Dictation muted");
+            mStatusBtn->setText(mFullStatusText);
+            mStatusBtn->setStyleSheet("QPushButton { color: #f39c12; font-size: 10px; padding: 0px 4px; border: none; font-weight: bold; }");
+        }
     } else {
         mAutoAppendLog->append("<span style='color:#f39c12;'>[DICTATION]</span> Unmuted");
+        if (mDictating) {
+            mFullStatusText = tr("Listening...");
+            mStatusBtn->setText(mFullStatusText);
+            mStatusBtn->setStyleSheet("QPushButton { color: #ff4444; font-size: 10px; padding: 0px 4px; border: none; font-weight: bold; }");
+        }
     }
 }
 
@@ -5121,10 +5873,17 @@ void AiAssistWidget::onDictateToggled() {
     }
 
     if (!mDictating) {
-        // Start dictation
+        // Start dictation (pin routing to Append tab so switching tabs never drops prompts)
         mDictating = true;
+        mDictationTargetIsXAppend = false;
+        if (mXDictateBtn && !mXDictateBtn->isChecked()) {
+            QSignalBlocker b(mXDictateBtn);
+            mXDictateBtn->setChecked(true);
+        }
         mDictLangCombo->setEnabled(false);
         mDictModelCombo->setEnabled(false);
+        if (mXDictLangCombo) mXDictLangCombo->setEnabled(false);
+        if (mXDictModelCombo) mXDictModelCombo->setEnabled(false);
         if (mDictMicCombo) mDictMicCombo->setEnabled(false);
         if (mDictMicRefreshBtn) mDictMicRefreshBtn->setEnabled(false);
         if (mXDictMicCombo) mXDictMicCombo->setEnabled(false);
@@ -5164,6 +5923,9 @@ void AiAssistWidget::onDictateToggled() {
             if (micIdx >= 0)
                 cmd["input_device_index"] = micIdx;
         }
+        if (mDictNrCombo) {
+            cmd["noise_reduction"] = mDictNrCombo->currentData().toString();
+        }
         QJsonDocument jsonDoc(cmd);
         QByteArray payload = jsonDoc.toJson(QJsonDocument::Compact) + "\n";
         qint64 written = mDaemonProcess->write(payload);
@@ -5171,8 +5933,19 @@ void AiAssistWidget::onDictateToggled() {
     } else {
         // Stop dictation
         mDictating = false;
+        clearLiveDictationPreview();
+        if (mXDictateBtn && mXDictateBtn->isChecked()) {
+            QSignalBlocker b(mXDictateBtn);
+            mXDictateBtn->setChecked(false);
+        }
+        if (mXDictateMuteBtn && mXDictateMuteBtn->isChecked()) {
+            QSignalBlocker b(mXDictateMuteBtn);
+            mXDictateMuteBtn->setChecked(false);
+        }
         mDictLangCombo->setEnabled(true);
         mDictModelCombo->setEnabled(true);
+        if (mXDictLangCombo) mXDictLangCombo->setEnabled(true);
+        if (mXDictModelCombo) mXDictModelCombo->setEnabled(true);
         if (mDictMicCombo) mDictMicCombo->setEnabled(true);
         if (mDictMicRefreshBtn) mDictMicRefreshBtn->setEnabled(true);
         if (mXDictMicCombo) mXDictMicCombo->setEnabled(true);
@@ -5290,6 +6063,7 @@ void AiAssistWidget::onXModeModelSlotClicked(const QString& mode, int slot) {
     XModeModelOverride& ov = mXModeModelOverrides[mode];
     ov.activeSlot = (ov.activeSlot == slot) ? -1 : slot;
     updateXModeModelUi(mode);
+    syncXPresetComboToCurrentModes();
     saveOpenRouterDefaults();
 }
 
@@ -5310,8 +6084,9 @@ void AiAssistWidget::onXModeModelConfigClicked(const QString& mode) {
             const QString newBetter = dlg.betterModelId();
             if (!newFast.isEmpty()) ov.fastModel = newFast;
             if (!newBetter.isEmpty()) ov.betterModel = newBetter;
-            saveOpenRouterDefaults();
             updateXModeModelUi(mode);
+            syncXPresetComboToCurrentModes();
+            saveOpenRouterDefaults();
 
             mFullStatusText = tr("Saved %1 OR overrides (Fast: %2, Better: %3)")
                                   .arg(xModeLabel(mode), ov.fastModel, ov.betterModel);
@@ -5382,6 +6157,561 @@ void AiAssistWidget::updateAllXModeModelUi() {
     }
 }
 
+QList<AiAssistWidget::XAppendPreset> AiAssistWidget::builtInXAppendPresets() {
+    auto makePreset = [](const QString& name,
+                         const QString& desc,
+                         bool leanPrompt,
+                         bool useKb,
+                         const QString& appF, const QString& appB, int appS,
+                         const QString& cmpF, const QString& cmpB, int cmpS,
+                         const QString& desF, const QString& desB, int desS,
+                         const QString& genF, const QString& genB, int genS) {
+        XAppendPreset p;
+        p.name = name;
+        p.description = desc;
+        p.leanPrompt = leanPrompt;
+        p.useKb = useKb;
+        p.modes.insert(QStringLiteral("append"),   { appF, appB, appS });
+        p.modes.insert(QStringLiteral("compose"),  { cmpF, cmpB, cmpS });
+        p.modes.insert(QStringLiteral("design"),   { desF, desB, desS });
+        p.modes.insert(QStringLiteral("generate"), { genF, genB, genS });
+        return p;
+    };
+
+    return {
+        makePreset(
+            QStringLiteral("Budget"),
+            QStringLiteral("Ultra-low-cost reliable mix (~$0.09/25 prompts): GLM-5.3 Flash (Append/Compose), Haiku 5.5 (Design), MiniMax M3.1 Flash (Generate)"),
+            false, true,
+            QStringLiteral("z-ai/glm-5.3-flash"),         QStringLiteral("openai/gpt-6.1-sol"),    0,
+            QStringLiteral("z-ai/glm-5.3-flash"),         QStringLiteral("google/gemini-4-carbon"), 0,
+            QStringLiteral("anthropic/claude-haiku-5.5"), QStringLiteral("openai/gpt-6.1-sol"),    0,
+            QStringLiteral("minimax/minimax-m3.1-flash"), QStringLiteral("google/gemini-4-carbon"), 0
+        ),
+        makePreset(
+            QStringLiteral("Budget (Lean)"),
+            QStringLiteral("Lean-prompt Budget mix: single-step lean prompts with ultra-low-cost models and KB"),
+            true, true,
+            QStringLiteral("z-ai/glm-5.3-flash"),         QStringLiteral("openai/gpt-6.1-sol"),    0,
+            QStringLiteral("z-ai/glm-5.3-flash"),         QStringLiteral("google/gemini-4-carbon"), 0,
+            QStringLiteral("anthropic/claude-haiku-5.5"), QStringLiteral("openai/gpt-6.1-sol"),    0,
+            QStringLiteral("minimax/minimax-m3.1-flash"), QStringLiteral("google/gemini-4-carbon"), 0
+        ),
+        makePreset(
+            QStringLiteral("Balanced"),
+            QStringLiteral("Best quality/audacity per dollar (~$0.40/25 prompts): GLM-5.3 Flash (Append), Gemini 3.8 Flash (Compose), GPT-6.1 Sol (Design), MiniMax M3.1 Flash (Generate)"),
+            false, true,
+            QStringLiteral("z-ai/glm-5.3-flash"),         QStringLiteral("openai/gpt-6.1-sol"),    0,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("google/gemini-4-carbon"), 0,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("openai/gpt-6.1-sol"),    1,
+            QStringLiteral("minimax/minimax-m3.1-flash"), QStringLiteral("google/gemini-4-carbon"), 0
+        ),
+        makePreset(
+            QStringLiteral("Balanced (Lean)"),
+            QStringLiteral("Lean-prompt Balanced mix: single-step lean prompts with KB context"),
+            true, true,
+            QStringLiteral("z-ai/glm-5.3-flash"),         QStringLiteral("openai/gpt-6.1-sol"),    0,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("google/gemini-4-carbon"), 0,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("openai/gpt-6.1-sol"),    1,
+            QStringLiteral("minimax/minimax-m3.1-flash"), QStringLiteral("google/gemini-4-carbon"), 0
+        ),
+        makePreset(
+            QStringLiteral("Balanced (No KB)"),
+            QStringLiteral("Balanced mix without RAG KB context (standard multi-step prompts)"),
+            false, false,
+            QStringLiteral("z-ai/glm-5.3-flash"),         QStringLiteral("openai/gpt-6.1-sol"),    0,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("google/gemini-4-carbon"), 0,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("openai/gpt-6.1-sol"),    1,
+            QStringLiteral("minimax/minimax-m3.1-flash"), QStringLiteral("google/gemini-4-carbon"), 0
+        ),
+        makePreset(
+            QStringLiteral("Balanced (Lean, No KB)"),
+            QStringLiteral("Lean-prompt Balanced mix without RAG KB context"),
+            true, false,
+            QStringLiteral("z-ai/glm-5.3-flash"),         QStringLiteral("openai/gpt-6.1-sol"),    0,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("google/gemini-4-carbon"), 0,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("openai/gpt-6.1-sol"),    1,
+            QStringLiteral("minimax/minimax-m3.1-flash"), QStringLiteral("google/gemini-4-carbon"), 0
+        ),
+        makePreset(
+            QStringLiteral("Audacious"),
+            QStringLiteral("Peak musical audacity & UGen variety (~$1.46/25 prompts): GPT-6.1 Sol (Append/Design) & Gemini 4 Carbon (Compose/Generate)"),
+            false, true,
+            QStringLiteral("z-ai/glm-5.3-flash"),         QStringLiteral("openai/gpt-6.1-sol"),    1,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("google/gemini-4-carbon"), 1,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("openai/gpt-6.1-sol"),    1,
+            QStringLiteral("minimax/minimax-m3.1-flash"), QStringLiteral("google/gemini-4-carbon"), 1
+        ),
+        makePreset(
+            QStringLiteral("Audacious (Lean)"),
+            QStringLiteral("Lean-prompt Audacious mix: single-step lean prompts with flagship models and KB"),
+            true, true,
+            QStringLiteral("z-ai/glm-5.3-flash"),         QStringLiteral("openai/gpt-6.1-sol"),    1,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("google/gemini-4-carbon"), 1,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("openai/gpt-6.1-sol"),    1,
+            QStringLiteral("minimax/minimax-m3.1-flash"), QStringLiteral("google/gemini-4-carbon"), 1
+        ),
+        makePreset(
+            QStringLiteral("Speed / Live"),
+            QStringLiteral("Fastest response & 100% 1st-pass (~10s/prompt, ~$0.33/25 prompts): MiniMax M3.1 Flash (Append/Generate), GLM-5.3 Flash (Compose), Claude Sonnet 5.5 (Design)"),
+            false, true,
+            QStringLiteral("minimax/minimax-m3.1-flash"), QStringLiteral("anthropic/claude-sonnet-5.5"), 0,
+            QStringLiteral("z-ai/glm-5.3-flash"),         QStringLiteral("anthropic/claude-sonnet-5.5"), 0,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("anthropic/claude-sonnet-5.5"), 1,
+            QStringLiteral("minimax/minimax-m3.1-flash"), QStringLiteral("anthropic/claude-sonnet-5.5"), 0
+        ),
+        makePreset(
+            QStringLiteral("Speed / Live (Lean)"),
+            QStringLiteral("Lean-prompt Speed / Live mix: single-step lean prompts for minimum latency"),
+            true, true,
+            QStringLiteral("minimax/minimax-m3.1-flash"), QStringLiteral("anthropic/claude-sonnet-5.5"), 0,
+            QStringLiteral("z-ai/glm-5.3-flash"),         QStringLiteral("anthropic/claude-sonnet-5.5"), 0,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("anthropic/claude-sonnet-5.5"), 1,
+            QStringLiteral("minimax/minimax-m3.1-flash"), QStringLiteral("anthropic/claude-sonnet-5.5"), 0
+        )
+    };
+}
+
+void AiAssistWidget::initDefaultXAppendPresets() {
+    mXAppendPresets = builtInXAppendPresets();
+    if (mActiveXPresetName.isEmpty()) {
+        mActiveXPresetName = QStringLiteral("Balanced");
+    }
+}
+
+QJsonObject AiAssistWidget::captureCurrentXModesJson() const {
+    QJsonObject out;
+    for (const QString& mode : { QStringLiteral("append"), QStringLiteral("compose"),
+                                 QStringLiteral("design"), QStringLiteral("generate") }) {
+        const XModeModelOverride ov = mXModeModelOverrides.value(mode);
+        QJsonObject mObj;
+        mObj["fast_model"] = ov.fastModel;
+        mObj["better_model"] = ov.betterModel;
+        mObj["active_slot"] = ov.activeSlot;
+        out[mode] = mObj;
+    }
+    return out;
+}
+
+void AiAssistWidget::refreshXPresetCombo() {
+    if (!mXPresetCombo) return;
+    mXPresetCombo->blockSignals(true);
+    mXPresetCombo->clear();
+
+    auto presetTooltip = [](const XAppendPreset& p) {
+        QStringList lines;
+        if (!p.description.isEmpty()) lines << p.description;
+        for (const QString& m : { QStringLiteral("append"), QStringLiteral("compose"),
+                                  QStringLiteral("design"), QStringLiteral("generate") }) {
+            const XAppendPresetModeConfig cfg = p.modes.value(m);
+            const QString slotStr = (cfg.activeSlot == 0) ? QStringLiteral("Fast: ") + cfg.fastModel
+                                  : (cfg.activeSlot == 1) ? QStringLiteral("Better: ") + cfg.betterModel
+                                                          : QStringLiteral("Global");
+            lines << QString("%1 -> %2").arg(xModeLabel(m), slotStr);
+        }
+        return lines.join(QStringLiteral("\n"));
+    };
+
+    int selectedIdx = -1;
+    for (int i = 0; i < mXAppendPresets.size(); ++i) {
+        const XAppendPreset& p = mXAppendPresets[i];
+        mXPresetCombo->addItem(p.name, p.name);
+        mXPresetCombo->setItemData(i, presetTooltip(p), Qt::ToolTipRole);
+        if (!mActiveXPresetName.isEmpty() && p.name == mActiveXPresetName) {
+            selectedIdx = i;
+        }
+    }
+
+    if (selectedIdx < 0) {
+        mXPresetCombo->addItem(tr("Custom (unsaved)"), QString());
+        selectedIdx = mXPresetCombo->count() - 1;
+        mXPresetCombo->setItemData(selectedIdx, tr("Current 4-mode selection differs from saved presets. Click New... to save it."), Qt::ToolTipRole);
+    }
+
+    mXPresetCombo->setCurrentIndex(selectedIdx);
+    mXPresetCombo->setToolTip(mXPresetCombo->itemData(selectedIdx, Qt::ToolTipRole).toString());
+    mXPresetCombo->blockSignals(false);
+
+    const bool hasSelectedPreset = !mActiveXPresetName.isEmpty() && !mXPresetCombo->currentData().toString().isEmpty();
+    if (mXPresetEditBtn) mXPresetEditBtn->setEnabled(hasSelectedPreset);
+    if (mXPresetDeleteBtn) mXPresetDeleteBtn->setEnabled(hasSelectedPreset);
+}
+
+void AiAssistWidget::syncXPresetComboToCurrentModes() {
+    const bool wantLean = mXLeanPromptCheck ? mXLeanPromptCheck->isChecked() : false;
+    const bool wantKb = mXUseKbCheck ? mXUseKbCheck->isChecked() : true;
+    auto matchesPreset = [this, wantLean, wantKb](const XAppendPreset& p) {
+        if (p.leanPrompt != wantLean || p.useKb != wantKb) {
+            return false;
+        }
+        for (const QString& mode : { QStringLiteral("append"), QStringLiteral("compose"),
+                                     QStringLiteral("design"), QStringLiteral("generate") }) {
+            const XModeModelOverride ov = mXModeModelOverrides.value(mode);
+            const XAppendPresetModeConfig cfg = p.modes.value(mode);
+            if (ov.fastModel.trimmed() != cfg.fastModel.trimmed()
+                || ov.betterModel.trimmed() != cfg.betterModel.trimmed()
+                || ov.activeSlot != cfg.activeSlot) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    QString matched;
+    if (!mActiveXPresetName.isEmpty()) {
+        for (const XAppendPreset& p : mXAppendPresets) {
+            if (p.name == mActiveXPresetName && matchesPreset(p)) {
+                matched = p.name;
+                break;
+            }
+        }
+    }
+    if (matched.isEmpty()) {
+        for (const XAppendPreset& p : mXAppendPresets) {
+            if (matchesPreset(p)) {
+                matched = p.name;
+                break;
+            }
+        }
+    }
+    mActiveXPresetName = matched;
+    refreshXPresetCombo();
+}
+
+void AiAssistWidget::applyXAppendPreset(const QString& presetName, bool logChange, bool saveDefaults) {
+    int foundIdx = -1;
+    for (int i = 0; i < mXAppendPresets.size(); ++i) {
+        if (mXAppendPresets[i].name == presetName) {
+            foundIdx = i;
+            break;
+        }
+    }
+    if (foundIdx < 0) return;
+
+    const XAppendPreset& preset = mXAppendPresets[foundIdx];
+    QStringList summaryParts;
+    for (const QString& mode : { QStringLiteral("append"), QStringLiteral("compose"),
+                                 QStringLiteral("design"), QStringLiteral("generate") }) {
+        const XAppendPresetModeConfig cfg = preset.modes.value(mode);
+        XModeModelOverride& ov = mXModeModelOverrides[mode];
+        if (!cfg.fastModel.trimmed().isEmpty()) ov.fastModel = cfg.fastModel.trimmed();
+        if (!cfg.betterModel.trimmed().isEmpty()) ov.betterModel = cfg.betterModel.trimmed();
+        ov.activeSlot = (cfg.activeSlot == 0 || cfg.activeSlot == 1) ? cfg.activeSlot : -1;
+
+        const QString activeStr = (ov.activeSlot == 0) ? shortOpenRouterModelName(ov.fastModel)
+                                : (ov.activeSlot == 1) ? shortOpenRouterModelName(ov.betterModel)
+                                                       : QStringLiteral("Global");
+        summaryParts << QString("%1=%2").arg(xModeLabel(mode), activeStr);
+    }
+
+    mActiveXPresetName = preset.name;
+    if (mXLeanPromptCheck) {
+        mXLeanPromptCheck->blockSignals(true);
+        mXLeanPromptCheck->setChecked(preset.leanPrompt);
+        mXLeanPromptCheck->blockSignals(false);
+    }
+    if (mXUseKbCheck) {
+        mXUseKbCheck->blockSignals(true);
+        mXUseKbCheck->setChecked(preset.useKb);
+        mXUseKbCheck->blockSignals(false);
+    }
+    updateAllXModeModelUi();
+    refreshXPresetCombo();
+    if (saveDefaults) {
+        saveOpenRouterDefaults();
+    }
+
+    if (mStatusBtn) {
+        mFullStatusText = tr("Applied X-Append preset '%1': %2").arg(preset.name, summaryParts.join(", "));
+        mStatusBtn->setText(mFullStatusText.left(45) + (mFullStatusText.length() > 45 ? "..." : ""));
+    }
+    if (logChange && mXAutoAppendLog) {
+        mXAutoAppendLog->append(
+            QString("<span style='color:#1abc9c;'>[PRESET]</span> <b>%1</b> &rarr; %2")
+                .arg(preset.name.toHtmlEscaped(), summaryParts.join(" | ").toHtmlEscaped()));
+    }
+}
+
+void AiAssistWidget::onXCheckboxPresetSync() {
+    const bool wantLean = mXLeanPromptCheck ? mXLeanPromptCheck->isChecked() : false;
+    const bool wantKb = mXUseKbCheck ? mXUseKbCheck->isChecked() : true;
+
+    auto baseNameOf = [](QString name) {
+        for (const QString& suffix : { QStringLiteral(" (Lean, No KB)"),
+                                       QStringLiteral(" (Lean)"),
+                                       QStringLiteral(" (No KB)") }) {
+            if (name.endsWith(suffix, Qt::CaseInsensitive)) {
+                name.chop(suffix.length());
+                break;
+            }
+        }
+        return name.trimmed();
+    };
+
+    const QString curBase = baseNameOf(mActiveXPresetName);
+    QString targetName;
+    if (!curBase.isEmpty()) {
+        for (const XAppendPreset& p : mXAppendPresets) {
+            if (baseNameOf(p.name).compare(curBase, Qt::CaseInsensitive) == 0
+                && p.leanPrompt == wantLean
+                && p.useKb == wantKb) {
+                targetName = p.name;
+                break;
+            }
+        }
+    }
+    if (targetName.isEmpty()) {
+        for (const XAppendPreset& p : mXAppendPresets) {
+            if (p.leanPrompt == wantLean && p.useKb == wantKb
+                && baseNameOf(p.name).compare(QStringLiteral("Balanced"), Qt::CaseInsensitive) == 0) {
+                targetName = p.name;
+                break;
+            }
+        }
+    }
+    if (targetName.isEmpty()) {
+        for (const XAppendPreset& p : mXAppendPresets) {
+            if (p.leanPrompt == wantLean && p.useKb == wantKb) {
+                targetName = p.name;
+                break;
+            }
+        }
+    }
+
+    if (!targetName.isEmpty()) {
+        applyXAppendPreset(targetName, /*logChange=*/true, /*saveDefaults=*/true);
+    } else {
+        syncXPresetComboToCurrentModes();
+    }
+}
+
+void AiAssistWidget::onXPresetComboActivated(int index) {
+    if (!mXPresetCombo || index < 0) return;
+    const QString name = mXPresetCombo->itemData(index).toString().trimmed();
+    if (name.isEmpty()) return;
+    applyXAppendPreset(name, /*logChange=*/true, /*saveDefaults=*/true);
+}
+
+void AiAssistWidget::onXPresetNewClicked() {
+    auto openDialog = [this]() {
+        const QJsonObject captured = captureCurrentXModesJson();
+        XAppendPresetDialog dlg(
+            mOpenRouterModels,
+            QString(),
+            QString(),
+            captured,
+            captured,
+            /*isNew=*/true,
+            this);
+        const int rc = dlg.exec();
+        if (rc == XAppendPresetDialog::RestoreBuiltInsResult) {
+            const QList<XAppendPreset> defaults = builtInXAppendPresets();
+            for (const XAppendPreset& def : defaults) {
+                bool replaced = false;
+                for (int i = 0; i < mXAppendPresets.size(); ++i) {
+                    if (mXAppendPresets[i].name == def.name) {
+                        mXAppendPresets[i] = def;
+                        replaced = true;
+                        break;
+                    }
+                }
+                if (!replaced) mXAppendPresets.append(def);
+            }
+            applyXAppendPreset(QStringLiteral("Balanced"), /*logChange=*/true, /*saveDefaults=*/true);
+            return;
+        }
+        if (rc != QDialog::Accepted) return;
+
+        const QString name = dlg.presetName();
+        int existingIdx = -1;
+        for (int i = 0; i < mXAppendPresets.size(); ++i) {
+            if (mXAppendPresets[i].name.compare(name, Qt::CaseInsensitive) == 0) {
+                existingIdx = i;
+                break;
+            }
+        }
+        if (existingIdx >= 0) {
+            if (QMessageBox::question(
+                    this,
+                    tr("Overwrite Preset"),
+                    tr("A preset named '%1' already exists. Overwrite it?").arg(mXAppendPresets[existingIdx].name),
+                    QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes) {
+                return;
+            }
+        }
+
+        XAppendPreset p;
+        p.name = name;
+        p.description = dlg.presetDescription();
+        p.leanPrompt = mXLeanPromptCheck ? mXLeanPromptCheck->isChecked() : false;
+        p.useKb = mXUseKbCheck ? mXUseKbCheck->isChecked() : true;
+        const QJsonObject modesJson = dlg.modesJson();
+        for (const QString& mode : { QStringLiteral("append"), QStringLiteral("compose"),
+                                     QStringLiteral("design"), QStringLiteral("generate") }) {
+            const QJsonObject mObj = modesJson.value(mode).toObject();
+            XAppendPresetModeConfig cfg;
+            cfg.fastModel = mObj.value("fast_model").toString().trimmed();
+            cfg.betterModel = mObj.value("better_model").toString().trimmed();
+            cfg.activeSlot = mObj.value("active_slot").toInt(0);
+            p.modes.insert(mode, cfg);
+        }
+
+        if (existingIdx >= 0) {
+            mXAppendPresets[existingIdx] = p;
+        } else {
+            mXAppendPresets.append(p);
+        }
+        applyXAppendPreset(p.name, /*logChange=*/true, /*saveDefaults=*/true);
+    };
+
+    if (mOpenRouterModels.isEmpty()) {
+        mFullStatusText = "Fetching OpenRouter models...";
+        if (mStatusBtn) mStatusBtn->setText(mFullStatusText);
+        runBackendCommand("list_openrouter_models", QJsonObject(), [this, openDialog](const QJsonObject& result) {
+            if (!result.contains("error") || result["error"].toString().isEmpty()) {
+                populateOpenRouterCombo(result["models"].toArray());
+            }
+            openDialog();
+        });
+    } else {
+        openDialog();
+    }
+}
+
+void AiAssistWidget::onXPresetEditClicked() {
+    if (mActiveXPresetName.isEmpty()) return;
+    int idx = -1;
+    for (int i = 0; i < mXAppendPresets.size(); ++i) {
+        if (mXAppendPresets[i].name == mActiveXPresetName) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx < 0) return;
+
+    auto openDialog = [this, idx]() {
+        if (idx < 0 || idx >= mXAppendPresets.size()) return;
+        const XAppendPreset currentPreset = mXAppendPresets[idx];
+        QJsonObject initModes;
+        for (const QString& mode : { QStringLiteral("append"), QStringLiteral("compose"),
+                                     QStringLiteral("design"), QStringLiteral("generate") }) {
+            const XAppendPresetModeConfig cfg = currentPreset.modes.value(mode);
+            QJsonObject mObj;
+            mObj["fast_model"] = cfg.fastModel;
+            mObj["better_model"] = cfg.betterModel;
+            mObj["active_slot"] = cfg.activeSlot;
+            initModes[mode] = mObj;
+        }
+        const QJsonObject captured = captureCurrentXModesJson();
+
+        XAppendPresetDialog dlg(
+            mOpenRouterModels,
+            currentPreset.name,
+            currentPreset.description,
+            initModes,
+            captured,
+            /*isNew=*/false,
+            this);
+        const int rc = dlg.exec();
+        if (rc == XAppendPresetDialog::RestoreBuiltInsResult) {
+            const QList<XAppendPreset> defaults = builtInXAppendPresets();
+            for (const XAppendPreset& def : defaults) {
+                bool replaced = false;
+                for (int i = 0; i < mXAppendPresets.size(); ++i) {
+                    if (mXAppendPresets[i].name == def.name) {
+                        mXAppendPresets[i] = def;
+                        replaced = true;
+                        break;
+                    }
+                }
+                if (!replaced) mXAppendPresets.append(def);
+            }
+            applyXAppendPreset(QStringLiteral("Balanced"), /*logChange=*/true, /*saveDefaults=*/true);
+            return;
+        }
+        if (rc != QDialog::Accepted) return;
+
+        const QString newName = dlg.presetName();
+        int dupIdx = -1;
+        for (int i = 0; i < mXAppendPresets.size(); ++i) {
+            if (i != idx && mXAppendPresets[i].name.compare(newName, Qt::CaseInsensitive) == 0) {
+                dupIdx = i;
+                break;
+            }
+        }
+        if (dupIdx >= 0) {
+            QMessageBox::warning(this, tr("Duplicate Name"),
+                                 tr("Another preset named '%1' already exists. Choose a different name.").arg(mXAppendPresets[dupIdx].name));
+            return;
+        }
+
+        XAppendPreset updated;
+        updated.name = newName;
+        updated.description = dlg.presetDescription();
+        const QJsonObject modesJson = dlg.modesJson();
+        for (const QString& mode : { QStringLiteral("append"), QStringLiteral("compose"),
+                                     QStringLiteral("design"), QStringLiteral("generate") }) {
+            const QJsonObject mObj = modesJson.value(mode).toObject();
+            XAppendPresetModeConfig cfg;
+            cfg.fastModel = mObj.value("fast_model").toString().trimmed();
+            cfg.betterModel = mObj.value("better_model").toString().trimmed();
+            cfg.activeSlot = mObj.value("active_slot").toInt(0);
+            updated.modes.insert(mode, cfg);
+        }
+        mXAppendPresets[idx] = updated;
+        applyXAppendPreset(updated.name, /*logChange=*/true, /*saveDefaults=*/true);
+    };
+
+    if (mOpenRouterModels.isEmpty()) {
+        mFullStatusText = "Fetching OpenRouter models...";
+        if (mStatusBtn) mStatusBtn->setText(mFullStatusText);
+        runBackendCommand("list_openrouter_models", QJsonObject(), [this, openDialog](const QJsonObject& result) {
+            if (!result.contains("error") || result["error"].toString().isEmpty()) {
+                populateOpenRouterCombo(result["models"].toArray());
+            }
+            openDialog();
+        });
+    } else {
+        openDialog();
+    }
+}
+
+void AiAssistWidget::onXPresetDeleteClicked() {
+    if (mActiveXPresetName.isEmpty()) return;
+    int idx = -1;
+    for (int i = 0; i < mXAppendPresets.size(); ++i) {
+        if (mXAppendPresets[i].name == mActiveXPresetName) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx < 0) return;
+
+    const QString targetName = mXAppendPresets[idx].name;
+    if (QMessageBox::question(
+            this,
+            tr("Delete X-Append Preset"),
+            tr("Delete the preset '%1'?").arg(targetName),
+            QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes) {
+        return;
+    }
+
+    mXAppendPresets.removeAt(idx);
+    mActiveXPresetName.clear();
+    if (!mXAppendPresets.isEmpty()) {
+        const int nextIdx = qMin(idx, mXAppendPresets.size() - 1);
+        applyXAppendPreset(mXAppendPresets[nextIdx].name, /*logChange=*/true, /*saveDefaults=*/true);
+    } else {
+        refreshXPresetCombo();
+        saveOpenRouterDefaults();
+        if (mXAutoAppendLog) {
+            mXAutoAppendLog->append(
+                QString("<span style='color:#e67e22;'>[PRESET]</span> Deleted '%1' (current overrides kept as Custom).")
+                    .arg(targetName.toHtmlEscaped()));
+        }
+    }
+}
+
 QString AiAssistWidget::startXPromptTimer(qint64 startMs) {
     if (mXActivePromptId != 0) {
         finishXPromptTimer(QStringLiteral("#95a5a6"));
@@ -5439,6 +6769,184 @@ double AiAssistWidget::finishXPromptTimer(const QString& colorHex) {
     return totalSec;
 }
 
+QString AiAssistWidget::formatMmSs(int totalSeconds) {
+    const int clamped = qMax(0, totalSeconds);
+    const int mins = clamped / 60;
+    const int secs = clamped % 60;
+    return QString("%1:%2").arg(mins, 2, 10, QChar('0')).arg(secs, 2, 10, QChar('0'));
+}
+
+double AiAssistWidget::estimateComposeDurationSeconds(const QString& code) {
+    if (code.trimmed().isEmpty())
+        return 0.0;
+
+    // Strip block comments and line comments before summing wait expressions
+    QString stripped = code;
+    stripped.remove(QRegularExpression(QStringLiteral("/\\*.*?\\*/"), QRegularExpression::DotMatchesEverythingOption));
+    stripped.remove(QRegularExpression(QStringLiteral("//[^\\n]*")));
+
+    // Sum all explicit `<num>.wait` and `wait(<num>)` occurrences
+    static const QRegularExpression dotWaitRx(QStringLiteral("(?<![\\d\\.])(\\d+(?:\\.\\d+)?)\\s*\\.wait\\b"));
+    static const QRegularExpression fnWaitRx(QStringLiteral("\\bwait\\s*\\(\\s*(\\d+(?:\\.\\d+)?)\\s*\\)"));
+
+    auto sumWaits = [&](const QString& segment) -> double {
+        double s = 0.0;
+        auto it1 = dotWaitRx.globalMatch(segment);
+        while (it1.hasNext()) {
+            s += it1.next().captured(1).toDouble();
+        }
+        auto it2 = fnWaitRx.globalMatch(segment);
+        while (it2.hasNext()) {
+            s += it2.next().captured(1).toDouble();
+        }
+        return s;
+    };
+
+    double totalSec = sumWaits(stripped);
+
+    // Account for `<N>.do { ... <num>.wait ... }` loops (adds (N - 1) * innerWaits)
+    static const QRegularExpression doLoopRx(QStringLiteral("(?<![\\d\\.])(\\d+)\\s*\\.do\\s*\\{([^\\{\\}]*)\\}"));
+    auto loopIt = doLoopRx.globalMatch(stripped);
+    while (loopIt.hasNext()) {
+        auto m = loopIt.next();
+        const int count = m.captured(1).toInt();
+        if (count > 1) {
+            const double innerWait = sumWaits(m.captured(2));
+            if (innerWait > 0.0) {
+                totalSec += (count - 1) * innerWait;
+            }
+        }
+    }
+
+    // Fallback: scan timestamp markers like `"1:36 - END"` if no explicit waits were found
+    if (totalSec <= 0.0) {
+        static const QRegularExpression tsRx(QStringLiteral("\"(\\d{1,2}):(\\d{2})\\s*[-\\x{2013}]"));
+        double maxTs = 0.0;
+        auto tsIt = tsRx.globalMatch(code);
+        while (tsIt.hasNext()) {
+            auto m = tsIt.next();
+            const double secs = m.captured(1).toInt() * 60.0 + m.captured(2).toInt();
+            if (secs > maxTs)
+                maxTs = secs;
+        }
+        totalSec = maxTs;
+    }
+
+    return totalSec;
+}
+
+void AiAssistWidget::startComposeFailsafeCountdown(const QString& code) {
+    stopComposeFailsafeCountdown(false);
+
+    const double estSec = estimateComposeDurationSeconds(code);
+    if (estSec <= 0.0) {
+        if (mXAutoAppendLog) {
+            mXAutoAppendLog->append(
+                QStringLiteral("<span style='color:#9b59b6;'>[COMPOSE FAILSAFE \xE2\x8F\xB3]</span> Fixed-length score running (duration not explicitly bounded in Tdef)."));
+        }
+        if (mXComposeFailsafeTimerLabel) {
+            mXComposeFailsafeTimerLabel->setVisible(false);
+        }
+        return;
+    }
+
+    mXComposeFailsafeTotalSec = qMax(1, qRound(estSec));
+    mXComposeFailsafeEndMs = QDateTime::currentMSecsSinceEpoch() + static_cast<qint64>(mXComposeFailsafeTotalSec) * 1000LL;
+    const int seq = ++mXComposeFailsafeSeq;
+    const QString totalStr = formatMmSs(mXComposeFailsafeTotalSec);
+    mXComposeFailsafeToken = QString::fromUtf8("[\xE2\x8F\xB3 #%1: %2 / %3]").arg(seq).arg(totalStr, totalStr);
+
+    if (mXAutoAppendLog) {
+        mXAutoAppendLog->append(
+            QString("<span style='color:#9b59b6;'>[COMPOSE FAILSAFE \xE2\x8F\xB3]</span> Fixed-length score running &mdash; "
+                    "<span style='color:#f39c12; font-weight:bold;'>%1</span>")
+                .arg(mXComposeFailsafeToken.toHtmlEscaped()));
+    }
+
+    if (mXComposeFailsafeTimerLabel) {
+        mXComposeFailsafeTimerLabel->setText(
+            QString::fromUtf8("\xE2\x8F\xB3 Compose Failsafe: %1 / %2").arg(totalStr, totalStr));
+        mXComposeFailsafeTimerLabel->setStyleSheet(
+            "QLabel { background-color: #4a235a; color: #f8c471; padding: 1px 6px; border-radius: 3px; font-size: 9px; font-weight: bold; }");
+        mXComposeFailsafeTimerLabel->setVisible(true);
+    }
+
+    if (!mXComposeFailsafeCountdownTimer) {
+        mXComposeFailsafeCountdownTimer = new QTimer(this);
+        mXComposeFailsafeCountdownTimer->setInterval(250);
+        connect(mXComposeFailsafeCountdownTimer, &QTimer::timeout, this, &AiAssistWidget::updateComposeFailsafeCountdown);
+    }
+    mXComposeFailsafeCountdownTimer->start(250);
+}
+
+void AiAssistWidget::updateComposeFailsafeCountdown() {
+    if (mXComposeFailsafeEndMs <= 0 || mXComposeFailsafeTotalSec <= 0) {
+        if (mXComposeFailsafeCountdownTimer)
+            mXComposeFailsafeCountdownTimer->stop();
+        return;
+    }
+
+    const qint64 remMs = mXComposeFailsafeEndMs - QDateTime::currentMSecsSinceEpoch();
+    if (remMs <= 0) {
+        stopComposeFailsafeCountdown(true);
+        return;
+    }
+
+    const int remSec = qMax(0, static_cast<int>((remMs + 999) / 1000));
+    const QString remStr = formatMmSs(remSec);
+    const QString totalStr = formatMmSs(mXComposeFailsafeTotalSec);
+    const QString nextToken = QString::fromUtf8("[\xE2\x8F\xB3 #%1: %2 / %3]").arg(mXComposeFailsafeSeq).arg(remStr, totalStr);
+
+    if (mXComposeFailsafeTimerLabel) {
+        mXComposeFailsafeTimerLabel->setText(
+            QString::fromUtf8("\xE2\x8F\xB3 Compose Failsafe: %1 / %2").arg(remStr, totalStr));
+        if (remSec <= 10) {
+            mXComposeFailsafeTimerLabel->setStyleSheet(
+                "QLabel { background-color: #7e5109; color: #f9e79f; padding: 1px 6px; border-radius: 3px; font-size: 9px; font-weight: bold; }");
+        }
+    }
+
+    if (nextToken != mXComposeFailsafeToken && mXAutoAppendLog && !mXComposeFailsafeToken.isEmpty()) {
+        QTextCursor c = mXAutoAppendLog->document()->find(mXComposeFailsafeToken);
+        if (!c.isNull()) {
+            const QString colorHex = (remSec <= 10) ? QStringLiteral("#f1c40f") : QStringLiteral("#f39c12");
+            c.insertHtml(QString("<span style='color:%1; font-weight:bold;'>%2</span>").arg(colorHex, nextToken.toHtmlEscaped()));
+            mXComposeFailsafeToken = nextToken;
+        }
+    }
+}
+
+void AiAssistWidget::stopComposeFailsafeCountdown(bool finished) {
+    if (mXComposeFailsafeCountdownTimer) {
+        mXComposeFailsafeCountdownTimer->stop();
+    }
+    const QString totalStr = formatMmSs(mXComposeFailsafeTotalSec);
+    if (mXAutoAppendLog && !mXComposeFailsafeToken.isEmpty()) {
+        QTextCursor c = mXAutoAppendLog->document()->find(mXComposeFailsafeToken);
+        if (!c.isNull()) {
+            const QString badge = finished
+                ? QString::fromUtf8("[\xE2\x8F\xB3 DONE (%1)]").arg(totalStr)
+                : QString::fromUtf8("[\xE2\x8F\xB3 STOPPED (%1)]").arg(totalStr);
+            const QString colorHex = finished ? QStringLiteral("#2ecc71") : QStringLiteral("#95a5a6");
+            c.insertHtml(QString("<span style='color:%1; font-weight:bold;'>%2</span>").arg(colorHex, badge.toHtmlEscaped()));
+        }
+    }
+    if (mXComposeFailsafeTimerLabel) {
+        if (finished && mXComposeFailsafeTotalSec > 0) {
+            mXComposeFailsafeTimerLabel->setText(
+                QString::fromUtf8("\xE2\x9C\x94 Compose Failsafe Done (%1)").arg(totalStr));
+            mXComposeFailsafeTimerLabel->setStyleSheet(
+                "QLabel { background-color: #145a32; color: #82e0aa; padding: 1px 6px; border-radius: 3px; font-size: 9px; font-weight: bold; }");
+            mXComposeFailsafeTimerLabel->setVisible(true);
+        } else {
+            mXComposeFailsafeTimerLabel->setVisible(false);
+        }
+    }
+    mXComposeFailsafeEndMs = 0;
+    mXComposeFailsafeTotalSec = 0;
+    mXComposeFailsafeToken.clear();
+}
+
 void AiAssistWidget::onXAppendClicked() {
     if (mLiveDictationActive && mLiveDictationEditor == mXPrompt) {
         clearLiveDictationPreview();
@@ -5464,10 +6972,11 @@ void AiAssistWidget::onXAppendClicked() {
     }
 
     qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-    if (mDaemonBusy || mCurrentProcess != nullptr || mValidationBusy || mXErrorCheckInFlight || mWaitingForErrorCheck) {
+    if (mDaemonBusy || mCurrentProcess != nullptr || mValidationBusy || mXFallbackInFlight || mXErrorCheckInFlight || mWaitingForErrorCheck) {
         mXAppendQueue.enqueue({ prompt, mode, XJobKind::Dictation, nowMs, autoSwitch });
         mXAutoAppendLog->append(QString("<span style='color:#888;'>[WAIT]</span> Daemon busy, %1 block(s) queued")
             .arg(mXAppendQueue.size()));
+        updateCancelButtonState();
         return;
     }
 
@@ -5560,7 +7069,11 @@ void AiAssistWidget::classifyAndSubmitCrossAppend(const QString& prompt, const Q
                     .arg(gwpKg * 1000.0, 0, 'f', 3));
         }
 
-        submitCrossAppendForBlock(prompt, chosenMode, isValidation, enqueuedAtMs, true);
+        // Freeze the [AUTO-SWITCH] timer at Jev's actual classification latency so
+        // the subsequent LLM generation gets its own live timer on [SENDING - <MODE>]
+        // and slow generation never looks like a slow Jev classification.
+        finishXPromptTimer(usedFallback ? QStringLiteral("#e67e22") : QStringLiteral("#1abc9c"));
+        submitCrossAppendForBlock(prompt, chosenMode, isValidation, QDateTime::currentMSecsSinceEpoch(), false);
     });
 }
 
@@ -5691,17 +7204,38 @@ void AiAssistWidget::submitCrossAppendForBlock(const QString& prompt, const QStr
                 mGenPlanOutput->setPlainText(plan);
             }
         } else if (mode == "append") {
-            // Mirror to Append tab
-            mAppendPrompt->setPlainText(prompt);
+            // Mirror to Append tab without overwriting prior transcription history
+            if (mAppendPrompt && !(mLiveDictationActive && mLiveDictationEditor == mAppendPrompt)) {
+                QString existing = mAppendPrompt->toPlainText();
+                if (!existing.endsWith(prompt)) {
+                    if (!existing.isEmpty()) {
+                        ++mDictationBlockIndex;
+                        existing += QString("\n%1) \u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\n").arg(mDictationBlockIndex);
+                    } else if (mDictationBlockIndex == 0) {
+                        mDictationBlockIndex = 1;
+                    }
+                    existing += prompt;
+                    mAppendPrompt->setPlainText(existing);
+                    QTextCursor cur = mAppendPrompt->textCursor();
+                    cur.movePosition(QTextCursor::End);
+                    mAppendPrompt->setTextCursor(cur);
+                }
+            }
         }
 
-        if (code.trimmed().isEmpty()) {
+        const QString trimmedCode = code.trimmed();
+        const bool isApiErrorCode = trimmedCode.startsWith(QStringLiteral("// API error:"))
+            || trimmedCode.startsWith(QStringLiteral("// Error in lean"));
+        if (trimmedCode.isEmpty() || isApiErrorCode) {
             clearActiveStreamPreview();
-            mXAutoAppendLog->append("<span style='color:#e74c3c;'>[WARN]</span> LLM returned empty code");
+            const QString warnMsg = isApiErrorCode
+                ? trimmedCode.section(QLatin1Char('\n'), 0, 0).left(180)
+                : tr("LLM returned empty code");
+            mXAutoAppendLog->append(QString("<span style='color:#e74c3c;'>[WARN]</span> %1").arg(warnMsg.toHtmlEscaped()));
             if (!fallbackCode.isEmpty()) {
                 QString fbKind = (mode == "design") ? tr("Randomized Subtractive Synth") : tr("RAG Block");
-                mXAutoAppendLog->append(QString("<span style='color:#e74c3c;'>[FALLBACK - %1]</span> Applying %2 fallback due to empty LLM code...")
-                    .arg(mode.toUpper()).arg(fbKind));
+                mXAutoAppendLog->append(QString("<span style='color:#e74c3c;'>[FALLBACK - %1]</span> Applying %2 fallback due to %3...")
+                    .arg(mode.toUpper(), fbKind, isApiErrorCode ? tr("API error/timeout") : tr("empty LLM code")));
                 runRagFailsafeCode(fallbackCode, mode, [this, mode]() {
                     double totalSec = finishXPromptTimer(QStringLiteral("#e67e22"));
                     mXAutoAppendLog->append(QString("<span style='color:#2ecc71;'>[FALLBACK OK - %1]</span> Fallback block inserted + evaluated (%2s)")
@@ -5853,6 +7387,8 @@ void AiAssistWidget::validateAndCommitOrFixXAppend(const QString& candidateCode,
     validateCodeOnParallelServer(candidateCode, mode, [this, candidateCode, mode, okTag, fallbackCode, fixAttempt, maxFixAttempts](bool valid, const QString& valError) {
         auto applyFallbackNow = [this, mode, fallbackCode, fixAttempt, maxFixAttempts]() {
             mXErrorCheckInFlight = false;
+            mXFallbackInFlight = true;
+            updateCancelButtonState();
             QPointer<Document> failedDoc = mXStreamDoc;
             const int failedStart = mXStreamOuterStart;
             const int failedLen = mXStreamOuterLen;
@@ -5870,6 +7406,33 @@ void AiAssistWidget::validateAndCommitOrFixXAppend(const QString& candidateCode,
             if (fixAttempt > 0 && maxFixAttempts > 0) {
                 mXAutoAppendLog->append(QString("<span style='color:#e74c3c;'>[AUTO-FIX \xE2\x9C\x96]</span> Exhausted %1/%2 Auto-Fix attempt(s) without valid code \xE2\x86\x92 triggering failsafe...")
                     .arg(fixAttempt).arg(maxFixAttempts));
+                // Mark the last unverified xappend_auto_fix entry in .pending_fixes.json so broken/misdiagnosed
+                // fixes are skipped during shutdown self-improvement.
+                const QString pendingPath = QFileInfo(backendScriptPath()).absolutePath()
+                    + QStringLiteral("/use-logs/.pending_fixes.json");
+                QFile pf(pendingPath);
+                if (pf.open(QIODevice::ReadOnly)) {
+                    QJsonDocument pdoc = QJsonDocument::fromJson(pf.readAll());
+                    pf.close();
+                    if (pdoc.isArray()) {
+                        QJsonArray parr = pdoc.array();
+                        bool modified = false;
+                        for (int i = parr.size() - 1; i >= 0; --i) {
+                            QJsonObject obj = parr[i].toObject();
+                            if (obj.value(QStringLiteral("source")).toString() == QStringLiteral("xappend_auto_fix")
+                                && obj.value(QStringLiteral("mode")).toString() == mode) {
+                                obj[QStringLiteral("verified")] = false;
+                                parr[i] = obj;
+                                modified = true;
+                                break;
+                            }
+                        }
+                        if (modified && pf.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                            pf.write(QJsonDocument(parr).toJson(QJsonDocument::Indented));
+                            pf.close();
+                        }
+                    }
+                }
             }
             flashFailedBlockRedAndRemove(failedDoc, failedStart, failedLen, [this, mode, fallbackCode]() {
                 if (!fallbackCode.isEmpty()) {
@@ -5886,9 +7449,11 @@ void AiAssistWidget::validateAndCommitOrFixXAppend(const QString& candidateCode,
                         processXAppendQueue();
                     });
                 } else {
+                    mXFallbackInFlight = false;
                     finishXPromptTimer(QStringLiteral("#e74c3c"));
                     mFullStatusText = tr("Validation failed (no fallback available)");
                     mStatusBtn->setText(mFullStatusText);
+                    updateCancelButtonState();
                     processXAppendQueue();
                 }
             });
@@ -5945,7 +7510,10 @@ void AiAssistWidget::validateAndCommitOrFixXAppend(const QString& candidateCode,
                 mXStreamBlockLen = 0;
                 mXStreamOuterLen = 0;
 
+                mXFallbackInFlight = true;
+                updateCancelButtonState();
                 flashFailedBlockRedAndRemove(failedDoc, failedStart, failedLen, [this, fixData, candidateCode, mode, okTag, fallbackCode, nextAttempt, maxFixAttempts, applyFallbackNow, fixModel]() {
+                    mXFallbackInFlight = false;
                     Document* previewDoc = Main::instance()->documentManager()->activeDocument();
                     const int previewIdx = (previewDoc && promptNavBar()) ? promptNavBar()->nextInteractionIndex(previewDoc) : 1;
                     const QString previewHeader = PromptNavBar::formatHeaderComment(mode, previewIdx, mXCurrentPrompt, fixModel);
@@ -6119,10 +7687,11 @@ void AiAssistWidget::validateAndCommitOrFixXAppend(const QString& candidateCode,
 }
 
 void AiAssistWidget::processXAppendQueue(bool logIfBusy) {
+    updateCancelButtonState();
     if (mXAppendQueue.isEmpty()) {
         return;
     }
-    if (mDaemonBusy || mCurrentProcess != nullptr || mValidationBusy || mXErrorCheckInFlight || mWaitingForErrorCheck) {
+    if (mDaemonBusy || mCurrentProcess != nullptr || mValidationBusy || mXFallbackInFlight || mXErrorCheckInFlight || mWaitingForErrorCheck) {
         if (logIfBusy) {
             mXAutoAppendLog->append(QString("<span style='color:#888;'>[WAIT]</span> Daemon busy, %1 block(s) queued")
                 .arg(mXAppendQueue.size()));
@@ -6322,7 +7891,18 @@ void AiAssistWidget::onXTestRandomCorpusClicked(const QString& key) {
 }
 
 void AiAssistWidget::appendXHistoryBlock(const QString& block) {
-    // Same history formatting as a dictation_final block on the X-Append tab
+    // Same history formatting as a dictation_final block on the X-Append tab.
+    // Preserve any active live dictation preview by temporarily detaching and re-anchoring it.
+    const bool hadLivePreview = (mLiveDictationActive && mLiveDictationEditor == mXPrompt && mLiveDictationAnchorPos >= 0);
+    QString savedDisplayed, savedTarget;
+    bool savedFinalizing = false;
+    if (hadLivePreview) {
+        savedDisplayed = mLiveDictationDisplayedText;
+        savedTarget = mLiveDictationTargetText;
+        savedFinalizing = mLiveDictationFinalizing;
+        clearLiveDictationPreview();
+    }
+
     ++mXDictationBlockIndex;
     QString current = mXPrompt->toPlainText();
     if (!current.isEmpty())
@@ -6332,6 +7912,16 @@ void AiAssistWidget::appendXHistoryBlock(const QString& block) {
     QTextCursor cursor = mXPrompt->textCursor();
     cursor.movePosition(QTextCursor::End);
     mXPrompt->setTextCursor(cursor);
+
+    if (hadLivePreview) {
+        mLiveDictationEditor = mXPrompt;
+        mLiveDictationAnchorPos = mXPrompt->toPlainText().length();
+        mLiveDictationActive = true;
+        mLiveDictationDisplayedText = savedDisplayed;
+        mLiveDictationTargetText = savedTarget;
+        mLiveDictationFinalizing = savedFinalizing;
+        renderLiveDictationPreview();
+    }
 }
 
 void AiAssistWidget::onXTestSendClicked(const QString& mode) {
@@ -6472,9 +8062,17 @@ void AiAssistWidget::onXDictateToggled() {
     }
 
     if (!mDictating) {
+        // Start dictation (pin routing to X-Append tab so switching tabs never drops prompts)
         mDictating = true;
+        mDictationTargetIsXAppend = true;
+        if (mDictateBtn && !mDictateBtn->isChecked()) {
+            QSignalBlocker b(mDictateBtn);
+            mDictateBtn->setChecked(true);
+        }
         mXDictLangCombo->setEnabled(false);
         mXDictModelCombo->setEnabled(false);
+        if (mDictLangCombo) mDictLangCombo->setEnabled(false);
+        if (mDictModelCombo) mDictModelCombo->setEnabled(false);
         if (mXDictMicCombo) mXDictMicCombo->setEnabled(false);
         if (mXDictMicRefreshBtn) mXDictMicRefreshBtn->setEnabled(false);
         if (mDictMicCombo) mDictMicCombo->setEnabled(false);
@@ -6505,12 +8103,26 @@ void AiAssistWidget::onXDictateToggled() {
             if (micIdx >= 0)
                 cmd["input_device_index"] = micIdx;
         }
+        if (mXDictNrCombo) {
+            cmd["noise_reduction"] = mXDictNrCombo->currentData().toString();
+        }
         QJsonDocument jsonDoc(cmd);
         mDaemonProcess->write(jsonDoc.toJson(QJsonDocument::Compact) + "\n");
     } else {
         mDictating = false;
+        clearLiveDictationPreview();
+        if (mDictateBtn && mDictateBtn->isChecked()) {
+            QSignalBlocker b(mDictateBtn);
+            mDictateBtn->setChecked(false);
+        }
+        if (mDictateMuteBtn && mDictateMuteBtn->isChecked()) {
+            QSignalBlocker b(mDictateMuteBtn);
+            mDictateMuteBtn->setChecked(false);
+        }
         mXDictLangCombo->setEnabled(true);
         mXDictModelCombo->setEnabled(true);
+        if (mDictLangCombo) mDictLangCombo->setEnabled(true);
+        if (mDictModelCombo) mDictModelCombo->setEnabled(true);
         if (mXDictMicCombo) mXDictMicCombo->setEnabled(true);
         if (mXDictMicRefreshBtn) mXDictMicRefreshBtn->setEnabled(true);
         if (mDictMicCombo) mDictMicCombo->setEnabled(true);
@@ -6537,6 +8149,10 @@ void AiAssistWidget::onXDictateMuteToggled() {
         return;
     }
     mDictationMuted = mXDictateMuteBtn->isChecked();
+    if (mDictateMuteBtn && mDictateMuteBtn->isChecked() != mDictationMuted) {
+        QSignalBlocker b(mDictateMuteBtn);
+        mDictateMuteBtn->setChecked(mDictationMuted);
+    }
 
     QJsonObject cmd;
     cmd["command"] = QStringLiteral("mute_dictation");
@@ -6546,8 +8162,18 @@ void AiAssistWidget::onXDictateMuteToggled() {
     
     if (mDictationMuted) {
         mXAutoAppendLog->append("<span style='color:#f39c12;'>[DICTATION]</span> Muted");
+        if (mDictating) {
+            mFullStatusText = tr("Dictation muted");
+            mStatusBtn->setText(mFullStatusText);
+            mStatusBtn->setStyleSheet("QPushButton { color: #f39c12; font-size: 10px; padding: 0px 4px; border: none; font-weight: bold; }");
+        }
     } else {
         mXAutoAppendLog->append("<span style='color:#f39c12;'>[DICTATION]</span> Unmuted");
+        if (mDictating) {
+            mFullStatusText = tr("Listening...");
+            mStatusBtn->setText(mFullStatusText);
+            mStatusBtn->setStyleSheet("QPushButton { color: #ff4444; font-size: 10px; padding: 0px 4px; border: none; font-weight: bold; }");
+        }
     }
 }
 
@@ -7153,7 +8779,7 @@ void AiAssistWidget::handleIdeShutdown() {
         runBackendCommand("save_session_log", data, [&daemonDone](const QJsonObject&) {
             daemonDone = true;
         });
-        const int maxWaitMs = (processFixes || processRagBlocks) ? 25000 : 4000;
+        const int maxWaitMs = (processFixes && processRagBlocks) ? 40000 : ((processFixes || processRagBlocks) ? 25000 : 4000);
         int waitedMs = 0;
         while (!daemonDone && mDaemonProcess && mDaemonProcess->state() == QProcess::Running && waitedMs < maxWaitMs) {
             QApplication::processEvents();
@@ -7179,7 +8805,7 @@ void AiAssistWidget::handleIdeShutdown() {
         QProcess proc;
         proc.setWorkingDirectory(scriptDir);
         proc.start(pythonPath(), args);
-        const int maxFallbackMs = (processFixes || processRagBlocks) ? 45000 : 8000;
+        const int maxFallbackMs = (processFixes && processRagBlocks) ? 90000 : ((processFixes || processRagBlocks) ? 45000 : 8000);
         int elapsed = 0;
         while (!proc.waitForFinished(200)) {
             QApplication::processEvents();
@@ -7402,6 +9028,8 @@ void AiAssistWidget::applyRagFallback() {
 
 void AiAssistWidget::runRagFailsafeCode(const QString& code, const QString& mode, std::function<void()> onDone,
                                         const QString& prompt) {
+    mXFallbackInFlight = true;
+    updateCancelButtonState();
     QString effectivePrompt = prompt.trimmed();
     if (effectivePrompt.isEmpty())
         effectivePrompt = mXCurrentPrompt.trimmed();
@@ -7411,6 +9039,7 @@ void AiAssistWidget::runRagFailsafeCode(const QString& code, const QString& mode
     //    synth/fx/master groups, voices, buses) AND any ongoing Design sequencing
     //    (ScStepSeq routine/clock, Pbindef(\subtractiveDesignSeq), or design-named Pdef/Tdef).
     if (mode != QStringLiteral("design")) {
+        stopComposeFailsafeCountdown(false);
         QString resetScript = QStringLiteral(
             "(\n"
             "try {\n"
@@ -7478,24 +9107,47 @@ void AiAssistWidget::runRagFailsafeCode(const QString& code, const QString& mode
         }
         evaluateCodeBlocks(code);
         emit xAppendEvaluated(mode, fallbackNavIdx, code);
+        if (mode == QStringLiteral("compose")) {
+            startComposeFailsafeCountdown(code);
+        }
         
-        // 5. Send reset_composition_state to the daemon, preserving any active Design synthesizer state
+        // 5. Synchronously update daemon + C++ composition state BEFORE releasing the fallback
+        //    gate and draining the next queued prompt, so any subsequent APPEND block receives
+        //    the exact instruments/state introduced by this fallback block.
         QJsonObject cmd;
-        cmd["command"] = "reset_composition_state";
         cmd["code"] = code;
         cmd["mode"] = mode;
         cmd["preserve_design"] = true;
+        cmd["preserve_non_design"] = (mode == QStringLiteral("design"));
         cmd["reset_design_tracker"] = false;
         if (doc) {
             cmd["active_file"] = doc->filePath();
         }
-        
-        QJsonDocument jsonDoc(cmd);
-        if (mDaemonProcess && mDaemonReady) {
+
+        auto finishFallback = [this, onDone]() {
+            mXFallbackInFlight = false;
+            updateCancelButtonState();
+            if (onDone) onDone();
+        };
+
+        if (mDaemonProcess && mDaemonReady && !mDaemonBusy) {
+            runBackendCommand("reset_composition_state", cmd, [this, finishFallback](const QJsonObject& res) {
+                QString newState = res["composition_state"].toString();
+                if (newState.isEmpty())
+                    newState = res["new_composition_state"].toString();
+                if (!newState.isEmpty()) {
+                    mCompositionState = newState;
+                }
+                finishFallback();
+            });
+        } else if (mDaemonProcess && mDaemonReady) {
+            cmd["command"] = "reset_composition_state";
+            QJsonDocument jsonDoc(cmd);
             mDaemonProcess->write(jsonDoc.toJson(QJsonDocument::Compact) + "\n");
+            finishFallback();
+        } else {
+            finishFallback();
         }
-        
-        if (onDone) onDone();
     });
 }
 
@@ -7883,12 +9535,16 @@ void AiAssistWidget::processRagVerifyQueue() {
                 consolidated,
                 detectedMode,
                 [this, item, detectedMode, execArr, finishItem](bool valid, const QString& valErr) {
-                    if (!valid) {
+                    if (!valid && !item.alreadyValidatedGate1) {
                         qWarning() << "[RAG-Feeder] Gate 2 validation rejected block (" << detectedMode << "):" << valErr.left(180);
                         finishItem();
                         return;
                     }
-                    const bool verifiedOnServer = (mValidationProcess && mValidationProcess->state() == QProcess::Running && mValidationReady);
+                    if (!valid && item.alreadyValidatedGate1) {
+                        qWarning() << "[RAG-Feeder] Gate 2 validation failed for Gate-1 verified block (" << detectedMode
+                                   << "); keeping as Pending Val for shutdown RAG feeder:" << valErr.left(180);
+                    }
+                    const bool verifiedOnServer = valid && (mValidationProcess && mValidationProcess->state() == QProcess::Running && mValidationReady);
                     QJsonObject qData;
                     qData["code"] = item.code;
                     qData["prompt"] = item.prompt;
@@ -7914,10 +9570,17 @@ void AiAssistWidget::processRagVerifyQueue() {
                                  << "| mode:" << detMode
                                  << "| exec_blocks:" << nExec;
                         if (st == QStringLiteral("queued")) {
+                            const bool isVerified = qRes["val_server_verified"].toBool(false);
                             if (mXAutoAppendLog) {
-                                mXAutoAppendLog->append(
-                                    QString("<span style='color:#1abc9c;'>[RAG-FEEDER \xE2\x9C\x94]</span> Queued verified <b>%1</b> block (%2 executable () block(s), %3 chunk(s)) for shutdown failsafe KB prompt")
-                                        .arg(detMode.toUpper()).arg(nExec).arg(nChunks));
+                                if (isVerified) {
+                                    mXAutoAppendLog->append(
+                                        QString("<span style='color:#1abc9c;'>[RAG-FEEDER \xE2\x9C\x94]</span> Queued verified <b>%1</b> block (%2 executable () block(s), %3 chunk(s)) for shutdown failsafe KB prompt")
+                                            .arg(detMode.toUpper()).arg(nExec).arg(nChunks));
+                                } else {
+                                    mXAutoAppendLog->append(
+                                        QString("<span style='color:#f39c12;'>[RAG-FEEDER \xE2\x9A\xA0]</span> Queued <b>%1</b> block (%2 executable () block(s), %3 chunk(s)) — pending shutdown validation")
+                                            .arg(detMode.toUpper()).arg(nExec).arg(nChunks));
+                                }
                             }
                         } else if (st == QStringLiteral("duplicate") || st == QStringLiteral("duplicate_on_disk")) {
                             ++mSessionDuplicateRagCount;
@@ -8180,6 +9843,37 @@ void AiAssistWidget::onMicSelectionChanged(QComboBox* sourceCombo) {
         traceObj,
         QString("STT Mic selected: `%1` (idx=%2)").arg(sourceCombo->currentText()).arg(idx),
         true);
+}
+
+void AiAssistWidget::onNoiseReductionChanged(QComboBox* sourceCombo) {
+    if (mUpdatingDeviceCombos || !sourceCombo)
+        return;
+
+    const QString mode = sourceCombo->currentData().toString();
+    QSettings settings(QStringLiteral("SuperCollider"), QStringLiteral("AiAssist"));
+    settings.setValue(QStringLiteral("sttNoiseReductionMode"), mode);
+
+    QComboBox* peer = (sourceCombo == mXDictNrCombo) ? mDictNrCombo : mXDictNrCombo;
+    if (peer) {
+        mUpdatingDeviceCombos = true;
+        int peerIdx = peer->findData(mode);
+        if (peerIdx >= 0)
+            peer->setCurrentIndex(peerIdx);
+        mUpdatingDeviceCombos = false;
+    }
+
+    if (mDaemonProcess && mDaemonReady) {
+        QJsonObject cmd;
+        cmd["command"] = QStringLiteral("set_noise_reduction");
+        cmd["mode"] = mode;
+        QJsonDocument jsonDoc(cmd);
+        mDaemonProcess->write(jsonDoc.toJson(QJsonDocument::Compact) + "\n");
+    }
+
+    const QString logMsg = QString("<span style='color:#5dade2;'>[STT NR]</span> Mode: <b>%1</b>")
+        .arg(sourceCombo->currentText().toHtmlEscaped());
+    if (mXAutoAppendLog) mXAutoAppendLog->append(logMsg);
+    if (mAutoAppendLog) mAutoAppendLog->append(logMsg);
 }
 
 void AiAssistWidget::refreshDesignMidiControllers() {

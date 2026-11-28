@@ -948,6 +948,7 @@ StepSeqWidget::StepSeqWidget(ScProcess* scLang, ScServer* scServer, QWidget* par
 
     mApplyPresetBtn = new QPushButton(tr("Fill"));
     mApplyPresetBtn->setFixedHeight(20);
+    mApplyPresetBtn->setToolTip(tr("Fill all 16 steps using the selected pattern preset"));
     mApplyPresetBtn->setStyleSheet("QPushButton { background: #21262d; color: #d0d7de; border: 1px solid #30363d; border-radius: 3px; font-size: 9px; padding: 0 7px; }");
     connect(mApplyPresetBtn, &QPushButton::clicked, this, [this]() {
         const QString pName = mPresetCombo->currentData().toString();
@@ -957,6 +958,20 @@ StepSeqWidget::StepSeqWidget(ScProcess* scLang, ScServer* scServer, QWidget* par
         sendLangRequest(QStringLiteral("stepSeqPreset"), pName);
     });
     presetLay->addWidget(mApplyPresetBtn);
+
+    mRandomizeBtn = new QPushButton(tr("Randomize"));
+    mRandomizeBtn->setFixedHeight(20);
+    mRandomizeBtn->setToolTip(tr("Randomize all steps across gates, notes, velocity, gate length, probability, ratchets, and CC values"));
+    mRandomizeBtn->setStyleSheet(
+        "QPushButton { background: #1f2937; color: #93c5fd; border: 1px solid #3b82f6; border-radius: 3px; font-size: 9px; font-weight: bold; padding: 0 7px; }"
+        "QPushButton:hover { background: #1e3a8a; }");
+    connect(mRandomizeBtn, &QPushButton::clicked, this, [this]() {
+        QJsonObject extra;
+        extra["preset"] = QStringLiteral("randomize");
+        recordTraceEvent(QStringLiteral("step_seq_preset"), QStringLiteral("Randomized all step parameters"), extra, true);
+        sendLangRequest(QStringLiteral("stepSeqPreset"), QStringLiteral("randomize"));
+    });
+    presetLay->addWidget(mRandomizeBtn);
     adaptBar->addWidget(presetBox);
 
     QWidget* midiBox = new QWidget;

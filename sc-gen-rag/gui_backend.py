@@ -40,6 +40,32 @@ with open("c:/Users/Bruno Gazoni/Desktop/supercollider-project/supercollider-AI-
 if _venv_site_packages not in sys.path:
     sys.path.insert(0, _venv_site_packages)
 
+def _register_nvidia_dll_dirs():
+    """Add pip-installed nvidia/*/bin directories to PATH & Windows DLL search path
+    so CTranslate2 / faster-whisper can load cublas64_12.dll and cudnn64_9.dll in both
+    the parent process and spawned multiprocessing workers."""
+    nvidia_root = os.path.join(_venv_site_packages, "nvidia")
+    if not os.path.isdir(nvidia_root):
+        return
+    added = []
+    cur_path = os.environ.get("PATH", "")
+    path_parts = [p.lower() for p in cur_path.split(os.pathsep) if p]
+    for entry in os.listdir(nvidia_root):
+        bin_dir = os.path.join(nvidia_root, entry, "bin")
+        if os.path.isdir(bin_dir):
+            if hasattr(os, "add_dll_directory"):
+                try:
+                    os.add_dll_directory(bin_dir)
+                except Exception:
+                    pass
+            if bin_dir.lower() not in path_parts:
+                added.append(bin_dir)
+                path_parts.append(bin_dir.lower())
+    if added:
+        os.environ["PATH"] = os.pathsep.join(added) + (os.pathsep + cur_path if cur_path else "")
+
+_register_nvidia_dll_dirs()
+
 with open("mp_child_debug_startup.log", "a", encoding="utf-8") as f: f.write(f"PID {os.getpid()} BEFORE IMPORTS\n")
 
 import io
@@ -248,9 +274,13 @@ _dictation_recorder = None
 _dictation_thread = None
 _dictation_active = False  # guards against race between start/stop during model load
 _dictation_muted = False   # skips transcription final output when muted
+_dictation_drop_active_recording = False  # drops in-progress recording aborted by Mute
 _dictation_session_id = 0  # incremented on each start; prevents stale callbacks
 _dictation_stt_meta = {}   # resolved mic/model/language provenance for active dictation
 _dictation_utterances_count = 0
+_dictation_denoiser = None
+_dictation_mic_feeder = None
+_dictation_noise_reduction_mode = "concert"
 
 # Performer voice multitrack recording state (taps RealtimeSTT microphone chunks)
 _voice_rec_lock = threading.Lock()
@@ -589,8 +619,15 @@ def cmd_generate_plan(data):
 
     print("Generating composition plan...", flush=True)
     temperature, thinking_budget, thinking_effort = _extract_llm_params(data, model_key)
+    req_timeout = data.get("timeout")
     active_file = data.get("active_file")
     plan_delta_cb = None if is_cross_append else (lambda d: _emit_stream_delta("plan", d))
+    reasoning_cb = lambda chars, elapsed: _emit_stage_progress(
+        "reasoning",
+        f"Thinking... ({chars} chars, {elapsed:.0f}s)",
+        chars=chars,
+        elapsed_s=round(elapsed, 1),
+    )
     obs_cmd = f"cross_append_{mode}_plan" if is_cross_append else "generate_plan"
     with _observability_scope(obs_cmd, active_file=active_file):
         plan, stats_dict = _call_llm_generate(
@@ -601,6 +638,8 @@ def cmd_generate_plan(data):
             thinking_budget=thinking_budget,
             thinking_effort=thinking_effort,
             on_delta=plan_delta_cb,
+            timeout=req_timeout,
+            on_reasoning_progress=reasoning_cb,
         )
     
     if not is_cross_append:
@@ -657,6 +696,13 @@ def cmd_generate_code(data):
 
     print("Generating SuperCollider code...", flush=True)
     temperature, thinking_budget, thinking_effort = _extract_llm_params(data, model_key)
+    req_timeout = data.get("timeout")
+    reasoning_cb = lambda chars, elapsed: _emit_stage_progress(
+        "reasoning",
+        f"Thinking... ({chars} chars, {elapsed:.0f}s)",
+        chars=chars,
+        elapsed_s=round(elapsed, 1),
+    )
     obs_cmd = f"cross_append_{mode}" if is_cross_append else "generate_code"
     with _observability_scope(obs_cmd, active_file=active_file):
         code, stats_dict = _call_llm_generate(
@@ -667,6 +713,8 @@ def cmd_generate_code(data):
             thinking_budget=thinking_budget,
             thinking_effort=thinking_effort,
             on_delta=lambda d: _emit_stream_delta("code", d),
+            timeout=req_timeout,
+            on_reasoning_progress=reasoning_cb,
         )
 
     # NOTE: We do NOT write to the file here. The C++ side (AiAssistWidget)
@@ -1913,6 +1961,15 @@ def cmd_cross_append(data):
 
         def _run_lean_generate():
             try:
+                _emit_stage_progress("code_start", f"Generating {mode} ({model_name})...")
+                default_lean_timeout = 150.0 if mode == "design" else 90.0
+                lean_timeout = data.get("code_timeout", default_lean_timeout)
+                reasoning_cb = lambda chars, elapsed: _emit_stage_progress(
+                    "reasoning",
+                    f"Thinking ({mode})... ({chars} chars, {elapsed:.0f}s)",
+                    chars=chars,
+                    elapsed_s=round(elapsed, 1),
+                )
                 with _observability_scope(f"cross_append_{mode}_lean", active_file=active_file):
                     return _call_llm_generate(
                         client,
@@ -1922,6 +1979,8 @@ def cmd_cross_append(data):
                         thinking_budget=thinking_budget,
                         thinking_effort=thinking_effort,
                         on_delta=lambda d: _emit_stream_delta("code", d),
+                        timeout=lean_timeout,
+                        on_reasoning_progress=reasoning_cb,
                     )
             except Exception as e:
                 from llm_engine import RequestCancelledError
@@ -1951,14 +2010,17 @@ def cmd_cross_append(data):
 
         fallback_fn = _design_failsafe_lookup if mode == "design" else _call_rag_failsafe_lookup
         fallback_args = (prompt,) if mode == "design" else (prompt, mode)
+        plan_prov, plan_model_name = _resolve_model(model_key)
 
         def _run_two_stage():
             # --- Stage 1: Generate Plan ---
+            _emit_stage_progress("plan_start", f"Stage 1/2: Planning {mode} ({plan_model_name})...")
             plan_data = dict(data)
             plan_data["sys_msgs"] = plan_sys_msgs
             plan_data["mode"] = mode
             plan_data["is_cross_append"] = True
             plan_data["composition_state"] = composition_state
+            plan_data["timeout"] = data.get("plan_timeout", 75.0)
             if mode == "generate":
                 plan_data["include_ending"] = False
 
@@ -1987,6 +2049,20 @@ def cmd_cross_append(data):
                 active_file=active_file
             )
 
+            plan_err = stg_plan_stats.get("error") if isinstance(stg_plan_stats, dict) else None
+            if plan_err or not stg_plan or not stg_plan.strip() or stg_plan.lstrip().startswith("// API error:"):
+                err_desc = plan_err or "empty plan"
+                _emit_stage_progress("plan_error", f"Stage 1/2 failed: {err_desc} -> applying fallback")
+                short_stats = {"error": str(err_desc), "cost": 0.0, "time_s": 0.0, "in_tokens": 0, "out_tokens": 0}
+                return stg_plan, stg_plan_stats, {"code": "", "last_stats": short_stats}, dict(data)
+
+            _emit_stage_progress(
+                "plan_done",
+                f"Stage 1/2: Plan ready ({len(stg_plan)} chars, {stg_plan_stats.get('time_s', 0):.1f}s) -> Stage 2/2: Generating {mode} code...",
+                plan_chars=len(stg_plan),
+                plan_time_s=stg_plan_stats.get("time_s", 0),
+            )
+
             # --- Stage 2: Generate Code from Plan ---
             _check_cancelled()
             code_data = dict(data)
@@ -1996,6 +2072,8 @@ def cmd_cross_append(data):
             code_data["mode"] = mode
             code_data["is_cross_append"] = True
             code_data["composition_state"] = composition_state
+            default_code_timeout = 150.0 if mode == "design" else 110.0
+            code_data["timeout"] = data.get("code_timeout", default_code_timeout)
             if mode == "generate":
                 code_data["include_ending"] = False
 
@@ -2028,8 +2106,14 @@ def cmd_cross_append(data):
     ) if mode == "design" else False
     design_cleanup_applied = False
     validator_fixes = []
+    is_api_err_code = bool(
+        code and (
+            code.lstrip().startswith("// API error:")
+            or code.lstrip().startswith("// Error in lean")
+        )
+    )
 
-    if code and code.strip():
+    if code and code.strip() and not is_api_err_code:
         try:
             from code_validator import normalize_for_xappend, prepend_design_cleanup
             code, fix_log = normalize_for_xappend(
@@ -2062,7 +2146,7 @@ def cmd_cross_append(data):
     # Update composition state synchronously (<5ms deterministic parse)
     updated_state = composition_state
     patch_state_json = {}
-    if code and code.strip():
+    if code and code.strip() and not is_api_err_code:
         try:
             import sc_state_parser
             updated_state = sc_state_parser.update_composition_state(composition_state, code).strip()
@@ -2140,7 +2224,13 @@ def cmd_reset_composition_state(data):
     code = data.get("code", "")
     active_file = data.get("active_file", "")
     mode = data.get("mode", "")
-    preserve_design = bool(data.get("preserve_design", False)) and not bool(data.get("reset_design_tracker", False))
+    reset_design_tracker = bool(data.get("reset_design_tracker", False))
+    preserve_design = bool(data.get("preserve_design", False)) and not reset_design_tracker
+    # When a Design failsafe runs on X-Append, the IDE does NOT clear non-design Ndefs/Pbindefs/Tdefs
+    # on the server — so preserve all existing non-design voices while replacing only the Design synth.
+    preserve_non_design = bool(
+        data.get("preserve_non_design", mode == "design" and preserve_design)
+    ) and not reset_design_tracker
     state_key = active_file if active_file else "__unsaved__"
 
     prev_state_str = _composition_states.get(state_key, "")
@@ -2151,28 +2241,33 @@ def cmd_reset_composition_state(data):
     try:
         import sc_state_parser
         base_state = ""
-        if preserve_design and prev_state_str and prev_state_str.strip() not in ("", "(Empty)"):
+        if prev_state_str and prev_state_str.strip() not in ("", "(Empty)"):
             prev_dict = sc_state_parser.parse_state_to_dict(prev_state_str)
-            prev_design = prev_dict.get("design", {})
-            if prev_design.get("active", False) or prev_design_ran:
-                preserved_dict = sc_state_parser._empty_patch_state()
-                preserved_dict["design"] = prev_design
-                for sdef in prev_design.get("synthdefs", []):
-                    if sdef in prev_dict.get("synthdefs", {}):
-                        preserved_dict["synthdefs"][sdef] = prev_dict["synthdefs"][sdef]
-                for bvar in prev_design.get("buses", []):
-                    if bvar not in preserved_dict["buses"]:
-                        preserved_dict["buses"].append(bvar)
-                if "subtractiveDesign" in prev_dict.get("ndefs", {}):
-                    preserved_dict["ndefs"]["subtractiveDesign"] = prev_dict["ndefs"]["subtractiveDesign"]
-                if "subtractiveDesignSeq" in prev_dict.get("pbindefs", {}):
-                    preserved_dict["pbindefs"]["subtractiveDesignSeq"] = prev_dict["pbindefs"]["subtractiveDesignSeq"]
-                base_state = preserved_dict
+            if preserve_non_design:
+                # Keep all running Append/Compose/Generate Ndefs, Pbindefs, Tdefs, and non-design SynthDefs/buses;
+                # clear only the prior Design synth before merging the new Design fallback code.
+                base_state = sc_state_parser.clear_design_from_patch_state(prev_dict)
+            elif preserve_design:
+                prev_design = prev_dict.get("design", {})
+                if prev_design.get("active", False) or prev_design_ran:
+                    preserved_dict = sc_state_parser._empty_patch_state()
+                    preserved_dict["design"] = prev_design
+                    for sdef in prev_design.get("synthdefs", []):
+                        if sdef in prev_dict.get("synthdefs", {}):
+                            preserved_dict["synthdefs"][sdef] = prev_dict["synthdefs"][sdef]
+                    for bvar in prev_design.get("buses", []):
+                        if bvar not in preserved_dict["buses"]:
+                            preserved_dict["buses"].append(bvar)
+                    if "subtractiveDesign" in prev_dict.get("ndefs", {}):
+                        preserved_dict["ndefs"]["subtractiveDesign"] = prev_dict["ndefs"]["subtractiveDesign"]
+                    if "subtractiveDesignSeq" in prev_dict.get("pbindefs", {}):
+                        preserved_dict["pbindefs"]["subtractiveDesignSeq"] = prev_dict["pbindefs"]["subtractiveDesignSeq"]
+                    base_state = preserved_dict
 
         new_state = sc_state_parser.update_composition_state(base_state, code).strip()
         _composition_states[state_key] = new_state
         patch_state_json = sc_state_parser.get_patch_state_json(new_state)
-        if data.get("reset_design_tracker", False):
+        if reset_design_tracker:
             _design_ran_in_session[state_key] = False
         else:
             _design_ran_in_session[state_key] = bool(
@@ -2180,7 +2275,12 @@ def cmd_reset_composition_state(data):
                 or patch_state_json.get("design", {}).get("active", False)
                 or (preserve_design and prev_design_ran)
             )
-        print(f"Composition state reset for {state_key} (design_active={_design_ran_in_session[state_key]}, preserve_design={preserve_design})", flush=True)
+        print(
+            f"Composition state reset for {state_key} "
+            f"(design_active={_design_ran_in_session[state_key]}, "
+            f"preserve_design={preserve_design}, preserve_non_design={preserve_non_design})",
+            flush=True,
+        )
     except Exception as e:
         print(f"Composition state reset failed: {e}", flush=True)
 
@@ -2504,7 +2604,7 @@ def cmd_prepare_rag_block(data):
     """
     code = data.get("code", "")
     hint_mode = data.get("mode", "")
-    from code_validator import classify_sc_block, extract_executable_rag_blocks, normalize_for_xappend
+    from code_validator import classify_sc_block, extract_executable_rag_blocks, normalize_for_xappend, _is_non_executable_fragment
 
     cls = classify_sc_block(code, hint_mode=hint_mode)
     if not cls.get("is_rag_eligible", False):
@@ -2531,10 +2631,12 @@ def cmd_prepare_rag_block(data):
     for blk in exec_blocks:
         s = blk.strip()
         if s.startswith("(") and s.endswith(")"):
-            inner_parts.append(s[1:-1].strip())
+            part = s[1:-1].strip()
         else:
-            inner_parts.append(s)
-    consolidated = "(\n" + "\n\n".join(inner_parts) + "\n)"
+            part = s
+        if part and not _is_non_executable_fragment(part):
+            inner_parts.append(part)
+    consolidated = "(\n" + "\n\n".join(inner_parts) + "\n)" if inner_parts else ""
     try:
         consolidated, _ = normalize_for_xappend(consolidated, mode=detected_mode)
     except Exception:
@@ -2811,6 +2913,7 @@ def cmd_save_session_log(data):
     fix_learning_summary = {
         "processed": 0,
         "skipped_errors": 0,
+        "skipped_unverified": 0,
         "timed_out": False,
         "model": "",
         "system_updated": [],
@@ -2848,6 +2951,10 @@ def cmd_save_session_log(data):
                             fix_learning_summary["timed_out"] = True
                             print("Offline learning deadline reached; skipping remaining items.", flush=True)
                             break
+
+                        if item.get("verified") is False:
+                            fix_learning_summary["skipped_unverified"] += 1
+                            continue
 
                         block = item.get("block", "")
                         error = item.get("error", "")
@@ -2915,7 +3022,20 @@ def cmd_save_session_log(data):
 
                             sys_res = utils.add_learned_improvement_to_system_files(summary)
                             # Propagate general syntax/UGen rules to all lean prompts, and mode-specific rules to their lean prompt
-                            lean_target_mode = item_mode if item.get("lean_prompt") or item.get("source") == "xappend_auto_fix" else "all"
+                            err_lower = (error or "").lower()
+                            is_general_sc_error = any(
+                                tok in err_lower
+                                for tok in (
+                                    "class not defined",
+                                    "syntax error",
+                                    "parse error",
+                                    "not understood",
+                                )
+                            )
+                            if is_general_sc_error:
+                                lean_target_mode = "all"
+                            else:
+                                lean_target_mode = item_mode if item.get("lean_prompt") or item.get("source") == "xappend_auto_fix" else "all"
                             lean_res = utils.apply_short_improvement_to_lean_prompts(summary, mode=lean_target_mode)
                             fix_learning_summary["processed"] += 1
                             for p in sys_res.get("updated_files", []):
@@ -3030,7 +3150,22 @@ def _emit_stream_delta(target, delta):
     })
 
 
-def _call_llm_generate(client, user_prompt, full_sys, temperature=0.7, thinking_budget=0, thinking_effort=None, on_delta=None):
+def _emit_stage_progress(stage, message, **extra):
+    """Emit a structured stage/reasoning heartbeat to the IDE if running under the daemon."""
+    ctx = _get_current_cancel_ctx()
+    if ctx is None or ctx.cancel_event.is_set() or ctx.request_id is None:
+        return
+    payload = {
+        "type": "stage_progress",
+        "request_id": ctx.request_id,
+        "stage": stage,
+        "message": message,
+    }
+    payload.update(extra)
+    _daemon_write_json(payload)
+
+
+def _call_llm_generate(client, user_prompt, full_sys, temperature=0.7, thinking_budget=0, thinking_effort=None, on_delta=None, timeout=None, on_reasoning_progress=None):
     """Call client.generate, passing optional kwargs only if the client supports them (keeps test mocks compatible)."""
     import inspect
     kwargs = {
@@ -3048,6 +3183,10 @@ def _call_llm_generate(client, user_prompt, full_sys, temperature=0.7, thinking_
         kwargs["thinking_effort"] = thinking_effort
     if on_delta is not None and (has_var_kw or "on_delta" in params):
         kwargs["on_delta"] = on_delta
+    if timeout is not None and (has_var_kw or "timeout" in params):
+        kwargs["timeout"] = timeout
+    if on_reasoning_progress is not None and (has_var_kw or "on_reasoning_progress" in params):
+        kwargs["on_reasoning_progress"] = on_reasoning_progress
 
     return client.generate(user_prompt, full_sys, **kwargs)
 
@@ -3242,6 +3381,96 @@ def _enumerate_audio_input_devices():
     }
 
 
+def _sanitize_stt_text(text):
+    """Collapse pathological Whisper repetition loops (e.g. 400x 'r' on onomatopoeia
+    like 'r-r-r-r-r-r-r eterno!') while preserving natural expressive poetry text."""
+    if not text:
+        return text
+    import re
+    # Collapse runs of >= 7 identical letters (case-insensitive) down to 6 chars
+    cleaned = re.sub(
+        r"([A-Za-zÀ-ÖØ-öø-ÿ])\1{6,}",
+        lambda m: m.group(1) * 6,
+        text,
+        flags=re.IGNORECASE,
+    )
+    # Collapse runs of >= 6 identical 2-4 char syllables (e.g. 'rarararara...') down to 3
+    cleaned = re.sub(
+        r"([A-Za-zÀ-ÖØ-öø-ÿ]{2,4})\1{5,}",
+        lambda m: m.group(1) * 3,
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    return cleaned
+
+
+_ctranslate2_cuda_cache = None
+
+
+def _ctranslate2_cuda_ready():
+    """Return True if CTranslate2 sees a CUDA GPU AND cublas64_12.dll is present on PATH."""
+    global _ctranslate2_cuda_cache
+    if _ctranslate2_cuda_cache is not None:
+        return _ctranslate2_cuda_cache
+    _register_nvidia_dll_dirs()
+    try:
+        import ctranslate2
+        if ctranslate2.get_cuda_device_count() <= 0:
+            _ctranslate2_cuda_cache = False
+            return False
+    except Exception:
+        _ctranslate2_cuda_cache = False
+        return False
+    if os.name == "nt":
+        found_cublas = any(
+            os.path.isfile(os.path.join(p, "cublas64_12.dll"))
+            for p in os.environ.get("PATH", "").split(os.pathsep)
+            if p
+        )
+        if not found_cublas:
+            try:
+                import ctypes
+                ctypes.WinDLL("cublas64_12.dll")
+            except Exception:
+                _ctranslate2_cuda_cache = False
+                return False
+    _ctranslate2_cuda_cache = True
+    return True
+
+
+import contextlib as _contextlib
+
+
+@_contextlib.contextmanager
+def _allow_ctranslate2_cuda_for_realtimestt(recorder_cls=None):
+    """RealtimeSTT downgrades device='cuda' to 'cpu' when torch.cuda.is_available() is False,
+    even though faster-whisper runs on CTranslate2 (which does not require CUDA PyTorch).
+    When CTranslate2 CUDA + cublas64_12.dll are verified available, temporarily report
+    torch.cuda.is_available() == True during AudioToTextRecorder construction only
+    (Silero VAD defaults to ONNX CPU, so PyTorch CUDA is not used)."""
+    if recorder_cls is not None and not str(getattr(recorder_cls, "__module__", "")).startswith("RealtimeSTT"):
+        yield "cuda"
+        return
+    if not _ctranslate2_cuda_ready():
+        yield "cpu"
+        return
+    torch_mod = None
+    orig_is_avail = None
+    try:
+        import torch as _torch
+        torch_mod = _torch
+        if not _torch.cuda.is_available():
+            orig_is_avail = _torch.cuda.is_available
+            _torch.cuda.is_available = lambda: True
+    except Exception:
+        pass
+    try:
+        yield "cuda"
+    finally:
+        if torch_mod is not None and orig_is_avail is not None:
+            torch_mod.cuda.is_available = orig_is_avail
+
+
 def cmd_list_audio_inputs(data):
     """List PyAudio input devices for STT microphone selection."""
     return _enumerate_audio_input_devices()
@@ -3255,7 +3484,8 @@ def cmd_start_dictation(data):
       {"type": "dictation_partial", "text": "..."}
       {"type": "dictation_final",   "text": "..."}
     """
-    global _dictation_recorder, _dictation_thread, _dictation_active, _dictation_session_id, _dictation_utterances_count
+    global _dictation_recorder, _dictation_thread, _dictation_active, _dictation_session_id, _dictation_utterances_count, _dictation_muted, _dictation_drop_active_recording
+    global _dictation_denoiser, _dictation_mic_feeder, _dictation_noise_reduction_mode
 
     if _dictation_active:
         return {"status": "already_running"}
@@ -3264,17 +3494,25 @@ def cmd_start_dictation(data):
     if _dictation_thread and _dictation_thread.is_alive():
         _dictation_thread.join(timeout=5.0)
 
+    import speech_denoiser as _sd
+
     _dictation_session_id += 1
     my_session = _dictation_session_id
     _dictation_active = True
+    _dictation_muted = False
+    _dictation_drop_active_recording = False
     _dictation_utterances_count = 0
     model_size = data.get("model", "base")
     language = data.get("language", "en")
+    nr_mode = _sd.normalize_noise_reduction_mode(data.get("noise_reduction", _dictation_noise_reduction_mode))
+    _dictation_noise_reduction_mode = nr_mode
+    nr_profile = _sd.get_noise_reduction_profile(nr_mode)
 
-    print(f"Starting dictation session #{my_session} (model={model_size}, lang={language})...", flush=True)
+    print(f"Starting dictation session #{my_session} (model={model_size}, lang={language}, nr={nr_mode})...", flush=True)
 
     def _run_dictation():
         global _dictation_recorder, _dictation_active, _dictation_utterances_count
+        global _dictation_denoiser, _dictation_mic_feeder
         # Suppress RealtimeSTT's internal print output ("speak now", model loading
         # messages, etc.) by redirecting this thread's sys.stdout to a dummy object.
         # Our own status messages use _daemon_write_json (writes to _daemon_stdout).
@@ -3316,11 +3554,13 @@ def cmd_start_dictation(data):
             # just because the user clicked mute during the post-speech
             # silence / transcription delay.
             _muted_at_rec_start = [False]  # mutable container for closure
+            import collections as _collections
+            _recent_finals = _collections.deque(maxlen=8)
 
             def on_final(text):
                 """Called by recorder.text() ONCE per utterance after
                 speech→silence→transcription completes."""
-                global _dictation_utterances_count
+                global _dictation_utterances_count, _dictation_drop_active_recording
                 # File-based diagnostic logging (survives stdout redirection and thread issues)
                 diag_path = os.path.join(SCRIPT_DIR, 'dictation_on_final.log')
                 try:
@@ -3341,10 +3581,29 @@ def cmd_start_dictation(data):
                     _daemon_write_json({"type": "debug", "msg": "on_final DROPPED (dictation inactive)"})
                     return
                 _daemon_write_json({"type": "debug", "msg": f"on_final called: '{text[:80] if text else ''}', muted_at_start={_muted_at_rec_start[0]}"})
-                if _muted_at_rec_start[0]:
+                if _muted_at_rec_start[0] or _dictation_drop_active_recording:
+                    _dictation_drop_active_recording = False
+                    _daemon_write_json({"type": "dictation_preview_clear"})
                     return
                 if text and text.strip():
-                    clean_txt = text.strip()
+                    clean_txt = _sanitize_stt_text(text.strip())
+                    if _sd.is_whisper_hallucination(clean_txt):
+                        _daemon_write_json({"type": "debug", "msg": f"on_final DROPPED (hallucination): '{clean_txt[:80]}'"})
+                        _daemon_write_json({"type": "dictation_preview_clear"})
+                        return
+                    now = time.monotonic()
+                    _is_dup = False
+                    if len(clean_txt) >= 40:
+                        _is_dup = any(t == clean_txt and (now - ts_) < 30.0
+                                      for t, ts_ in _recent_finals)
+                    elif _recent_finals:
+                        t, ts_ = _recent_finals[-1]
+                        _is_dup = (t == clean_txt and (now - ts_) < 3.0)
+                    if _is_dup:
+                        _daemon_write_json({"type": "debug", "msg": f"on_final DROPPED (duplicate): '{clean_txt[:80]}'"})
+                        _daemon_write_json({"type": "dictation_preview_clear"})
+                        return
+                    _recent_finals.append((clean_txt, now))
                     _dictation_utterances_count += 1
                     _voice_rec_record_transcript(clean_txt)
                     try:
@@ -3363,27 +3622,46 @@ def cmd_start_dictation(data):
                         )
                     except Exception:
                         pass
-                    _daemon_write_json({"type": "dictation_final", "text": text})
+                    _daemon_write_json({"type": "dictation_final", "text": clean_txt})
+                else:
+                    _daemon_write_json({"type": "dictation_preview_clear"})
 
             def on_realtime_update(text):
                 if _dictation_session_id != my_session:
                     return
-                if _muted_at_rec_start[0]:
+                if _muted_at_rec_start[0] or _dictation_drop_active_recording:
                     return
                 if text and text.strip():
                     _daemon_write_json({"type": "dictation_partial", "text": text})
 
             def on_transcription_start(*args, **kwargs):
-                """Fires when silence is detected and the main model starts processing."""
-                if not _dictation_muted:
-                    _daemon_write_json({"type": "dictation_transcribing"})
+                """Fires when silence is detected and the main model starts processing.
+                Returning True tells RealtimeSTT to skip perform_final_transcription()
+                completely (zero GPU work / zero pipe backlog) for muted or aborted speech."""
+                if _muted_at_rec_start[0] or _dictation_drop_active_recording:
+                    return True
+                _daemon_write_json({"type": "dictation_transcribing"})
+                return False
 
             def on_rec_start():
+                global _dictation_drop_active_recording
+                if not _dictation_muted:
+                    _dictation_drop_active_recording = False
                 _muted_at_rec_start[0] = _dictation_muted
                 _daemon_write_json({"type": "debug", "msg": f"Recording started (VAD detected speech), muted={_muted_at_rec_start[0]}"})
 
             def on_rec_stop():
                 _daemon_write_json({"type": "debug", "msg": "Recording stopped (silence detected)"})
+                # If the user clicked Mute while this utterance was finishing,
+                # pause mic ingestion now so subsequent chatter never triggers VAD/Whisper
+                # (unless multitrack voice recording needs continuous PCM chunks).
+                if _dictation_muted and not _voice_rec_active:
+                    rec = _dictation_recorder
+                    if rec is not None and hasattr(rec, "set_microphone"):
+                        try:
+                            rec.set_microphone(False)
+                        except Exception:
+                            pass
 
             # Check if stop was called during model loading
             if not _dictation_active:
@@ -3393,6 +3671,13 @@ def cmd_start_dictation(data):
             req_mic_idx = data.get("input_device_index")
             mic_idx, mic_name = _select_best_microphone_device_index(req_mic_idx)
             mic_mode = "manual" if (req_mic_idx is not None and int(req_mic_idx) >= 0) else "auto"
+            is_real_realtimestt = str(getattr(AudioToTextRecorder, "__module__", "")).startswith("RealtimeSTT")
+
+            denoiser = _sd.LiveSpeechDenoiser(mode=nr_mode)
+            _dictation_denoiser = denoiser
+            nr_backend = denoiser.backend
+            use_denoised_feeder = bool(nr_profile["enabled"] and is_real_realtimestt)
+
             _dictation_stt_meta.clear()
             _dictation_stt_meta.update({
                 "mic_index": mic_idx,
@@ -3400,17 +3685,21 @@ def cmd_start_dictation(data):
                 "mic_mode": mic_mode,
                 "model": model_size,
                 "language": language,
+                "noise_reduction": nr_mode,
+                "noise_reduction_backend": nr_backend,
                 "session_id": my_session,
             })
             _daemon_write_json({
                 "type": "debug",
-                "msg": f"Creating AudioToTextRecorder (model={model_size}, lang={language}, input_device_index={mic_idx} [{mic_name}], mode={mic_mode})..."
+                "msg": f"Creating AudioToTextRecorder (model={model_size}, lang={language}, input_device_index={mic_idx} [{mic_name}], mode={mic_mode}, nr={nr_mode}/{nr_backend})..."
             })
             _daemon_write_json({
                 "type": "dictation_loading",
                 "model": model_size,
                 "language": language,
                 "mic_name": mic_name,
+                "noise_reduction": nr_mode,
+                "noise_reduction_backend": nr_backend,
             })
             recorder_kwargs = dict(
                 model=model_size,
@@ -3425,7 +3714,11 @@ def cmd_start_dictation(data):
                 on_realtime_transcription_update=on_realtime_update,
                 beam_size_realtime=1,
                 post_speech_silence_duration=1.0,
-                early_transcription_on_silence=0.3,
+                early_transcription_on_silence=0,
+                silero_sensitivity=nr_profile["silero_sensitivity"],
+                silero_deactivity_detection=nr_profile["silero_deactivity_detection"],
+                webrtc_sensitivity=nr_profile["webrtc_sensitivity"],
+                faster_whisper_vad_filter=True,
                 beam_size=1,
                 batch_size=4,
                 initial_prompt="SuperCollider, Ndef, Pbindef, synth, filter, reverb, delay, frequency, amplitude",
@@ -3435,10 +3728,15 @@ def cmd_start_dictation(data):
                 on_recorded_chunk=_voice_rec_write_chunk,
                 no_log_file=True,
             )
-            if mic_idx is not None:
+            if use_denoised_feeder:
+                recorder_kwargs["use_microphone"] = False
+            elif mic_idx is not None:
                 recorder_kwargs["input_device_index"] = mic_idx
-            recorder = AudioToTextRecorder(**recorder_kwargs)
-            _daemon_write_json({"type": "debug", "msg": f"AudioToTextRecorder created (mic={mic_name}, index={mic_idx})"})
+            with _allow_ctranslate2_cuda_for_realtimestt(AudioToTextRecorder) as stt_device:
+                recorder_kwargs["device"] = stt_device
+                _dictation_stt_meta["device"] = stt_device
+                recorder = AudioToTextRecorder(**recorder_kwargs)
+            _daemon_write_json({"type": "debug", "msg": f"AudioToTextRecorder created (mic={mic_name}, index={mic_idx}, device={_dictation_stt_meta.get('device', 'unknown')}, nr={nr_mode}/{nr_backend})"})
 
             # Check again after model loading (may take several seconds)
             if not _dictation_active:
@@ -3451,13 +3749,24 @@ def cmd_start_dictation(data):
                 return
 
             _dictation_recorder = recorder
+            if use_denoised_feeder:
+                feeder = _sd.DenoisedMicFeeder(
+                    recorder=recorder,
+                    denoiser=denoiser,
+                    input_device_index=mic_idx,
+                    is_muted_fn=lambda: _dictation_muted,
+                    is_voice_rec_fn=lambda: _voice_rec_active,
+                    on_error=lambda err: _daemon_write_json({"type": "debug", "msg": f"DenoisedMicFeeder error: {err}"}),
+                )
+                _dictation_mic_feeder = feeder
+                feeder.start()
             try:
                 utils.append_trace_event(
                     "dictation_started",
                     dict(_dictation_stt_meta),
                     active_file=data.get("active_file"),
                     write_markdown_note=True,
-                    markdown_summary=f"STT started — Mic: `{mic_name}` (idx={mic_idx}, {mic_mode}), Model: `{model_size}`, Lang: `{language or 'auto'}`",
+                    markdown_summary=f"STT started — Mic: `{mic_name}` (idx={mic_idx}, {mic_mode}), Model: `{model_size}`, Lang: `{language or 'auto'}`, NR: `{nr_mode}` (`{nr_backend}`)",
                 )
             except Exception:
                 pass
@@ -3468,6 +3777,8 @@ def cmd_start_dictation(data):
                 "mic_mode": mic_mode,
                 "model": model_size,
                 "language": language,
+                "noise_reduction": nr_mode,
+                "noise_reduction_backend": nr_backend,
             })
 
             # Blocking loop using the ORIGINAL working approach:
@@ -3476,7 +3787,10 @@ def cmd_start_dictation(data):
             # to on_final in a new thread, and returns None so the loop
             # re-arms for the next utterance immediately.
             while _dictation_active and _dictation_session_id == my_session:
-                _daemon_write_json({"type": "dictation_listening"})
+                if _dictation_muted:
+                    _daemon_write_json({"type": "dictation_muted", "muted": True})
+                else:
+                    _daemon_write_json({"type": "dictation_listening"})
                 recorder.text(on_final)
                 if not _dictation_active:
                     break
@@ -3486,6 +3800,14 @@ def cmd_start_dictation(data):
             _daemon_write_json({"type": "dictation_error", "error": str(e), "traceback": traceback.format_exc()})
         finally:
             sys.stdout = original_stdout
+            feeder = _dictation_mic_feeder
+            _dictation_mic_feeder = None
+            if feeder is not None:
+                try:
+                    feeder.stop()
+                except Exception:
+                    pass
+            _dictation_denoiser = None
             _dictation_recorder = None
             with _voice_rec_lock:
                 _voice_rec_close_current_wav_locked()
@@ -3663,22 +3985,113 @@ def cmd_set_voice_rec_session(data):
 
 
 def cmd_mute_dictation(data):
-    global _dictation_muted
-    _dictation_muted = data.get("muted", True)
+    global _dictation_muted, _dictation_drop_active_recording
+    _dictation_muted = bool(data.get("muted", True))
+    rec = _dictation_recorder
+    if _dictation_muted:
+        if rec is not None:
+            is_rec = bool(getattr(rec, "is_recording", False))
+            # Never call rec.abort() across threads: RealtimeSTT's abort_recording()
+            # still calls stop() -> queue_recorded_audio() and corrupts its state machine.
+            # Instead:
+            # - If abort_active=True (explicit discard), mark drop flag so
+            #   on_transcription_start returns True (skipping GPU Whisper) and clear preview.
+            # - Otherwise (normal Mute click), let an already-started utterance finish
+            #   transcribing cleanly, then on_rec_stop pauses the microphone.
+            if bool(data.get("abort_active", False)) and is_rec:
+                _dictation_drop_active_recording = True
+                _daemon_write_json({"type": "dictation_preview_clear"})
+            if not is_rec:
+                if not _voice_rec_active and hasattr(rec, "set_microphone"):
+                    try:
+                        rec.set_microphone(False)
+                    except Exception:
+                        pass
+                if hasattr(rec, "clear_audio_queue"):
+                    try:
+                        rec.clear_audio_queue()
+                    except Exception:
+                        pass
+        _daemon_write_json({"type": "dictation_muted", "muted": True})
+    else:
+        _dictation_drop_active_recording = False
+        if rec is not None:
+            if hasattr(rec, "clear_audio_queue"):
+                try:
+                    rec.clear_audio_queue()
+                except Exception:
+                    pass
+            if hasattr(rec, "set_microphone"):
+                try:
+                    rec.set_microphone(True)
+                except Exception:
+                    pass
+        _daemon_write_json({"type": "dictation_muted", "muted": False})
+        if _dictation_active:
+            _daemon_write_json({"type": "dictation_listening"})
     return {"status": "muted" if _dictation_muted else "unmuted"}
+
+def cmd_set_noise_reduction(data):
+    """Switch live speech noise reduction preset ('concert' | 'studio' | 'off') without restarting STT."""
+    global _dictation_noise_reduction_mode
+    import speech_denoiser as _sd
+
+    new_mode = _sd.normalize_noise_reduction_mode(data.get("mode", "concert"))
+    _dictation_noise_reduction_mode = new_mode
+    prof = _sd.get_noise_reduction_profile(new_mode)
+    backend = "off"
+
+    denoiser = _dictation_denoiser
+    if denoiser is not None:
+        info = denoiser.set_mode(new_mode)
+        backend = info.get("backend", backend)
+
+    rec = _dictation_recorder
+    if rec is not None:
+        try:
+            rec.silero_sensitivity = prof["silero_sensitivity"]
+            rec.silero_deactivity_detection = prof["silero_deactivity_detection"]
+        except Exception:
+            pass
+
+    if _dictation_stt_meta:
+        _dictation_stt_meta["noise_reduction"] = new_mode
+        _dictation_stt_meta["noise_reduction_backend"] = backend
+
+    res = {
+        "type": "noise_reduction_changed",
+        "mode": new_mode,
+        "backend": backend,
+        "active": bool(_dictation_active),
+    }
+    _daemon_write_json(res)
+    return res
+
 
 def cmd_stop_dictation(data):
     """Stop the active dictation session."""
-    global _dictation_recorder, _dictation_thread, _dictation_active
+    global _dictation_recorder, _dictation_thread, _dictation_active, _dictation_muted, _dictation_drop_active_recording
+    global _dictation_mic_feeder, _dictation_denoiser
 
     if not _dictation_active:
         return {"status": "not_running"}
 
     print("Stopping dictation...", flush=True)
     _dictation_active = False  # signal the thread to exit (works even during model load)
+    _dictation_muted = False
+    _dictation_drop_active_recording = False
+
+    feeder = _dictation_mic_feeder
+    _dictation_mic_feeder = None
+    if feeder is not None:
+        try:
+            feeder.stop()
+        except Exception as e:
+            print(f"Dictation feeder cleanup error: {e}", flush=True)
 
     recorder = _dictation_recorder
     _dictation_recorder = None
+    _dictation_denoiser = None
 
     if recorder is not None:
         try:
@@ -3759,6 +4172,7 @@ COMMANDS = {
     "start_dictation": cmd_start_dictation,
     "stop_dictation": cmd_stop_dictation,
     "mute_dictation": cmd_mute_dictation,
+    "set_noise_reduction": cmd_set_noise_reduction,
     "list_audio_inputs": cmd_list_audio_inputs,
     "log_performance_event": cmd_log_performance_event,
     "set_voice_rec_session": cmd_set_voice_rec_session,
@@ -3896,7 +4310,7 @@ def serve():
                 realtime_processing_pause=0.3,
                 beam_size_realtime=1,
                 post_speech_silence_duration=1.0,
-                early_transcription_on_silence=0.3,
+                early_transcription_on_silence=0,
                 beam_size=1,
                 batch_size=4,
                 initial_prompt="SuperCollider, Ndef, Pbindef, synth, filter, reverb, delay, frequency, amplitude",
@@ -3904,7 +4318,9 @@ def serve():
             )
             if _preload_mic_idx is not None:
                 _preload_kwargs["input_device_index"] = _preload_mic_idx
-            _preloaded = AudioToTextRecorder(**_preload_kwargs)
+            with _allow_ctranslate2_cuda_for_realtimestt(AudioToTextRecorder) as _preload_dev:
+                _preload_kwargs["device"] = _preload_dev
+                _preloaded = AudioToTextRecorder(**_preload_kwargs)
             # Immediately shut it down so the OS microphone indicator turns off
             try:
                 _preloaded.shutdown()
@@ -3929,7 +4345,7 @@ def serve():
     # so they can interrupt or coexist with blocked LLM calls. All other commands execute
     # on a worker thread so stdin stays responsive.
     global _active_job_seq
-    control_commands = {"start_dictation", "stop_dictation", "mute_dictation", "list_audio_inputs", "log_performance_event", "set_voice_rec_session", "clear_design_state"}
+    control_commands = {"start_dictation", "stop_dictation", "mute_dictation", "set_noise_reduction", "list_audio_inputs", "log_performance_event", "set_voice_rec_session", "clear_design_state"}
 
     def _emit_daemon_json(payload):
         with _daemon_stdout_lock:

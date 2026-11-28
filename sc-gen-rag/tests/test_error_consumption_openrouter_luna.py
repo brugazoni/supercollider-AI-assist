@@ -255,3 +255,63 @@ def test_error_consumption_stress_10_items_and_deadline_budget(tmp_path, monkeyp
     assert len(summary["system_updated"]) >= 1
     assert len(summary["lean_updated"]) >= 1
     assert not os.path.exists(pending_path)
+
+
+def test_error_consumption_skips_unverified_and_propagates_general_errors_to_all_lean(tmp_path, monkeypatch):
+    tmp_sys_dir, tmp_imp_file, tmp_logs_dir = _setup_isolated_env(tmp_path, monkeypatch)
+
+    seen_prompts = []
+
+    class VerifyingLLM:
+        def __init__(self, provider="", model_name="", cancel_event=None):
+            pass
+
+        def generate(self, prompt, sys_prompt="", cancel_event=None):
+            seen_prompts.append(prompt)
+            return (
+                "- **Use max Function**: Always write `max(a, b)` instead of nonexistent `Max.ar(a, b)`.",
+                {"in_tokens": 80, "out_tokens": 20, "time_s": 0.02, "cost": 0.0001},
+            )
+
+    monkeypatch.setattr(llm_engine, "LLMClient", VerifyingLLM)
+
+    pending_path = os.path.join(tmp_logs_dir, ".pending_fixes.json")
+    with open(pending_path, "w", encoding="utf-8") as f:
+        json.dump(
+            [
+                {
+                    "source": "xappend_auto_fix",
+                    "mode": "append",
+                    "lean_prompt": True,
+                    "verified": False,
+                    "block": "Ndef(\\bad, { in.wrapAt(0, 1) }).play;",
+                    "error": "ERROR: Message 'at' not understood.",
+                    "code": "Ndef(\\stillBad, { in.wrapAt(0, 1) }).play;",
+                },
+                {
+                    "source": "xappend_auto_fix",
+                    "mode": "generate",
+                    "lean_prompt": True,
+                    "verified": True,
+                    "block": "Ndef(\\g, { Max.ar(K2A.ar(1), 0) }).play;",
+                    "error": "ERROR: Class not defined.\n  Max.ar",
+                    "code": "Ndef(\\g, { max(K2A.ar(1), 0) }).play;",
+                },
+            ],
+            f,
+        )
+
+    res = gui_backend.cmd_save_session_log(
+        {"process_fixes": True, "process_rag_blocks": False, "sync_to_docs": False}
+    )
+    summary = res["fix_learning_summary"]
+    assert summary["processed"] == 1
+    assert summary["skipped_unverified"] == 1
+    assert summary["skipped_errors"] == 0
+    assert len(seen_prompts) == 1
+    assert "Max.ar" in seen_prompts[0]
+    assert "wrapAt" not in seen_prompts[0]
+    for rel in utils.LEAN_PROMPT_FILES_BY_MODE["all"]:
+        assert rel in summary["lean_updated"], f"Expected {rel} to receive general Class not defined rule"
+    assert not os.path.exists(pending_path)
+

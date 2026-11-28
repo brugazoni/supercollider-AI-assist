@@ -6525,3 +6525,721 @@ Ndef(\lagoasCristalinas)[1] = \set -> Pbindef(\seqLagoas);
 
 // Pbindef(\seqLagoas).stop; Ndef(\lagoasCristalinas).fadeTime = 2; Ndef(\lagoasCristalinas).clear(2); // Rollback: remove this instrument
 )
+
+
+// Source: session_2026-11-23_11-40-22
+// MODE: append
+// THEME: Não há beleza eterna ou sorte prolongada, a morte sempre está, ou próxima ou longínqua.
+(
+// "Não há beleza eterna ou sorte prolongada, a morte sempre está, ou próxima ou longínqua."
+// Um sino grave e distante, uma respiração fina de finitude, e passos irregulares que se aproximam.
+
+Ndef(\morteSino, { |freq=98, amp=0.16, pan=0, t_trig=0, decay=6, dist=0.5|
+    var env, strike, sig;
+    env = EnvGen.ar(Env.perc(0.003, decay, 1, -8), t_trig, doneAction: 0);
+    strike = SinOsc.ar(freq, 0, 0.5)
+        + SinOsc.ar(freq * 2.76, 0, 0.22)
+        + SinOsc.ar(freq * 5.4, 0, 0.1)
+        + SinOsc.ar(freq * 8.93, 0, 0.05);
+    strike = strike * env;
+    strike = RLPF.ar(strike, (1800 * dist).clip(200, 8000), 0.6);
+    sig = Pan2.ar(strike * amp, pan);
+    sig;
+}).fadeTime_(4).play;
+
+Ndef(\morteAr, { |amp=0, cutoff=420, rate=0.06, pan=0|
+    var breath, shimmer, sig;
+    breath = PinkNoise.ar(0.3);
+    breath = BPF.ar(breath, cutoff.clip(80, 4000), 0.3) * 2.4;
+    shimmer = SinOsc.kr(rate).range(0.5, 1.0);
+    sig = breath * shimmer;
+    sig = [sig, DelayC.ar(sig, 0.09, SinOsc.kr(0.043).range(0.02, 0.07))];
+    sig = sig * amp;
+    sig;
+}).fadeTime_(6).play;
+
+Ndef(\mortePassos, { |freq=110, amp=0.1, pan=0, t_trig=0, decay=0.3, near=0.3|
+    var env, thump, scrape, sig;
+    env = EnvGen.ar(Env.perc(0.004, decay.clip(0.08, 1.2), 1, -6), t_trig, doneAction: 0);
+    thump = SinOsc.ar(freq * (1 + LFNoise1.kr(3).range(0, 0.06))) * env;
+    scrape = BPF.ar(WhiteNoise.ar, (1400 * near).clip(200, 6000), 0.4) * env * 0.35;
+    sig = LPF.ar(thump + scrape, (600 + (near * 3000)).clip(300, 6000));
+    sig = Pan2.ar(sig * amp, pan);
+    sig;
+}).fadeTime_(3).play;
+
+// Sino: longínquo, irregular — a morte que não apressa
+Pbindef(\morteSinoSeq,
+    \dur, Pseq([3, 5, 2, 7, 4, 1.5, 6, 9], inf),
+    \freq, Pseq([98, 98, 110, 98, 87.3, 98, 110, 98], inf),
+    \decay, Pseq([6, 5, 6.5, 4, 7, 3.5, 6, 8], inf),
+    \dist, Pwhite(0.35, 0.75, inf),
+    \amp, Pexprand(0.12, 0.18, inf),
+    \pan, Pseq([-0.4, 0.3, 0, -0.2, 0.45, 0, -0.35, 0.1], inf),
+    \t_trig, 1
+);
+Ndef(\morteSino)[1] = \set -> Pbindef(\morteSinoSeq);
+
+// Passos: ora próximos, ora longínquos — sempre presentes
+Pbindef(\mortePassosSeq,
+    \dur, Pseq([0.55, 0.6, 1.8, 0.62, 2.4, 0.58, 0.61, 3.5], inf),
+    \freq, Pexprand(85, 130, inf),
+    \decay, Pwhite(0.2, 0.55, inf),
+    \near, Pseq([0.15, 0.2, 0.85, 0.3, 0.9, 0.25, 0.2, 0.1], inf),
+    \amp, Pseq([0.06, 0.07, 0.13, 0.08, 0.14, 0.07, 0.065, 0.045], inf),
+    \pan, Pseq([-0.6, 0.65, 0, -0.5, 0.1, -0.3, 0.55, -0.2], inf),
+    \t_trig, 1
+);
+Ndef(\mortePassos)[1] = \set -> Pbindef(\mortePassosSeq);
+
+// Respiração: o espaço entre todas as coisas
+Ndef(\morteAr).xset(\amp, 0.09, \cutoff, 380);
+
+Ndef(\morteSino)[10] = \filter -> { |in|
+    FreeVerb2.ar(in[0], in[1], 0.9, 0.85, 0.4);
+};
+Ndef(\morteSino).set(\wet10, 0.45);
+
+// Rollback:
+// Pbindef(\morteSinoSeq).stop; Pbindef(\mortePassosSeq).stop;
+// Ndef(\morteSino).clear(4); Ndef(\mortePassos).clear(4); Ndef(\morteAr).clear(4);
+)
+
+
+// Source: session_2026-11-24_11-42-07
+// MODE: append
+// THEME: O rei acordou com uma ideia azul na cabeça. Não era um pássaro nem uma flor de lavanda: era um pensamento límpido como a água de uma fonte nas montanhas neva...
+(
+// MODE: append
+// TYPE: ADD_INSTRUMENT
+// THEME: O rei acordou com uma ideia azul — cristal lapidado, vento matinal, bolha de sabão
+// KEYWORDS: add_instrument, ideiaAzul, redomas, cristal, vento, bolha, glass, bell, FM, sparkle
+// --- A Ideia Azul: pensamento límpido, água de fonte nevada ---
+Ndef(\ideiaAzul, { |freq=880, amp=0.16, pan=0, t_trig=0, decay=2.4, shimmer=1.0, icy=0.6|
+	var trig, env, strike, gleam, water, sig;
+	trig = K2A.ar(t_trig);
+	env = EnvGen.kr(Env.perc(0.004, decay.clip(0.3, 6.0)), trig, doneAction: 0);
+	// Inharmonic crystal partials — lapidado
+	strike = SinOsc.ar(freq, 0, 0.5)
+		+ (SinOsc.ar(freq * 2.32, 0, 0.28))
+		+ (SinOsc.ar(freq * 3.71, 0, 0.14))
+		+ (SinOsc.ar(freq * 5.93, 0, 0.07));
+	// Shimmering upper gleam (FM sparkle)
+	gleam = SinOsc.ar(freq * 4.0, SinOsc.ar(freq * 6.27) * 1.2) * 0.05 * shimmer;
+	// Fonte nevada: cold filtered water tone
+	water = BPF.ar(WhiteNoise.ar(0.3), (freq * 2.75).clip(400, 12000), 0.09) * 0.5;
+	sig = LPF.ar((strike * env) + gleam + (water * env * icy), 14000);
+	sig = FreeVerb2.ar(sig, sig, 0.6, 0.85, 0.4);
+	Pan2.ar(sig * amp, pan);
+}).fadeTime_(3).play;
+
+Pbindef(\ideiaAzulSeq,
+	\dur, Pseq([1.5, 0.75, 2.25, 1.0, 3.0], inf),
+	\scale, Scale.lydian,
+	\root, 9,
+	\octave, 6,
+	\degree, Pseq([0, 4, 2, 6, 4, 7, 2, 5], inf),
+	\decay, Pwhite(1.6, 3.4, inf),
+	\shimmer, Pwhite(0.6, 1.5, inf),
+	\icy, Pwhite(0.4, 0.9, inf),
+	\amp, Pexprand(0.1, 0.17, inf),
+	\pan, Pwhite(-0.5, 0.5, inf),
+	\t_trig, 1
+);
+Ndef(\ideiaAzul)[1] = \set -> Pbindef(\ideiaAzulSeq);
+
+// --- Redomas de Cristal: bolha frágil envolvendo a ideia ---
+Ndef(\redomas, { |amp=0.08, breathRate=0.11, pan=0.0|
+	var bubbleSkin, breath, sig;
+	// Fragile bubble membrane: ring-modulated sine with slow wobble
+	bubbleSkin = SinOsc.ar(1240 * SinOsc.kr(0.21).range(0.97, 1.03))
+		* SinOsc.ar(1860 * SinOsc.kr(0.17).range(0.98, 1.02)) * 0.4;
+	breath = SinOsc.kr(breathRate).range(0.3, 1.0);
+	// Morning wind: soft noise band, breathing
+	sig = bubbleSkin + (BPF.ar(PinkNoise.ar(0.3), 2100, 0.25) * 0.6);
+	sig = LPF.ar(sig * breath, 5200);
+	Pan2.ar(sig * amp, pan);
+}).fadeTime_(4).play;
+
+Ndef(\redomas)[10] = \filter -> { |in|
+	FreeVerb2.ar(in[0], in[1], 0.85, 0.9, 0.5)
+};
+Ndef(\redomas).set(\wet10, 0.4);
+
+// Pbindef(\ideiaAzulSeq).stop; Ndef(\ideiaAzul).fadeTime = 2; Ndef(\ideiaAzul).clear(2); // Rollback: remove this instrument
+// Ndef(\redomas).fadeTime = 2; Ndef(\redomas).clear(2); // Rollback: remove this instrument
+)
+
+
+// Source: session_2026-11-24_11-43-29
+// MODE: append
+// THEME: Compassos 24–32: Molto espressivo e rubato; cordas com surdina (con sordino), arco sul tasto em dinâmica pp crescendo gradualmente até mf no clímax do c. 29;...
+(
+Ndef(\cordasSordino).set(\wet10, 0.3); // fix: stray "Insp" typo
+)
+
+
+// Source: session_2026-11-25_13-03-26
+// MODE: append
+// THEME: Egui-me a choupana entre as nuvens espessas Que o pó do mundo apague a marca dos meus passos.
+(
+// --- ADD_INSTRUMENT: choupanaNuvem (hut between thick clouds — muffled woolen drone) ---
+Ndef(\choupanaNuvem, { |freq=98, amp=0.16, pan=0.0, t_trig=0, cutoff=420, breath=0.35, density=0.6|
+	var trig, env, hull, cloudWash, thick, sig;
+	trig = K2A.ar(t_trig);
+	env = Decay2.ar(trig, 0.12, 3.2);
+	// Low muffled hull of the hut
+	hull = SinOsc.ar(freq) + (SinOsc.ar(freq * 1.005) * 0.4);
+	hull = hull + (Pulse.ar(freq * 0.5, 0.31) * 0.18);
+	// Thick cloud mass: heavily lowpassed pink noise
+	cloudWash = LPF.ar(PinkNoise.ar(0.3), cutoff.clip(120, 900));
+	thick = FreeVerb.ar(cloudWash * breath, 0.9, 0.9, 0.6);
+	sig = LeakDC.ar(hull * env) + thick;
+	sig = Pan2.ar(sig * amp, pan);
+	sig;
+}).fadeTime = 6;
+
+Ndef(\choupanaNuvem).play;
+
+Pbindef(\choupanaNuvemSeq,
+	\dur, Pseq([4, 2.5, 3, 5, 2], inf),
+	\freq, Pseq([98, 87.31, 110, 82.41, 98], inf),
+	\cutoff, Pseq([320, 460, 280, 620, 380], inf),
+	\breath, Pwhite(0.25, 0.5, inf),
+	\amp, Pexprand(0.12, 0.19, inf),
+	\pan, Pwhite(-0.3, 0.3, inf),
+	\t_trig, 1
+);
+
+Ndef(\choupanaNuvem)[1] = \set -> Pbindef(\choupanaNuvemSeq);
+
+Ndef(\choupanaNuvem)[10] = \filter -> { |in|
+	FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1.0, 0.9, 0.5)
+};
+Ndef(\choupanaNuvem).set(\wet10, 0.35);
+
+// --- ADD_INSTRUMENT: marcaPassos (footsteps being erased by world dust) ---
+Ndef(\marcaPassos, { |freq=340, amp=0.09, pan=0.0, t_trig=0, soft=0.55, erase=0.7|
+	var trig, env, step, dustVeil, sig;
+	trig = K2A.ar(t_trig);
+	env = EnvGen.kr(Env.perc(0.006, soft.clip(0.15, 1.2)), t_trig, doneAction: 0);
+	// Soft muffled footfall: noise thump + muted tone
+	step = BPF.ar(WhiteNoise.ar, (freq * 2).clip(200, 3000), 0.35) * 3;
+	step = step + (SinOsc.ar(freq) * 0.25);
+	// Dust gradually erasing the mark: descending comb smearing
+	dustVeil = CombL.ar(step, 0.35, [0.11, 0.17], erase.clip(0.2, 4));
+	sig = LPF.ar(step + dustVeil, 1200);
+	sig = Pan2.ar(sig * env * amp, pan);
+	sig;
+}).fadeTime = 4;
+
+Ndef(\marcaPassos).play;
+
+Pbindef(\marcaPassosSeq,
+	\dur, Pseq([1.5, 0.75, 2.0, 1.25, 0.75, 3.0], inf), // hesitant steps, longer gaps of erasure
+	\freq, Pseq([340, 310, 292, 340, 277, 262], inf), // sinking lower as dust covers
+	\soft, Pseq([0.5, 0.7, 0.4, 0.6, 0.85, 1.1], inf), // softer each time
+	\erase, Pseq([0.8, 1.2, 1.6, 2.2, 2.8, 3.5], inf), // dust deepens
+	\amp, Pexprand(0.05, 0.1, inf),
+	\pan, Pseq([-0.4, 0.35, -0.2, 0.25, -0.3, 0.1], inf),
+	\t_trig, 1
+);
+
+Ndef(\marcaPassos)[1] = \set -> Pbindef(\marcaPassosSeq);
+
+// Pbindef(\choupanaNuvemSeq).stop; Ndef(\choupanaNuvem).fadeTime = 2; Ndef(\choupanaNuvem).clear(2); // Rollback
+// Pbindef(\marcaPassosSeq).stop; Ndef(\marcaPassos).fadeTime = 2; Ndef(\marcaPassos).clear(2); // Rollback
+)
+
+
+// Source: session_2026-11-26_07-22-49
+// MODE: append
+// THEME: Escrevo rangindo os dentes, fera para a beleza disto.
+(
+// --- ADD_INSTRUMENT: RangidoDentes (gritted-teeth rasp — fera para a beleza disto) ---
+Ndef(\rangidoDentes, { |freq=90, amp=0.11, pan=0, t_trig=0, decay=0.45, grit=0.6, cutoff=2400|
+    var trig, env, grind, jaw, sig;
+    trig = K2A.ar(t_trig);
+    env = EnvGen.kr(Env.perc(0.01, decay.clip(0.1, 1.5), 1, -3), trig, doneAction: 0);
+    // irregular gnashing: two detuned abrasive saws against each other
+    grind = Saw.ar([freq, freq * 1.023], 0.4);
+    grind = grind * LFPulse.ar(freq * SinOsc.kr(7).range(0.85, 1.2), 0.5, 0.4);
+    // bone-dry scrape through the molars
+    jaw = BPF.ar(WhiteNoise.ar(0.5), (freq * 31 * SinOsc.kr(0.7).range(0.8, 1.25)).clip(400, 9000), 0.14) * 2.5;
+    sig = (grind.sum + (jaw * grit)).tanh;
+    sig = LPF.ar(sig, cutoff.clip(300, 12000));
+    sig = Pan2.ar(sig * env * amp, pan);
+    sig;
+}).fadeTime_(3).play;
+
+Pbindef(\rangidoDentesSeq,
+    \dur, Pseq([0.18, 0.22, 0.16, 0.9, 0.2, 0.19, 1.4], inf),
+    \freq, Pseq([88, 92, 85, 96, 90], inf),
+    \decay, Pwhite(0.18, 0.6, inf),
+    \grit, Pseq([0.5, 0.7, 0.35, 0.85], inf),
+    \cutoff, Pseq([2200, 3400, 1600, 4800], inf),
+    \amp, Pexprand(0.07, 0.13, inf),
+    \pan, Pseq([-0.3, 0.3, 0, 0.25, -0.25], inf),
+    \t_trig, 1
+);
+Ndef(\rangidoDentes)[1] = \set -> Pbindef(\rangidoDentesSeq);
+
+// ruído curto e seco, morrendo perto do ouvido
+Ndef(\rangidoDentes)[10] = \filter -> { |in|
+    FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.4, 0.5, 0.6)
+};
+Ndef(\rangidoDentes).set(\wet10, 0.2);
+
+// Pbindef(\rangidoDentesSeq).stop; Ndef(\rangidoDentes).fadeTime = 2; Ndef(\rangidoDentes).clear(2); // Rollback: remove this instrument
+)
+
+
+// Source: session_2026-11-26_07-22-59
+// MODE: append
+// THEME: Para a beleza disto totalmente desconhecida dos antigos.
+(
+// --- ADD_INSTRUMENT: belezaAntiga (Vozes arcaicas, gamelões esquecidos, ressonâncias de templos) ---
+Ndef(\belezaAntiga, { |freq=196, amp=0.13, pan=0, t_trig=0, decay=2.4, shimmer=0.4|
+	var trig, env, struck, bell, breath, sig;
+	trig = K2A.ar(t_trig);
+	env = Decay2.ar(trig, 0.01, decay.clip(0.3, 6));
+	// metálicos afastados: partials inarmônicos de um instrumento que ninguém mais toca
+	struck = Klank.ar(
+		Ref([[1, 2.356, 3.71, 5.19, 7.43], [1, 0.5, 0.3, 0.18, 0.1], [decay, decay * 0.8, decay * 0.6, decay * 0.4, decay * 0.25]]),
+		Decay2.ar(trig, 0.002, 0.06) * PinkNoise.ar(0.5),
+		freq * SinOsc.kr(0.05).range(0.995, 1.005)
+	);
+	// sopro distante, ritual
+	breath = BPF.ar(PinkNoise.ar, freq * 4.02, 0.14) * env * 0.35;
+	bell = SinOsc.ar(freq * 1.503, 0, env * 0.25);
+	sig = LPF.ar(struck * 0.4 + breath + bell, 5200);
+	sig = Pan2.ar(sig * env * amp, pan);
+	sig;
+}).fadeTime_(5).play;
+
+Ndef(\belezaAntiga)[10] = \filter -> { |in|
+	FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1.1, 0.86, 0.4)
+};
+Ndef(\belezaAntiga).set(\wet10, 0.4);
+
+Pbindef(\belezaAntigaSeq,
+	\dur, Pwrand([1.5, 2.25, 3, 4.5], [0.4, 0.3, 0.2, 0.1], inf),
+	\freq, Pseq([196, 233.08, 174.61, 261.63, 146.83, 220], inf),
+	\decay, Pwhite(1.6, 3.8, inf),
+	\shimmer, Pwhite(0.25, 0.65, inf),
+	\amp, Pwhite(0.09, 0.15, inf),
+	\pan, Pwhite(-0.7, 0.7, inf),
+	\t_trig, 1
+);
+Ndef(\belezaAntiga).quant = 1;
+Ndef(\belezaAntiga)[1] = \set -> Pbindef(\belezaAntigaSeq);
+
+// Rollback: Pbindef(\belezaAntigaSeq).stop; Ndef(\belezaAntiga).fadeTime = 4; Ndef(\belezaAntiga).clear(4);
+)
+
+
+// Source: session_2026-11-26_07-23-18
+// MODE: append
+// THEME: Ó rodas, ó engrenagens, Rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr...
+(
+// Ó rodas, ó engrenagens: um motor de dentes engrenando, rumble metálico contínuo
+Ndef(\engrenagemRoda, { |freq=55, amp=0.13, pan=0, t_trig=1, decay=0.6, teeth=28, grit=0.5, cutoff=2600|
+    var env, rattle, gear, wheel, sig;
+    env = EnvGen.ar(Env.perc(0.004, decay, 1, -4), t_trig);
+    rattle = Latch.ar(WhiteNoise.ar, Impulse.ar(freq * teeth * 8)).round(2.pow(0 - 6));
+    rattle = BPF.ar(rattle, freq * teeth * 3.1, 0.28) * 4.2;
+    gear = SinOsc.ar(freq * 1.007, 0, 0.4) + (LFTri.ar(freq * 2.013, 0, 0.22));
+    wheel = Ringz.ar(rattle, (freq * teeth).clip(180, 4200), 0.035) * 0.6;
+    sig = (rattle * grit * 0.5) + gear + wheel;
+    sig = LPF.ar(Fold.ar(sig, -0.85, 0.85), cutoff);
+    sig = sig + (SinOsc.kr(6.3).range(0.85, 1) * 0.15 * SinOsc.ar(freq * 0.5));
+    Pan2.ar(sig * env * amp, SinOsc.kr(0.11).range(-0.5, 0.5));
+}).fadeTime_(3).play;
+
+Ndef(\engrenagemRoda)[10] = \filter -> { |in|
+    FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1, 0.62, 0.4)
+};
+Ndef(\engrenagemRoda).set(\wet10, 0.18);
+
+Pbindef(\engrenagemRodaSeq,
+    \dur, Pwrand([0.25, 0.5, 1, 1.5], [0.5, 0.3, 0.14, 0.06], inf),
+    \freq, Pseq([55, 58.27, 49, 61.74, 55, 43.65], inf),
+    \teeth, Pseq([[28], [24], [32], [28], [20], [36]], inf),
+    \grit, Pwhite(0.4, 0.75, inf),
+    \cutoff, Pexprand(1600, 3400, inf),
+    \decay, Pwhite(0.35, 0.9, inf),
+    \amp, Pwhite(0.09, 0.14, inf),
+    \pan, Pwhite(-0.7, 0.7, inf),
+    \t_trig, 1
+);
+Ndef(\engrenagemRoda).quant = 1;
+Ndef(\engrenagemRoda)[1] = \set -> Pbindef(\engrenagemRodaSeq);
+
+// Rrrrrrrrrrrrr... rodinha contínua acelerando por baixo
+Ndef(\motorRrr, { |amp=0.1, cutoff=900, speed=0.9|
+    var rev, growl, sig;
+    rev = LFDClipNoise.ar(speed * 34).range(0.6, 1);
+    growl = SinOsc.ar([43, 43.6], 0, 0.5) + (LFPulse.ar(speed * 11, 0, 0.31) * 0.2);
+    sig = LPF.ar(BrownNoise.ar(0.3) * rev + growl, cutoff.clip(120, 4000));
+    Splay.ar([sig, DelayC.ar(sig, 0.09, SinOsc.kr(0.17).range(0.01, 0.07))]) * amp;
+}).fadeTime_(5).play;
+
+Ndef(\motorRrr)[10] = \filter -> { |in|
+    FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1, 0.55, 0.45)
+};
+Ndef(\motorRrr).set(\wet10, 0.15);
+)
+
+
+// Source: session_2026-11-26_07-23-27
+// MODE: append
+// THEME: Forte espasmo retiro dos maquinismos em fúria.
+(
+// "Forte espasmo retiro dos maquinismos em fúria."
+// Uma camada de espasmo mecânico violento: estertores de metal dobrado, gatilhos arrítmicos e sub-impactos.
+
+Ndef(\espasmoFuria).fadeTime = 2;
+Ndef(\espasmoFuria, { |freq=140, amp=0.15, pan=0.0, t_trig=1, cutoff=1800, foldAmt=3.2, grit=0.6, decay=0.35|
+	var env, strike, metal, folded, sub, sig;
+	env = EnvGen.kr(Env.perc(0.002, decay.clip(0.08, 1.2), 1, -9), t_trig);
+	strike = WhiteNoise.ar * env;
+	metal = Ringz.ar(strike, [freq * 1.98, freq * 3.17, freq * 5.41], 0.28).sum;
+	sub = SinOsc.ar(freq * 0.5) * env * 0.8;
+	folded = Fold.ar((metal * grit) + sub, -0.7, 0.7);
+	sig = MoogFF.ar(folded, cutoff.clip(200, 12000), 2.6);
+	sig = LeakDC.ar(sig).tanh;
+	Pan2.ar(sig * env * amp, pan);
+}).play;
+
+Ndef(\espasmoFuria)[10] = \filter -> { |in|
+	FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.9, 0.55, 0.5)
+};
+Ndef(\espasmoFuria).set(\wet10, 0.18);
+
+Pbindef(\espasmoFuriaSeq,
+	\dur, Pwrand([0.125, 0.25, 0.375, 0.75], [0.4, 0.35, 0.18, 0.07], inf),
+	\freq, Pseq([140, 110, 174.6, 146.8, 130.8, 196], inf),
+	\cutoff, Pexprand(1200, 6400, inf),
+	\foldAmt, Pwhite(2.2, 4.5, inf),
+	\grit, Pwhite(0.45, 0.9, inf),
+	\decay, Pwhite(0.12, 0.5, inf),
+	\amp, Pseq([0.15, 0.08, 0.13, 0.06, 0.17], inf),
+	\pan, Pwhite(-0.9, 0.9, inf),
+	\t_trig, 1
+);
+Ndef(\espasmoFuria).quant = 1;
+Ndef(\espasmoFuria)[1] = \set -> Pbindef(\espasmoFuriaSeq);
+
+// O motor acelera em fúria junto ao espasmo
+Ndef(\motorRrr).xset(\speed, 3.2, \cutoff, 2200, \amp, 0.14);
+Pbindef(\engrenagemRodaSeq, \dur, Pwrand([0.125, 0.25, 0.5], [0.6, 0.3, 0.1], inf), \cutoff, Pexprand(3200, 9000, inf));
+)
+
+
+// Source: session_2026-11-26_12-41-03
+// MODE: append
+// THEME: Uma muralha colossal de rocha basáltica escarpada despenca verticalmente por quase mil metros de profundidade no cânion do Itaimbezinho, parcialmente ocultad...
+(
+// Muralha basáltica, neblina ascendente e o murmúrio distante da cascata
+Ndef(\muralhaItaimbezinho, { |freq=55, amp=0.14, cutoff=520, flowRate=0.035, pan=0, t_trig=1, decay=7.5, cascadeAmt=0.32, frostAmt=0.16|
+	var env, rockNoise, basalt, cliffBody, mist, cascade, frost, left, right;
+	env = EnvGen.kr(Env.perc(0.45, decay.clip(0.8, 12.0)), t_trig, doneAction: 0);
+	rockNoise = BrownNoise.ar(0.32) + (PinkNoise.ar(0.18));
+	basalt = RLPF.ar(rockNoise, cutoff.clip(80, 5000), 0.82);
+	cliffBody = Resonz.ar(basalt, [freq, freq * 1.47, freq * 2.31], [0.32, 0.18, 0.09]);
+	mist = BPF.ar(PinkNoise.ar(0.24), 720, 0.22) * SinOsc.kr(flowRate).range(0.25, 0.8);
+	cascade = BPF.ar(WhiteNoise.ar(0.18), 2100, 0.16) * (1.0 + SinOsc.kr(0.09).range(0.0, 0.55));
+	frost = Ringz.ar(WhiteNoise.ar, [1840, 2630, 3710], 0.12).sum;
+	left = (cliffBody * 0.7) + (mist * 0.55) + (cascade * cascadeAmt) + (frost * frostAmt);
+	right = (cliffBody * 0.7) + DelayC.ar(mist, 0.11, 0.02) + DelayC.ar(cascade, 0.17, 0.03) + (frost * frostAmt * 0.72);
+	[left, right] * env * amp;
+}).fadeTime_(4).play;
+
+Pbindef(\muralhaItaimbezinhoSeq,
+	\dur, Pseq([8, 10, 7.5, 11], inf),
+	\freq, Pseq([55, 51.91, 58.27, 54], inf),
+	\cutoff, Pseq([480, 560, 430, 620], inf),
+	\flowRate, Pseq([0.032, 0.041, 0.028, 0.036], inf),
+	\decay, Pseq([7.5, 9, 7, 10], inf),
+	\cascadeAmt, Pwhite(0.22, 0.4, inf),
+	\frostAmt, Pwhite(0.08, 0.22, inf),
+	\amp, Pwhite(0.1, 0.16, inf),
+	\pan, Pwhite(-0.12, 0.12, inf),
+	\t_trig, 1
+);
+Ndef(\muralhaItaimbezinho)[1] = \set -> Pbindef(\muralhaItaimbezinhoSeq);
+
+Ndef(\muralhaItaimbezinho)[10] = \filter -> { |in|
+	FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1.0, 0.88, 0.42)
+};
+Ndef(\muralhaItaimbezinho).set(\wet10, 0.36);
+
+// Pbindef(\muralhaItaimbezinhoSeq).stop;
+// Ndef(\muralhaItaimbezinho).fadeTime = 2;
+// Ndef(\muralhaItaimbezinho).clear(2);
+)
+
+
+// Source: session_2026-11-26_12-41-03
+// MODE: append
+// THEME: Uma muralha colossal de rocha basáltica escarpada despenca verticalmente por quase mil metros de profundidade no cânion do Itaimbezinho, parcialmente ocultad...
+(
+// Neblina que sobe da garganta, orvalho cristalino e murmúrio distante da cascata.
+Ndef(\neblinaAraucaria, { |freq=220, amp=0.1, pan=0, cutoff=900, rq=0.25, flowRate=0.045, cascadeAmt=0.28, frostAmt=0.18, atk=0.8, rel=4.5, t_trig=1|
+	var env, fog, cascade, frost, grass, sig;
+	env = EnvGen.kr(Env.perc(atk.clip(0.05, 4.0), rel.clip(0.2, 12.0)), t_trig, doneAction: 0);
+	fog = PinkNoise.ar(0.42) + BrownNoise.ar(0.16);
+	fog = BPF.ar(fog, cutoff.clip(80, 7000), rq.clip(0.05, 1.0));
+	fog = fog * SinOsc.kr(flowRate).range(0.35, 1.0);
+	cascade = BPF.ar(WhiteNoise.ar(0.28), 780, 0.16);
+	cascade = cascade * SinOsc.kr(flowRate * 1.37).range(0.15, 0.55);
+	frost = (SinOsc.ar(freq * 4.01, 0, 0.28) + SinOsc.ar(freq * 6.73, 0, 0.12));
+	frost = frost * Decay2.ar(K2A.ar(t_trig), 0.012, 0.7);
+	grass = HPF.ar(WhiteNoise.ar(0.08), (freq * 7.2).clip(900, 14000));
+	sig = (fog * 0.65) + (cascade * cascadeAmt) + ((frost + grass) * frostAmt);
+	sig = LPF.ar(sig * env, 6200);
+	Pan2.ar(sig * amp, pan);
+}).fadeTime_(4).play;
+
+Ndef(\neblinaAraucaria)[10] = \filter -> { |in|
+	FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.92, 0.86, 0.36);
+};
+Ndef(\neblinaAraucaria).set(\wet10, 0.42);
+
+Pbindef(\neblinaAraucariaSeq,
+	\dur, Pseq([6.5, 8.0, 5.5, 9.5], inf),
+	\freq, Pseq([196, 220, 174.61, 207.65], inf),
+	\cutoff, Pseq([780, 1050, 620, 900], inf),
+	\rq, Pwhite(0.18, 0.38, inf),
+	\flowRate, Pwhite(0.028, 0.062, inf),
+	\cascadeAmt, Pwhite(0.18, 0.42, inf),
+	\frostAmt, Pwhite(0.09, 0.28, inf),
+	\atk, Pwhite(0.6, 1.8, inf),
+	\rel, Pwhite(3.0, 7.0, inf),
+	\amp, Pexprand(0.065, 0.12, inf),
+	\pan, Pwhite(-0.35, 0.35, inf),
+	\t_trig, 1
+);
+
+Ndef(\neblinaAraucaria)[1] = \set -> Pbindef(\neblinaAraucariaSeq);
+)
+
+
+// Source: session_2026-11-27_13-36-55
+// MODE: append
+// THEME: 6 na primeira posição significa forrar com uma esteira de junco branco, nenhuma culpa.
+(
+Ndef(\juncoBranco, { |freq=196, cutoff=1800, amp=0.12, pan=0, rq=0.35, atk=0.06, rel=2.8, t_trig=1|
+    var env, reed, weave, sig;
+    env = EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0);
+    reed = SinOsc.ar(freq * [1, 2.003, 3.01], 0, [0.55, 0.16, 0.05]).sum;
+    weave = BPF.ar(
+        PinkNoise.ar(0.4),
+        (cutoff * LFNoise1.kr(0.18).range(0.75, 1.2)).clip(20, 18000),
+        rq.clip(0.05, 1)
+    );
+    sig = LPF.ar(reed + weave, cutoff.clip(20, 18000));
+    Pan2.ar(sig * env * amp, pan.clip(-1, 1));
+}).fadeTime_(5).play;
+
+Pbindef(\juncoBrancoSeq,
+    \dur, Pseq([3, 1.5, 1.5, 3, 2, 5], inf),
+    \freq, Pseq([196, 220, 293.665, 246.942, 220, 196], inf),
+    \cutoff, Pseq([1400, 1900, 2200, 1600, 1800, 1100], inf),
+    \rq, 0.4,
+    \atk, Pwhite(0.04, 0.14, inf),
+    \rel, Pseq([3.8, 2.4, 2.8, 3.6, 3, 5], inf),
+    \amp, Pseq([0.11, 0.075, 0.085, 0.09, 0.07, 0.10], inf),
+    \pan, Pseq([-0.35, 0.2, 0.45, 0, -0.2, 0.1], inf),
+    \t_trig, 1
+);
+Ndef(\juncoBranco)[1] = \set -> Pbindef(\juncoBrancoSeq);
+
+Ndef(\juncoBranco)[10] = \filter -> { |in|
+    FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1, 0.78, 0.65);
+};
+Ndef(\juncoBranco).set(\wet10, 0.28);
+)
+
+
+// Source: session_2026-11-27_13-37-24
+// MODE: append
+// THEME: O céu e a terra determinam as posições.
+(
+Ndef(\ceuTerra, { |freq=98, cutoff=1600, amp=0.1, pan=0, rq=0.4, atk=1.8, rel=6, t_trig=1, altitude=0.5|
+	var env, earth, sky, air, sig;
+	env = EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0);
+	earth = SinOsc.ar(freq, 0, 0.55)
+		+ SinOsc.ar(freq * 0.5, 0, 0.25);
+	sky = SinOsc.ar(freq * 4.005, 0, 0.2)
+		+ SinOsc.ar(freq * 6.002, 0, 0.1);
+	air = BPF.ar(PinkNoise.ar(0.12), cutoff.clip(20, 18000), rq.clip(0.05, 1));
+	sig = (earth * (1 - (altitude * 0.5)))
+		+ ((sky + air) * altitude);
+	sig = LPF.ar(sig, cutoff.clip(20, 18000));
+	Pan2.ar(sig * env * amp, pan);
+}).fadeTime_(5).play;
+
+Pbindef(\ceuTerraSeq,
+	\dur, Pseq([8, 6, 10, 8], inf),
+	\freq, Pseq([98, 130.8128, 110, 98], inf),
+	\cutoff, Pseq([1200, 2400, 1800, 900], inf),
+	\altitude, Pseq([0.25, 0.85, 0.65, 0.35], inf),
+	\rq, 0.4,
+	\atk, Pseq([2, 3, 1.8, 2.5], inf),
+	\rel, Pseq([7, 6, 9, 7], inf),
+	\amp, 0.1,
+	\pan, Pseq([-0.45, 0.45, 0.2, -0.2], inf),
+	\t_trig, 1
+);
+Ndef(\ceuTerra)[1] = \set -> Pbindef(\ceuTerraSeq);
+
+Ndef(\ceuTerra)[10] = \filter -> { |in|
+	FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.65, 0.86, 0.45);
+};
+Ndef(\ceuTerra).set(\wet10, 0.35);
+)
+
+
+// Source: session_2026-11-27_13-37-50
+// MODE: append
+// THEME: Então, diante da obra de Goya, as questões se recolocam. Qual é a verdade? Haveria só uma? Qual a interpretação?
+(
+Ndef(\goyaPrisma, { |freq=147, cutoff=1900, amp=0.08, pan=0, rq=0.3, atk=0.3, rel=4.5, t_trig=1, perspectiva=0.5|
+    var env, claro, sombra, sig;
+    env = EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0);
+
+    // A mesma figura admite luz, sombra e leituras incompatíveis.
+    claro = SinOsc.ar(freq)
+        + (SinOsc.ar(freq * 2.01) * 0.28)
+        + (SinOsc.ar(freq * 4.03) * 0.1);
+    sombra = SinOsc.ar(
+        freq + (SinOsc.ar(freq * 1.413) * freq * 0.32)
+    ) * 0.65;
+    sombra = sombra + (BPF.ar(
+        PinkNoise.ar(0.15),
+        (freq * 5.7).clip(20, 18000),
+        rq.clip(0.05, 1)
+    ) * 0.5);
+
+    sig = XFade2.ar(claro, sombra, perspectiva.clip(0, 1) * 2 - 1);
+    sig = RLPF.ar(sig, cutoff.clip(20, 18000), rq.clip(0.05, 1));
+    Pan2.ar(LeakDC.ar(sig).tanh * env * amp, pan);
+}).fadeTime_(4).play;
+
+Pbindef(\goyaPrismaSeq,
+    \dur, Pseq([2.5, 1.5, 4, 3, 5], inf),
+    \freq, Pseq([147, 155.56, 196, 146.83, 207.65, 196, 138.59], inf),
+    \perspectiva, Pseq([0.12, 0.85, 0.4, 0.95, 0.25, 0.6], inf),
+    \cutoff, Pseq([2200, 850, 1700, 650, 2600], inf),
+    \rq, Pwhite(0.3, 0.65, inf),
+    \atk, Pseq([0.15, 0.7, 0.35, 1.2], inf),
+    \rel, Pseq([3.8, 2.5, 5, 4.2], inf),
+    \amp, Pwhite(0.055, 0.085, inf),
+    \pan, Pseq([-0.55, 0.5, -0.2, 0.6, 0], inf),
+    \t_trig, 1
+);
+Ndef(\goyaPrisma)[1] = \set -> Pbindef(\goyaPrismaSeq);
+
+Ndef(\goyaPrisma)[10] = \filter -> { |in|
+    FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1, 0.82, 0.48);
+};
+Ndef(\goyaPrisma).set(\wet10, 0.32);
+)
+
+
+// Source: session_2026-11-27_13-38-21
+// MODE: append
+// THEME: Vi o Guggenheim de Gary em Bilbao pela primeira vez no verão de 2000 e numa palavra fiquei totalmente subjugado.
+(
+Ndef(\titanioBilbao).fadeTime = 6;
+Ndef(\titanioBilbao, { |freq=98, cutoff=2600, amp=0.1, pan=0, rq=0.35, atk=2.8, rel=9, brilho=0.3, t_trig=1|
+	var env, metal, reflexo, ar, sig;
+	env = EnvGen.kr(Env.perc(atk, rel, 1, -3), t_trig, doneAction: 0);
+
+	// Curvas de titânio: um corpo grave e reflexos lentamente móveis.
+	metal = Mix(SinOsc.ar(
+		freq * [1, 2.003, 3.01, 4.17, 6.83],
+		0,
+		[0.45, 0.2, 0.12, 0.07, 0.035]
+	));
+	reflexo = SinOsc.ar(
+		(freq * 8.01) + SinOsc.kr(0.07).range(0, 2.5),
+		0,
+		0.12
+	) * SinOsc.kr(0.11).range(0.1, 1);
+	ar = BPF.ar(PinkNoise.ar(0.12), (cutoff * 1.4).clip(20, 18000), rq.clip(0.05, 1));
+	sig = metal + ((reflexo + ar) * brilho);
+	sig = LPF.ar(sig, (cutoff * SinOsc.kr(0.045).range(0.7, 1.3)).clip(20, 18000));
+	Pan2.ar(sig * env * amp, (pan + SinOsc.kr(0.035, 0, 0.18)).clip(-1, 1));
+}).play;
+
+Pbindef(\titanioBilbaoSeq,
+	\dur, Pseq([10, 12, 8, 14], inf),
+	\freq, Pseq([98, 147, 196, 110], inf),
+	\cutoff, Pseq([1800, 3200, 4200, 2400], inf),
+	\brilho, Pseq([0.25, 0.5, 0.75, 0.35], inf),
+	\rq, 0.35,
+	\atk, Pseq([3.5, 2.8, 4, 3], inf),
+	\rel, Pseq([9, 11, 8, 12], inf),
+	\amp, Pseq([0.09, 0.105, 0.115, 0.085], inf),
+	\pan, Pwhite(-0.3, 0.3, inf),
+	\t_trig, 1
+);
+Ndef(\titanioBilbao)[1] = \set -> Pbindef(\titanioBilbaoSeq);
+
+Ndef(\titanioBilbao)[10] = \filter -> { |in|
+	FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1, 0.92, 0.38);
+};
+Ndef(\titanioBilbao).set(\wet10, 0.42);
+)
+
+
+// Source: session_2026-11-27_13-45-05
+// MODE: append
+// THEME: Após uma época de decadência vem o ponto de transição. A luz poderosa que tinha sido banida retorna.
+(
+Ndef(\luzRetorno, { |freq=220, amp=0.12, pan=0, cutoff=2800, rq=0.55, atk=1.2, rel=5.5, t_trig=1|
+	var env, bloom, core, halo, sig;
+	env = EnvGen.kr(Env.perc(atk, rel, 1, -2), t_trig, doneAction: 0);
+	bloom = env.sqrt;
+	core = Mix(SinOsc.ar(
+		freq * [1, 2, 3, 4, 5, 6],
+		0,
+		[0.48, 0.22, 0.13, 0.08, 0.05, 0.025]
+	));
+	halo = Mix(VarSaw.ar(
+		freq * [0.998, 1.002],
+		0,
+		0.42,
+		0.12
+	));
+	sig = RLPF.ar(
+		core + halo,
+		(cutoff * (0.3 + bloom)).clip(20, 18000),
+		rq.clip(0.05, 1)
+	);
+	Pan2.ar(sig.tanh * env * amp, pan.clip(-1, 1));
+}).fadeTime_(6).play;
+
+Pbindef(\luzRetornoSeq,
+	\dur, Pseq([6, 6, 5, 5, 4, 6], inf),
+	\freq, Pseq([110, 165, 220, 275, 330, 440], inf),
+	\cutoff, Pseq([
+		Pseq([650, 1100, 1900, 3000, 4400, 5800], 1),
+		Pseq([3200, 4000, 4800, 5800, 4800, 6200], inf)
+	], 1),
+	\atk, 1.4,
+	\rel, 6,
+	\rq, 0.65,
+	\amp, Pseq([0.07, 0.085, 0.1, 0.115, 0.125, 0.13], inf),
+	\pan, Pseq([-0.25, 0.2, -0.15, 0.15, -0.1, 0], inf),
+	\t_trig, 1
+);
+Ndef(\luzRetorno)[1] = \set -> Pbindef(\luzRetornoSeq);
+
+Ndef(\luzRetorno)[10] = \filter -> { |in|
+	FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1, 0.88, 0.36)
+};
+Ndef(\luzRetorno).set(\wet10, 0.36);
+)

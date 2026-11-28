@@ -225,7 +225,7 @@ Ndef(\arpBleep, {
     var s_h_filt = LFNoise0.kr(rate).exprange(500, 5000);
 
     var sig = Pulse.ar(s_h_pitch, 0.5);
-    sig = BMoog.ar(sig, s_h_filt, 0.5, 0);
+    sig = MoogFF.ar(sig, s_h_filt, 1.75);
     sig * 0.2 ! 2;
 }).play;
 Ndef(\master) <<> Ndef(\arpBleep);
@@ -242,7 +242,7 @@ Ndef(\arpRingDrone, {
 
     var sig = osc1 * osc2;
 
-    sig = BMoog.ar(sig, 1500, 0.2, 0);
+    sig = MoogFF.ar(sig, 1500, 0.7);
     sig * 0.3 ! 2;
 }).play;
 Ndef(\master) <<> Ndef(\arpRingDrone);
@@ -278,7 +278,7 @@ Ndef(\arpLaser, {
     var env = EnvGen.kr(Env.perc(0.01, 0.5), t_trig);
 
     var sig = SyncSaw.ar(100, 100 * pEnv);
-    sig = BMoog.ar(sig, 4000, 0.4, 0);
+    sig = MoogFF.ar(sig, 4000, 1.4);
 
     sig * env * 0.4 ! 2;
 }).play;
@@ -299,7 +299,7 @@ Ndef(\arpStutter, {
 
     var gate = LFPulse.kr(16, width: 0.5);
 
-	sig = BMoog.ar(sig, 2000, 0.1, 0);
+	sig = MoogFF.ar(sig, 2000, 0.35);
     sig * gate * 0.3;
 }).play;
 Ndef(\master) <<> Ndef(\arpStutter);
