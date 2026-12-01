@@ -28,12 +28,14 @@ def load_documents(folder_path, extension, source_label):
     print(f"    - Found {len(files)} {source_label} files.")
 
     for file_path in files:
+        fname = os.path.basename(file_path)
+        if fname.lower().startswith("dirty-"):
+            continue
         try:
             loader = TextLoader(file_path, encoding='utf-8')
             raw_docs = loader.load()
 
             for doc in raw_docs:
-                fname = os.path.basename(file_path)
                 doc.metadata["source"] = source_label
                 doc.metadata["filename"] = fname
                 if fname.startswith("failsafe-") and fname.endswith(".scd"):
@@ -169,6 +171,62 @@ def get_retriever(mode_filter: str = None):
     return retrieve
 
 
+_PTBR_ACOUSTIC_HINTS = (
+    ("vento", "wind noise filtered"),
+    ("chuva", "rain noise crackle dust"),
+    ("mar", "ocean waves water noise"),
+    ("água", "water waves liquid"),
+    ("onda", "waves ocean swell"),
+    ("fogo", "fire crackle ember"),
+    ("chama", "fire flame crackle"),
+    ("sino", "bell metallic klank resonance"),
+    ("bronze", "bronze bell metallic inharmonic"),
+    ("metálic", "metallic klank ringz fm"),
+    ("ferro", "metallic clang ringz"),
+    ("vidro", "glass crystal chime bell"),
+    ("cristal", "crystal glass shimmer"),
+    ("grave", "sub bass low drone"),
+    ("profund", "deep sub bass drone"),
+    ("trovão", "thunder rumble sub noise"),
+    ("tempest", "storm wind thunder rain"),
+    ("ruído", "noise white pink brown filtered"),
+    ("distorç", "distortion overdrive waveshaper"),
+    ("grão", "granular dust texture"),
+    ("pássaro", "bird animal chirp"),
+    ("floresta", "forest nature birds"),
+    ("tambor", "drum percussion rhythm"),
+    ("ritmo", "rhythm pattern pbindef percussion"),
+    ("pulso", "pulse beat rhythm pbindef"),
+    ("corda", "pluck string karplus"),
+    ("sopro", "breath wind formant"),
+    ("voz", "vocal formant choir"),
+    ("eco", "delay echo feedback"),
+    ("silêncio", "ambient sparse quiet reverb"),
+    ("espaço", "reverb spatial ambient"),
+)
+
+
+def _expand_ptbr_acoustic_query(query_text: str) -> str:
+    """Bridge pt-BR literary/improvisatory prompts to English curated SC synthesis KB docs."""
+    if not query_text:
+        return query_text
+    low = query_text.lower()
+    hints = []
+    for stem, eng in _PTBR_ACOUSTIC_HINTS:
+        if stem in low:
+            hints.append(eng)
+    if not hints:
+        return query_text
+    # Deduplicate tokens while keeping query compact
+    seen = set()
+    uniq = []
+    for tok in " ".join(hints).split():
+        if tok not in seen:
+            seen.add(tok)
+            uniq.append(tok)
+    return f"{query_text} ({' '.join(uniq[:16])})"
+
+
 def query_index(query_text, sources=None):
     """Query the RAG index.
 
@@ -176,14 +234,45 @@ def query_index(query_text, sources=None):
         query_text: the search query.
         sources: kept for backward compatibility, ignored.
     """
+    global _cached_db
     # Auto-build if store doesn't exist
     if not os.path.exists(config.KNOWLEDGE_DB_PATH):
         print('Index not found, building now.....')
         build_all()
 
     try:
-        retriever = get_retriever()
-        results = retriever(query_text)
+        expanded = _expand_ptbr_acoustic_query(query_text)
+        # Ensure _cached_db is initialized via get_retriever(), then query curated
+        # synthesis reference docs explicitly so the 90.5% failsafe-*.scd corpus never
+        # drowns out curated ndef-*.scd / pbindef-pbind.scd idioms for pt-BR queries.
+        get_retriever()
+        k_target = config.RAG_K
+        failsafe_names = [
+            "failsafe-append.scd",
+            "failsafe-compose.scd",
+            "failsafe-design.scd",
+            "failsafe-generate.scd",
+        ]
+        curated_k = max(3, k_target - 2)
+        try:
+            curated = _cached_db.similarity_search(
+                expanded,
+                k=curated_k,
+                filter={"filename": {"$nin": failsafe_names}},
+            )
+        except Exception:
+            curated = []
+
+        rem = max(0, k_target - len(curated))
+        general = _cached_db.similarity_search(expanded, k=k_target + len(curated)) if rem > 0 else []
+        seen_contents = {d.page_content for d in curated}
+        results = list(curated)
+        for d in general:
+            if len(results) >= k_target:
+                break
+            if d.page_content not in seen_contents:
+                seen_contents.add(d.page_content)
+                results.append(d)
 
         context_str = ""
 

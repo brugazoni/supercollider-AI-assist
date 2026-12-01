@@ -14,15 +14,25 @@ ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 
-# LangSmith Observability
+# Privacy & Zero Data Retention (ZDR) Hardening
+OPENROUTER_STRICT_ZDR = os.getenv("SC_OPENROUTER_STRICT_ZDR", "1").strip().lower() not in ("0", "false", "no")
+OPENROUTER_ZDR_ALLOW_FALLBACKS = os.getenv("SC_OPENROUTER_ZDR_ALLOW_FALLBACKS", "0").strip().lower() in ("1", "true", "yes")
+OPENROUTER_ZDR_MODEL_IDS = set()  # Populated dynamically from /api/v1/endpoints/zdr
+
+# LangSmith Observability (Metadata-Only / Redacted Payloads by default)
+LANGSMITH_REDACT_PAYLOADS = os.getenv("SC_LANGSMITH_REDACT_PAYLOADS", "1").strip().lower() not in ("0", "false", "no")
 LANGCHAIN_API_KEY = os.getenv("LANGCHAIN_API_KEY")
 if LANGCHAIN_API_KEY:
     os.environ["LANGCHAIN_API_KEY"] = LANGCHAIN_API_KEY
     os.environ["LANGCHAIN_TRACING_V2"] = "true"
     os.environ["LANGCHAIN_PROJECT"] = os.getenv("LANGCHAIN_PROJECT", "SuperCollider-AI-Assist")
     os.environ.setdefault("LANGCHAIN_REVISION_ID", "local")
+    if LANGSMITH_REDACT_PAYLOADS:
+        os.environ["LANGSMITH_HIDE_INPUTS"] = "true"
+        os.environ["LANGSMITH_HIDE_OUTPUTS"] = "true"
 
 CONTEXT_FOLDER = "knowledge_base"
+DIRTY_RAG_FOLDER = "dirty_rag"
 
 SYSTEM_TEXT_FILE = "system_messages/base/system-instruction.md"
 SYSTEM_TEXT_FILE_ONESHOT_PLAN = "system_messages/generate/system-instruction-oneshot-plan.md"
@@ -124,7 +134,7 @@ AVAILABLE_MODELS = {
 # Dynamic OpenRouter model capability cache (populated from /api/v1/models)
 OPENROUTER_MODEL_CAPS = {}
 
-# Pricing schema (USD per 1M tokens) - Fallback if Logfire native tracking misses
+# Pricing schema (USD per 1M tokens) - Fallback if OpenRouter API pricing misses
 PRICING_PER_1M_TOKENS = {
     "gemini-3.8-flash": {"in": 1.50, "out": 9.00},
     "gemini-3.1-pro-preview": {"in": 3.50, "out": 15.00},
@@ -150,10 +160,13 @@ PRICING_PER_1M_TOKENS = {
     "openai/gpt-6.1-sol": {"in": 2.00, "out": 10.00},
     "openai/gpt-6.2-sol": {"in": 2.00, "out": 10.00},
     "qwen/qwen3.8-flash": {"in": 0.15, "out": 0.47},
+    "qwen/qwen3.8-27b": {"in": 0.06, "out": 1.96},
+    "qwen/qwen3.8-2.4t-a95b": {"in": 2.00, "out": 6.00},
     "qwen/qwen4-max": {"in": 1.425, "out": 4.275},
     "z-ai/glm-5.3-flash": {"in": 0.04, "out": 0.074},
     "minimax/minimax-m3.1-flash": {"in": 0.15, "out": 0.60},
     "moonshotai/kimi-k2.7-code": {"in": 0.60, "out": 3.00},
+    "moonshotai/kimi-k3.1-pro": {"in": 0.24, "out": 8.40},
     "mistralai/mistral-large-4-0": {"in": 0.70, "out": 2.10},
     "~typesafe/jev-latest": {"in": 0.042, "out": 0.0},
     "typesafe/jev-1.14": {"in": 0.042, "out": 0.0},
@@ -180,10 +193,13 @@ CONTEXT_WINDOW_SIZES = {
     "openai/gpt-6.1-sol": 1050000,
     "openai/gpt-6.2-sol": 1050000,
     "qwen/qwen3.8-flash": 1000000,
+    "qwen/qwen3.8-27b": 1024000,
+    "qwen/qwen3.8-2.4t-a95b": 1000000,
     "qwen/qwen4-max": 1000000,
     "z-ai/glm-5.3-flash": 1048576,
     "minimax/minimax-m3.1-flash": 1048576,
     "moonshotai/kimi-k2.7-code": 262144,
+    "moonshotai/kimi-k3.1-pro": 1048576,
     "mistralai/mistral-large-4-0": 1048576,
     "google/gemini-2.5-pro": 1048576,
     "google/gemini-3.1-pro-preview": 1048576,

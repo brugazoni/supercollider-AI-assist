@@ -443,6 +443,7 @@ def cmd_list_openrouter_models(data):
         return {"error": str(e), "models": []}
     
     import llm_engine as _llm_engine
+    zdr_counts = _llm_engine.fetch_openrouter_zdr_model_ids(force_refresh=True)
     models = []
     for m in raw.get("data", []):
         output_modalities = m.get("architecture", {}).get("output_modalities", [])
@@ -461,6 +462,14 @@ def cmd_list_openrouter_models(data):
         config.PRICING_PER_1M_TOKENS[model_id] = {"in": prompt_price, "out": completion_price}
         config.CONTEXT_WINDOW_SIZES[model_id] = m.get("context_length", 0)
         caps = _llm_engine.extract_openrouter_model_caps(m)
+        if zdr_counts is not None:
+            zdr_cnt = int(zdr_counts.get(model_id, 0))
+            zdr_supported = zdr_cnt > 0
+        else:
+            zdr_cnt = -1
+            zdr_supported = True
+        caps["zdr_supported"] = zdr_supported
+        caps["zdr_endpoint_count"] = zdr_cnt
         config.OPENROUTER_MODEL_CAPS[model_id] = caps
         
         models.append({
@@ -479,6 +488,8 @@ def cmd_list_openrouter_models(data):
             "supported_efforts": caps["supported_efforts"],
             "default_effort": caps["default_effort"],
             "supports_max_tokens": caps["supports_max_tokens"],
+            "zdr_supported": zdr_supported,
+            "zdr_endpoint_count": zdr_cnt,
         })
     
     return {"models": models}
@@ -793,9 +804,374 @@ def cmd_custom_generate(data):
 
 
 
+_used_failsafe_fingerprints = {}  # state_key -> set[str] of normalized failsafe block hashes
+_used_failsafe_lock = threading.Lock()
+_dirty_failsafe_fingerprints = {}  # state_key -> set[str] of validation-failed failsafe hashes
+_failsafe_section_cache = {}       # mode -> {"path": str, "mtime_ns": int, "size": int, "sections": list[dict]}
+_failsafe_section_cache_lock = threading.Lock()
+_known_dirty_fp_cache = {}         # mode -> {"path": str, "mtime_ns": int, "size": int, "fps": set[str]}
+_dirty_rag_file_lock = threading.Lock()
+
+
+def _failsafe_fingerprint(code: str) -> str:
+    """Stable SHA-256 fingerprint for a failsafe block, ignoring dynamic suffixes,
+    pre-design cleanup wrappers, comments, and whitespace."""
+    if not code or not code.strip():
+        return ""
+    import hashlib
+    import re
+    s = code
+    # Strip any injected Pre-Design Cleanup closure so wrapped & unwrapped versions match
+    s = re.sub(
+        r'//\s*\[Pre-Design Cleanup:.*?^\}\.value;\s*$',
+        '',
+        s,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    # Normalize dynamic compose failsafe collision tags (_fb12ab)
+    s = re.sub(r'_fb[0-9a-fA-F]{4}\b', '_fbTAG', s)
+    # Strip line comments and collapse whitespace
+    s = re.sub(r'//.*', '', s)
+    s = re.sub(r'\s+', ' ', s).strip()
+    if not s:
+        return ""
+    return hashlib.sha256(s.encode("utf-8", errors="ignore")).hexdigest()
+
+
+def _get_used_failsafes(state_key: str | None) -> set:
+    if not state_key:
+        return set()
+    with _used_failsafe_lock:
+        return set(_used_failsafe_fingerprints.get(state_key, ()))
+
+
+def _mark_failsafe_used(state_key: str | None, code: str) -> None:
+    if not state_key or not code or not code.strip():
+        return
+    fp = _failsafe_fingerprint(code)
+    if not fp:
+        return
+    with _used_failsafe_lock:
+        _used_failsafe_fingerprints.setdefault(state_key, set()).add(fp)
+
+
+def _clear_used_failsafes(state_key: str | None) -> None:
+    if not state_key:
+        return
+    with _used_failsafe_lock:
+        _used_failsafe_fingerprints.pop(state_key, None)
+
+
+def _get_dirty_failsafes(state_key: str | None) -> set:
+    if not state_key:
+        return set()
+    with _used_failsafe_lock:
+        return set(_dirty_failsafe_fingerprints.get(state_key, ()))
+
+
+def _mark_failsafe_dirty(state_key: str | None, fingerprint: str) -> None:
+    if not state_key or not fingerprint:
+        return
+    with _used_failsafe_lock:
+        _dirty_failsafe_fingerprints.setdefault(state_key, set()).add(fingerprint)
+        _used_failsafe_fingerprints.setdefault(state_key, set()).add(fingerprint)
+
+
+def _clear_dirty_failsafes(state_key: str | None) -> None:
+    if not state_key:
+        return
+    with _used_failsafe_lock:
+        _dirty_failsafe_fingerprints.pop(state_key, None)
+
+
+def _dirty_rag_dir() -> str:
+    import config
+    folder = getattr(config, "DIRTY_RAG_FOLDER", "dirty_rag")
+    if os.path.isabs(folder):
+        return folder
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), folder)
+
+
+def _pending_dirty_rag_path() -> str:
+    return os.path.join(utils.LOGS_DIR, ".pending_dirty_rag_blocks.json")
+
+
+def _load_known_dirty_fingerprints(mode: str) -> set:
+    """Return cached set of fingerprints previously labeled in dirty_rag/dirty-failsafe-<mode>.scd."""
+    import re
+    dirty_path = os.path.join(_dirty_rag_dir(), f"dirty-failsafe-{mode}.scd")
+    if not os.path.exists(dirty_path):
+        return set()
+    try:
+        st = os.stat(dirty_path)
+    except OSError:
+        return set()
+    with _failsafe_section_cache_lock:
+        cached = _known_dirty_fp_cache.get(mode)
+        if (
+            cached
+            and cached.get("path") == dirty_path
+            and cached.get("mtime_ns") == st.st_mtime_ns
+            and cached.get("size") == st.st_size
+        ):
+            return set(cached["fps"])
+    fps = set()
+    try:
+        with open(dirty_path, "r", encoding="utf-8", errors="ignore") as f:
+            content = f.read()
+        for m in re.finditer(r'^//\s*Fingerprint:\s*([0-9a-fA-F]{16,64})\s*$', content, flags=re.MULTILINE):
+            fps.add(m.group(1).strip())
+    except Exception:
+        return set()
+    with _failsafe_section_cache_lock:
+        _known_dirty_fp_cache[mode] = {
+            "path": dirty_path,
+            "mtime_ns": st.st_mtime_ns,
+            "size": st.st_size,
+            "fps": fps,
+        }
+    return set(fps)
+
+
+def _apply_compose_collision_tag(code: str) -> str:
+    """Give a compose failsafe block a fresh collision-safe suffix for additive live playback."""
+    import re
+    import uuid
+    tag = uuid.uuid4().hex[:4]
+    code = re.sub(r'\\masterMix\b', rf'\\masterMix_fb{tag}', code)
+    code = re.sub(r'\\masterScore\b', rf'\\masterScore_fb{tag}', code)
+    code = re.sub(r'~synthBus\b', f'~synthBus_fb{tag}', code)
+    return code
+
+
+def _load_failsafe_sections_cached(mode: str) -> list[dict]:
+    """Parse and cache all audible, non-teardown sections from failsafe-<mode>.scd.
+
+    Cached by (path, mtime_ns, size) so instant performance triggers resolve in < 1 ms
+    without touching ChromaDB, embeddings, or disk I/O.
+    """
+    import config
+    import re
+
+    if mode not in ("append", "compose", "design", "generate"):
+        return []
+
+    file_path = os.path.join(config.CONTEXT_FOLDER, f"failsafe-{mode}.scd")
+    if not os.path.exists(file_path):
+        return []
+    try:
+        st = os.stat(file_path)
+    except OSError:
+        return []
+
+    with _failsafe_section_cache_lock:
+        cached = _failsafe_section_cache.get(mode)
+        if (
+            cached
+            and cached.get("path") == file_path
+            and cached.get("mtime_ns") == st.st_mtime_ns
+            and cached.get("size") == st.st_size
+        ):
+            return cached["sections"]
+
+    try:
+        with open(file_path, "r", encoding="utf-8") as f:
+            file_content = f.read()
+    except Exception:
+        return []
+
+    blocks = []
+    stack = []
+    start_idx = -1
+    for i, char in enumerate(file_content):
+        if char == '(':
+            if not stack:
+                if i == 0 or file_content[i - 1] == '\n':
+                    start_idx = i
+                    stack.append(i)
+            else:
+                stack.append(i)
+        elif char == ')':
+            if stack:
+                stack.pop()
+                if not stack:
+                    blocks.append((start_idx, i))
+
+    if not blocks:
+        sections_out = []
+    else:
+        delimiter_pattern = re.compile(r'^(/{5,}|// ={3,}|// Source:)', re.MULTILINE)
+        delimiters = sorted(set([0] + [m.start() for m in delimiter_pattern.finditer(file_content)] + [len(file_content)]))
+        sections_out = []
+        seen_fps = set()
+        for d_idx in range(len(delimiters) - 1):
+            sec_start = delimiters[d_idx]
+            sec_end = delimiters[d_idx + 1]
+            sec_blocks = []
+            prev_end = sec_start
+            for b_start, b_end in blocks:
+                if b_start < sec_start:
+                    continue
+                if b_start > sec_end:
+                    break
+                if b_end <= sec_end:
+                    preceding_text = file_content[prev_end:b_start].lower()
+                    if not any(kw in preceding_text for kw in ["fade", "ending", "stop", "clear"]):
+                        sec_blocks.append(file_content[b_start:b_end + 1])
+                    prev_end = b_end
+            if not sec_blocks:
+                continue
+
+            inner_parts = []
+            for blk in sec_blocks:
+                stripped = blk.strip()
+                if stripped.startswith('(') and stripped.endswith(')'):
+                    inner_parts.append(stripped[1:-1].strip())
+                else:
+                    inner_parts.append(stripped)
+            consolidated = "(\n" + "\n\n".join(inner_parts) + "\n)"
+            try:
+                from code_validator import normalize_for_xappend
+                consolidated, _ = normalize_for_xappend(consolidated, mode=mode if mode else "compose")
+            except Exception:
+                pass
+            finalized = _finalize_failsafe_code(consolidated, mode, apply_compose_tag=False)
+            if not finalized:
+                continue
+            fp = _failsafe_fingerprint(finalized)
+            if not fp or fp in seen_fps:
+                continue
+            seen_fps.add(fp)
+
+            raw_sec = file_content[sec_start:sec_end].strip()
+            header_preview = ""
+            for line in raw_sec.splitlines():
+                ls = line.strip()
+                if ls.startswith("//"):
+                    cleaned = ls.lstrip("/= ").strip()
+                    if cleaned and not cleaned.lower().startswith("source:"):
+                        header_preview = cleaned[:96]
+                        break
+            if not header_preview:
+                header_preview = f"{mode.title()} KB block #{len(sections_out) + 1}"
+
+            sections_out.append({
+                "fingerprint": fp,
+                "code": finalized,
+                "raw_section": raw_sec,
+                "header_preview": header_preview,
+                "source_file": f"failsafe-{mode}.scd",
+                "mode": mode,
+                "section_index": len(sections_out),
+            })
+
+    with _failsafe_section_cache_lock:
+        _failsafe_section_cache[mode] = {
+            "path": file_path,
+            "mtime_ns": st.st_mtime_ns,
+            "size": st.st_size,
+            "sections": sections_out,
+        }
+    return sections_out
+
+
+def _instant_pick_failsafe_block(
+    mode: str,
+    state_key: str | None = None,
+    exclude_fingerprints=None,
+    skip_known_dirty: bool = True,
+) -> dict:
+    """Instantly pick a random unused block from failsafe-<mode>.scd (no LLM, no ChromaDB).
+
+    - Never repeats a block already used or marked dirty in this session.
+    - If failsafe-<mode>.scd has no unused blocks remaining and mode != 'append',
+      automatically falls back to picking a random unused block from failsafe-append.scd.
+    - Returns exhausted=True with empty code if no unused blocks remain anywhere.
+    """
+    import random
+
+    req_mode = (mode or "append").strip().lower()
+    if req_mode not in ("append", "compose", "design", "generate"):
+        req_mode = "append"
+
+    extra_exclude = set(exclude_fingerprints or ())
+
+    def _pick_from(target_mode: str):
+        sections = _load_failsafe_sections_cached(target_mode)
+        if not sections:
+            return None, 0
+        known_dirty = _load_known_dirty_fingerprints(target_mode) if skip_known_dirty else set()
+        with _used_failsafe_lock:
+            used = _used_failsafe_fingerprints.get(state_key, set()) if state_key else set()
+            dirty = _dirty_failsafe_fingerprints.get(state_key, set()) if state_key else set()
+            blocked = used | dirty | known_dirty | extra_exclude
+            available = [s for s in sections if s["fingerprint"] not in blocked]
+            if not available:
+                return None, 0
+            chosen = random.choice(available)
+            if state_key:
+                _used_failsafe_fingerprints.setdefault(state_key, set()).add(chosen["fingerprint"])
+            remaining = len(available) - 1
+        code_out = chosen["code"]
+        if target_mode == "compose":
+            code_out = _apply_compose_collision_tag(code_out)
+        return (chosen, code_out), remaining
+
+    picked, rem_primary = _pick_from(req_mode)
+    effective_mode = req_mode
+    fell_back_to_append = False
+
+    if picked is None and req_mode != "append":
+        picked, rem_append = _pick_from("append")
+        if picked is not None:
+            effective_mode = "append"
+            fell_back_to_append = True
+            rem_primary = rem_append
+
+    if picked is None:
+        return {
+            "code": "",
+            "mode": req_mode,
+            "requested_mode": req_mode,
+            "effective_mode": req_mode,
+            "fell_back_to_append": False,
+            "exhausted": True,
+            "fingerprint": "",
+            "source_file": f"failsafe-{req_mode}.scd",
+            "header_preview": "",
+            "raw_section": "",
+            "section_index": -1,
+            "remaining_in_mode": 0,
+        }
+
+    chosen, code_out = picked
+    if effective_mode == "design" and state_key:
+        _design_ran_in_session[state_key] = True
+
+    return {
+        "code": code_out,
+        "mode": effective_mode,
+        "requested_mode": req_mode,
+        "effective_mode": effective_mode,
+        "fell_back_to_append": fell_back_to_append,
+        "exhausted": False,
+        "fingerprint": chosen["fingerprint"],
+        "source_file": chosen["source_file"],
+        "header_preview": chosen["header_preview"],
+        "raw_section": chosen["raw_section"],
+        "section_index": chosen["section_index"],
+        "remaining_in_mode": rem_primary,
+    }
+
+
 def _rag_failsafe_lookup(prompt, *args, **kwargs):
-    """Perform a parallel lookup to find the best semantic RAG block for the given mode."""
+    """Perform a parallel lookup to find the best semantic RAG block for the given mode,
+    skipping any failsafe block already applied in the current session."""
     mode = args[0] if args else kwargs.get("mode", "append")
+    state_key = kwargs.get("state_key", None)
+    exclude_fps = set(kwargs.get("exclude_fingerprints") or ())
+    if state_key:
+        exclude_fps |= _get_used_failsafes(state_key)
     try:
         import rag_engine
         import config
@@ -880,6 +1256,7 @@ def _rag_failsafe_lookup(prompt, *args, **kwargs):
                 pass
             return consolidated
 
+        first_duplicate_fallback = ""
         chunk_matched_in_file = False
         for doc in (docs or []):
             top_chunk = doc.page_content
@@ -965,34 +1342,46 @@ def _rag_failsafe_lookup(prompt, *args, **kwargs):
 
             if collected_code:
                 consolidated = _consolidate_section_blocks(collected_code)
-                if mode != "design" and consolidated:
-                    try:
-                        from code_validator import _scope_global_teardowns_for_xappend
-                        consolidated, _ = _scope_global_teardowns_for_xappend(consolidated)
-                    except Exception:
-                        pass
-                return consolidated
+                consolidated = _finalize_failsafe_code(consolidated, mode)
+                if consolidated:
+                    fp = _failsafe_fingerprint(consolidated)
+                    if exclude_fps and fp in exclude_fps:
+                        if not first_duplicate_fallback:
+                            first_duplicate_fallback = consolidated
+                        continue
+                    return consolidated
 
         # Direct file-based fallback: if a retrieved chunk matched inside failsafe-<mode>.scd
         # (e.g. a pure comment header chunk before a block) but did not overlap a top-level `(...)`
-        # block, pick a verified section directly from failsafe-<mode>.scd.
-        if chunk_matched_in_file and mode_file and os.path.exists(mode_file):
+        # block, or if the matched section was already used in this session or non-audible,
+        # pick a verified unused audible section directly from failsafe-<mode>.scd.
+        if mode_file and os.path.exists(mode_file):
             try:
                 with open(mode_file, "r", encoding="utf-8") as mf:
                     mode_content = mf.read()
                 sections = _extract_sections_from_scd(mode_content)
                 if sections:
-                    chosen = random.choice(sections)
-                    consolidated = _consolidate_section_blocks(chosen)
-                    if mode != "design" and consolidated:
-                        try:
-                            from code_validator import _scope_global_teardowns_for_xappend
-                            consolidated, _ = _scope_global_teardowns_for_xappend(consolidated)
-                        except Exception:
-                            pass
-                    return consolidated
+                    shuffled = list(sections)
+                    random.shuffle(shuffled)
+                    for chosen in shuffled:
+                        consolidated = _finalize_failsafe_code(_consolidate_section_blocks(chosen), mode)
+                        if not consolidated:
+                            continue
+                        fp = _failsafe_fingerprint(consolidated)
+                        if exclude_fps and fp in exclude_fps:
+                            if not first_duplicate_fallback:
+                                first_duplicate_fallback = consolidated
+                            continue
+                        return consolidated
             except Exception:
                 pass
+
+        # If every failsafe section for this mode was already used in this session:
+        # - For `design`, return "" so _design_failsafe_lookup generates a fresh randomized subtractive synth.
+        # - For other modes, fall back to a previously valid candidate rather than returning empty silence.
+        if mode != "design" and first_duplicate_fallback:
+            print(f"All failsafe-{mode}.scd sections already used in session; reusing fallback candidate.", flush=True)
+            return first_duplicate_fallback
 
         return ""
     except Exception as e:
@@ -1000,24 +1389,74 @@ def _rag_failsafe_lookup(prompt, *args, **kwargs):
         return ""
 
 
-def _call_rag_failsafe_lookup(prompt, mode="append"):
+def _finalize_failsafe_code(consolidated: str, mode: str, apply_compose_tag: bool = True) -> str:
+    """Verify a failsafe candidate is audible, non-teardown, and collision-safe for additive live sets."""
+    if not consolidated or not consolidated.strip():
+        return ""
+    import re
+    try:
+        from code_validator import _scope_global_teardowns_for_xappend, _is_teardown_block
+    except Exception:
+        _scope_global_teardowns_for_xappend = None
+        _is_teardown_block = None
+
+    if _is_teardown_block and _is_teardown_block("", consolidated, mode):
+        return ""
+
+    # Must define or play an audible source (never a bare tweak/cleanup/comment block)
+    has_source = bool(
+        re.search(r'\bNdef\s*\(\s*\\[A-Za-z_]\w*\s*,', consolidated)
+        or re.search(r'\bSynthDef\s*\(', consolidated)
+        or re.search(r'\.play\b', consolidated)
+    )
+    if not has_source:
+        return ""
+
+    if mode == "design":
+        # Design failsafe sections must be self-contained (define SynthDef and not reference undefined ~cc)
+        if not re.search(r'\bSynthDef\s*\(', consolidated):
+            return ""
+        if re.search(r'~cc\s*[\[\.]', consolidated) and not re.search(r'~cc\s*=', consolidated):
+            return ""
+        return consolidated
+
+    if _scope_global_teardowns_for_xappend:
+        try:
+            consolidated, _ = _scope_global_teardowns_for_xappend(consolidated)
+        except Exception:
+            pass
+
+    if mode == "compose" and apply_compose_tag:
+        consolidated = _apply_compose_collision_tag(consolidated)
+
+    return consolidated
+
+
+def _call_rag_failsafe_lookup(prompt, mode="append", state_key=None):
     """Wrapper around _rag_failsafe_lookup that stays compatible with 1-arg test mocks."""
     try:
-        return _rag_failsafe_lookup(prompt, mode=mode)
+        return _rag_failsafe_lookup(prompt, mode=mode, state_key=state_key)
     except TypeError:
-        return _rag_failsafe_lookup(prompt)
+        try:
+            return _rag_failsafe_lookup(prompt, mode=mode)
+        except TypeError:
+            return _rag_failsafe_lookup(prompt)
 
 
-def _design_failsafe_lookup(prompt=""):
-    """Try design-specific failsafe RAG first, falling back to randomized subtractive synth."""
+def _design_failsafe_lookup(prompt="", state_key=None):
+    """Try design-specific failsafe RAG first (excluding blocks already applied in this session),
+    falling back to randomized subtractive synth."""
     import config
     design_rag = os.path.join(config.CONTEXT_FOLDER, "failsafe-design.scd")
     if os.path.exists(design_rag):
         effective_prompt = prompt.strip() if (prompt and prompt.strip()) else "multitimbral midi synthesizer"
         try:
-            rag_code = _rag_failsafe_lookup(effective_prompt, mode="design")
+            rag_code = _rag_failsafe_lookup(effective_prompt, mode="design", state_key=state_key)
         except TypeError:
-            rag_code = _rag_failsafe_lookup(effective_prompt)
+            try:
+                rag_code = _rag_failsafe_lookup(effective_prompt, mode="design")
+            except TypeError:
+                rag_code = _rag_failsafe_lookup(effective_prompt)
         if rag_code and rag_code.strip():
             return rag_code
     return _generate_design_subtractive_fallback(prompt)
@@ -1339,17 +1778,17 @@ def cmd_append(data):
             )
 
     (code, stats_dict), rag_fallback = _run_with_parallel_fallback(
-        _rag_failsafe_lookup,
-        (prompt,),
+        _call_rag_failsafe_lookup,
+        (prompt, "append", state_key),
         _run_append_generate,
     )
 
     validator_fixes = []
     if code and code.strip():
-        # Validate and auto-fix common runtime-breaking bugs
+        # Validate and normalize for shared-server live X-Append (scopes destructive teardowns & wraps blocks)
         try:
-            from code_validator import validate_and_fix
-            code, fix_log = validate_and_fix(code)
+            from code_validator import normalize_for_xappend
+            code, fix_log = normalize_for_xappend(code, mode="append")
             validator_fixes = list(fix_log)
             if fix_log:
                 print(f"Code validator applied fixes: {fix_log}", flush=True)
@@ -1537,8 +1976,17 @@ def classify_xappend_mode_with_jev(
 
     comp_clean = (composition_state or "").strip()
     has_active = bool(comp_clean and comp_clean != "(Empty)")
-    comp_summary = comp_clean[:600] if has_active else "(Empty)"
+    if has_active:
+        try:
+            import sc_state_parser
+            formatted = sc_state_parser.format_state_for_llm(comp_clean)
+            comp_summary = (formatted or comp_clean)[:1200]
+        except Exception:
+            comp_summary = comp_clean[:1200]
+    else:
+        comp_summary = "(Empty)"
 
+    zdr_enforced = bool(getattr(config, "OPENROUTER_STRICT_ZDR", True))
     payload = {
         "model": jev_model,
         "state": {
@@ -1554,6 +2002,12 @@ def classify_xappend_mode_with_jev(
             }
         },
     }
+    if zdr_enforced:
+        payload["provider"] = {
+            "data_collection": "deny",
+            "zdr": True,
+            "allow_fallbacks": bool(getattr(config, "OPENROUTER_ZDR_ALLOW_FALLBACKS", False)),
+        }
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
@@ -1738,6 +2192,7 @@ def classify_xappend_mode_with_jev(
                     "eco_source": eco_source,
                     "eco_fb": eco_fb,
                     "openrouter_id": openrouter_id,
+                    "zdr_enforced": zdr_enforced,
                 },
             )
     except Exception:
@@ -1957,7 +2412,7 @@ def cmd_cross_append(data):
 
         print(f"Generating single-step lean {mode} block...", flush=True)
         fallback_fn = _design_failsafe_lookup if mode == "design" else _call_rag_failsafe_lookup
-        fallback_args = (prompt,) if mode == "design" else (prompt, mode)
+        fallback_args = (prompt, state_key) if mode == "design" else (prompt, mode, state_key)
 
         def _run_lean_generate():
             try:
@@ -2009,7 +2464,7 @@ def cmd_cross_append(data):
         code_sys_msgs = data.get("code_sys_msgs") or _get_default_sys_msgs(default_code_key)
 
         fallback_fn = _design_failsafe_lookup if mode == "design" else _call_rag_failsafe_lookup
-        fallback_args = (prompt,) if mode == "design" else (prompt, mode)
+        fallback_args = (prompt, state_key) if mode == "design" else (prompt, mode, state_key)
         plan_prov, plan_model_name = _resolve_model(model_key)
 
         def _run_two_stage():
@@ -2193,7 +2648,10 @@ def cmd_rag_lookup(data):
 
     if mode == "design":
         print(f"Design fallback lookup (RAG or randomized subtractive synth): {prompt[:100]}", flush=True)
-        code = _design_failsafe_lookup(prompt)
+        try:
+            code = _design_failsafe_lookup(prompt, state_key=state_key)
+        except TypeError:
+            code = _design_failsafe_lookup(prompt)
         # Failsafes must preserve any currently active Design synth & its sequencing
         # unless the caller explicitly requests `cleanup_previous_design=True`.
         should_cleanup = bool(data.get("cleanup_previous_design", False))
@@ -2204,13 +2662,96 @@ def cmd_rag_lookup(data):
             except Exception:
                 pass
         if code and code.strip():
+            _mark_failsafe_used(state_key, code)
             _design_ran_in_session[state_key] = True
         return {"code": code, "mode": mode}
     if not prompt.strip():
         return {"code": "", "mode": mode}
     print(f"RAG validation lookup (mode={mode}): {prompt[:100]}", flush=True)
-    code = _rag_failsafe_lookup(prompt, mode=mode)
+    code = _rag_failsafe_lookup(prompt, mode=mode, state_key=state_key)
+    if code and code.strip():
+        _mark_failsafe_used(state_key, code)
     return {"code": code, "mode": mode}
+
+
+def cmd_instant_rag_pick(data):
+    """Instant performance trigger: randomly pick an unused block from failsafe-<mode>.scd
+    (falling back to failsafe-append.scd when exhausted). Zero LLM calls, zero ChromaDB lookup."""
+    mode = data.get("mode", "append")
+    active_file = data.get("active_file", "")
+    state_key = active_file if active_file else "__unsaved__"
+    exclude_fps = data.get("exclude_fingerprints") or []
+    skip_known_dirty = bool(data.get("skip_known_dirty", True))
+    return _instant_pick_failsafe_block(
+        mode=mode,
+        state_key=state_key,
+        exclude_fingerprints=exclude_fps,
+        skip_known_dirty=skip_known_dirty,
+    )
+
+
+def cmd_record_dirty_rag(data):
+    """Record a failsafe RAG block that failed Validation Server checks during live performance
+    so the user can choose at shutdown whether to label it in the separate Dirty RAG."""
+    active_file = data.get("active_file", "")
+    state_key = active_file if active_file else "__unsaved__"
+    mode = (data.get("mode") or data.get("effective_mode") or "append").strip().lower()
+    if mode not in ("append", "compose", "design", "generate"):
+        mode = "append"
+    requested_mode = (data.get("requested_mode") or mode).strip().lower()
+    code = data.get("code", "")
+    raw_section = data.get("raw_section", "")
+    fp = (data.get("fingerprint") or "").strip()
+    if not fp and code.strip():
+        fp = _failsafe_fingerprint(code)
+    if not fp:
+        return {"status": "ignored", "reason": "empty_block"}
+
+    _mark_failsafe_dirty(state_key, fp)
+
+    entry = {
+        "fingerprint": fp,
+        "mode": mode,
+        "requested_mode": requested_mode,
+        "source_file": data.get("source_file") or f"failsafe-{mode}.scd",
+        "header_preview": (data.get("header_preview") or f"{mode.title()} KB block").strip()[:120],
+        "error": (data.get("error") or "Validation Server error").strip()[:500],
+        "code": code,
+        "raw_section": raw_section,
+        "char_count": len(code),
+        "timestamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "active_file": os.path.basename(active_file) if active_file else "",
+    }
+
+    pending_path = _pending_dirty_rag_path()
+    os.makedirs(os.path.dirname(pending_path), exist_ok=True)
+    duplicate = False
+    total_count = 0
+    with _dirty_rag_file_lock:
+        pending = []
+        if os.path.exists(pending_path):
+            try:
+                with open(pending_path, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                if isinstance(loaded, list):
+                    pending = loaded
+            except Exception:
+                pending = []
+        existing_fps = {item.get("fingerprint", "") for item in pending if isinstance(item, dict)}
+        if fp in existing_fps:
+            duplicate = True
+        else:
+            pending.append(entry)
+            with open(pending_path, "w", encoding="utf-8") as f:
+                json.dump(pending, f, indent=2, ensure_ascii=False)
+        total_count = len(pending)
+
+    return {
+        "status": "duplicate" if duplicate else "recorded",
+        "fingerprint": fp,
+        "mode": mode,
+        "pending_dirty_count": total_count,
+    }
 
 
 def cmd_reset_composition_state(data):
@@ -2233,6 +2774,11 @@ def cmd_reset_composition_state(data):
     ) and not reset_design_tracker
     state_key = active_file if active_file else "__unsaved__"
 
+    if reset_design_tracker or not code.strip():
+        _clear_used_failsafes(state_key)
+    else:
+        _mark_failsafe_used(state_key, code)
+
     prev_state_str = _composition_states.get(state_key, "")
     prev_design_ran = bool(_design_ran_in_session.get(state_key, False))
 
@@ -2243,7 +2789,11 @@ def cmd_reset_composition_state(data):
         base_state = ""
         if prev_state_str and prev_state_str.strip() not in ("", "(Empty)"):
             prev_dict = sc_state_parser.parse_state_to_dict(prev_state_str)
-            if preserve_non_design:
+            if preserve_non_design and mode != "design":
+                # Additive failsafe on a live set: nothing was cleared on the server, keep ALL state
+                # (including any running Design synth) and merge the fallback block on top.
+                base_state = prev_dict
+            elif preserve_non_design:
                 # Keep all running Append/Compose/Generate Ndefs, Pbindefs, Tdefs, and non-design SynthDefs/buses;
                 # clear only the prior Design synth before merging the new Design fallback code.
                 base_state = sc_state_parser.clear_design_from_patch_state(prev_dict)
@@ -2858,10 +3408,101 @@ def _incorporate_pending_rag_blocks(selected_hashes=None, selected_indices=None)
     return {"processed": processed_count, "chunks_added": chunks_added}
 
 
+def _incorporate_dirty_rag_blocks(selected_fingerprints=None):
+    """Write validation-failed failsafe blocks to separate dirty_rag/dirty-failsafe-<mode>.scd files.
+
+    These files live outside knowledge_base/ so ChromaDB never indexes them.
+    Fingerprints written here are also skipped automatically in future instant triggers.
+    """
+    pending_path = _pending_dirty_rag_path()
+    if not os.path.exists(pending_path):
+        return {"labeled": 0, "skipped_duplicates": 0, "files_updated": []}
+
+    with _dirty_rag_file_lock:
+        try:
+            with open(pending_path, "r", encoding="utf-8") as f:
+                pending_list = json.load(f)
+        except Exception:
+            pending_list = []
+
+    if not isinstance(pending_list, list) or not pending_list:
+        return {"labeled": 0, "skipped_duplicates": 0, "files_updated": []}
+
+    if selected_fingerprints is not None:
+        allowed_fps = {str(fp).strip() for fp in selected_fingerprints if str(fp).strip()}
+        pending_list = [
+            item for item in pending_list
+            if isinstance(item, dict) and item.get("fingerprint", "") in allowed_fps
+        ]
+        if not pending_list:
+            return {"labeled": 0, "skipped_duplicates": 0, "files_updated": []}
+
+    out_dir = _dirty_rag_dir()
+    os.makedirs(out_dir, exist_ok=True)
+
+    labeled_count = 0
+    skipped_dups = 0
+    updated_files = set()
+
+    for item in pending_list:
+        mode = (item.get("mode") or "append").strip().lower()
+        if mode not in ("append", "compose", "design", "generate"):
+            mode = "append"
+        fp = (item.get("fingerprint") or "").strip()
+        code = (item.get("code") or item.get("raw_section") or "").strip()
+        if not fp or not code:
+            continue
+
+        existing_fps = _load_known_dirty_fingerprints(mode)
+        if fp in existing_fps:
+            skipped_dups += 1
+            continue
+
+        target_filename = f"dirty-failsafe-{mode}.scd"
+        target_path = os.path.join(out_dir, target_filename)
+        source_file = item.get("source_file") or f"failsafe-{mode}.scd"
+        ts = (item.get("timestamp") or datetime.datetime.now().strftime("%Y-%m-%d_%H-%M")).replace(":", "-").replace(" ", "_")
+        preview = (item.get("header_preview") or f"{mode.title()} KB block").replace("\n", " ").strip()
+        err_line = (item.get("error") or "Validation Server error").replace("\n", " ").strip()
+
+        section_text = (
+            "////////////////////////////////////////////////////////////////////////////////\n"
+            f"// [DIRTY RAG] Mode: {mode} | Source: {source_file} | {ts}\n"
+            f"// Fingerprint: {fp}\n"
+            f"// Preview: {preview}\n"
+            f"// Validation Error: {err_line}\n"
+            "////////////////////////////////////////////////////////////////////////////////\n"
+            f"{code}\n"
+        )
+
+        prefix = "\n" if os.path.exists(target_path) and os.path.getsize(target_path) > 0 else ""
+        with open(target_path, "a", encoding="utf-8") as df:
+            df.write(prefix + section_text)
+
+        # Invalidate known-dirty cache for this mode so subsequent lookups see the new fingerprint
+        with _failsafe_section_cache_lock:
+            _known_dirty_fp_cache.pop(mode, None)
+
+        labeled_count += 1
+        updated_files.add(target_path)
+
+    print(
+        f"Dirty RAG labeling complete: {labeled_count} labeled, {skipped_dups} already labeled.",
+        flush=True,
+    )
+    return {
+        "labeled": labeled_count,
+        "skipped_duplicates": skipped_dups,
+        "files_updated": sorted(updated_files),
+    }
+
+
 def cmd_save_session_log(data):
     """Finalize the current session log on IDE shutdown and conditionally process offline learnings & failsafe RAGs."""
     process_fixes = data.get("process_fixes", False)
     process_rag_blocks = data.get("process_rag_blocks", False)
+    process_dirty_rag_blocks = data.get("process_dirty_rag_blocks", False)
+    selected_dirty_rag_fps = data.get("selected_dirty_rag_fingerprints", None)
     selected_rag_hashes = data.get("selected_rag_hashes", None)
     selected_rag_indices = data.get("selected_rag_indices", None)
     has_selection_filter = (selected_rag_hashes is not None) or (selected_rag_indices is not None)
@@ -2906,6 +3547,21 @@ def cmd_save_session_log(data):
                 print(f"Failed to process pending RAG blocks: {rag_err}", flush=True)
         try:
             os.remove(pending_rag_path)
+        except OSError:
+            pass
+
+    pending_dirty_path = _pending_dirty_rag_path()
+    dirty_rag_summary = {"labeled": 0, "skipped_duplicates": 0, "files_updated": []}
+    if os.path.exists(pending_dirty_path):
+        if process_dirty_rag_blocks:
+            try:
+                dirty_rag_summary = _incorporate_dirty_rag_blocks(
+                    selected_fingerprints=selected_dirty_rag_fps,
+                )
+            except Exception as dirty_err:
+                print(f"Failed to process pending dirty RAG blocks: {dirty_err}", flush=True)
+        try:
+            os.remove(pending_dirty_path)
         except OSError:
             pass
 
@@ -3066,8 +3722,8 @@ def cmd_save_session_log(data):
     except TypeError:
         result = utils.finalize_session_log(process_fixes)
     if result:
-        return {"status": "ok", "filename": result, "rag_summary": rag_summary, "fix_learning_summary": fix_learning_summary}
-    return {"status": "ok", "filename": None, "rag_summary": rag_summary, "fix_learning_summary": fix_learning_summary, "message": "No session data to save."}
+        return {"status": "ok", "filename": result, "rag_summary": rag_summary, "dirty_rag_summary": dirty_rag_summary, "fix_learning_summary": fix_learning_summary}
+    return {"status": "ok", "filename": None, "rag_summary": rag_summary, "dirty_rag_summary": dirty_rag_summary, "fix_learning_summary": fix_learning_summary, "message": "No session data to save."}
 
 
 def cmd_add_lean_improvement(data):
@@ -3401,7 +4057,22 @@ def _sanitize_stt_text(text):
         cleaned,
         flags=re.IGNORECASE,
     )
+    # Collapse multi-word phrase loops ("é a gente que é a gente que ...", "Obrigado. Obrigado. ...")
+    cleaned = re.sub(
+        r"(\b\w+(?:[\s,.!?]+\w+){0,5}[\s,.!?]*?)(?:[\s,.!?]*\1){3,}",
+        lambda m: m.group(1),
+        cleaned,
+        flags=re.IGNORECASE,
+    )
     return cleaned
+
+
+def _stt_initial_prompt(language):
+    """Language-aware Whisper initial_prompt (English synth jargon biased pt-BR toward English loanwords)."""
+    if str(language or "").lower().startswith("pt"):
+        return ("Texto literário e fala livre em português do Brasil. "
+                "Camadas sonoras, textura, grave, agudo, filtro, reverberação, silêncio, ritmo, drone.")
+    return "SuperCollider, Ndef, Pbindef, synth, filter, reverb, delay, frequency, amplitude"
 
 
 _ctranslate2_cuda_cache = None
@@ -3637,9 +4308,20 @@ def cmd_start_dictation(data):
             def on_transcription_start(*args, **kwargs):
                 """Fires when silence is detected and the main model starts processing.
                 Returning True tells RealtimeSTT to skip perform_final_transcription()
-                completely (zero GPU work / zero pipe backlog) for muted or aborted speech."""
+                completely (zero GPU work / zero pipe backlog) for muted, aborted, or
+                brief hardware mic-switch click transients."""
                 if _muted_at_rec_start[0] or _dictation_drop_active_recording:
                     return True
+                feeder_ref = _dictation_mic_feeder
+                if feeder_ref is not None and hasattr(feeder_ref, "consume_last_utterance_active_ms"):
+                    active_ms = feeder_ref.consume_last_utterance_active_ms()
+                    if active_ms is not None and active_ms < feeder_ref.MIN_VOICED_UTTERANCE_MS:
+                        _daemon_write_json({
+                            "type": "debug",
+                            "msg": f"Skipping Whisper transcription for brief transient ({active_ms:.0f} ms < {feeder_ref.MIN_VOICED_UTTERANCE_MS:.0f} ms)",
+                        })
+                        _daemon_write_json({"type": "dictation_preview_clear"})
+                        return True
                 _daemon_write_json({"type": "dictation_transcribing"})
                 return False
 
@@ -3713,15 +4395,15 @@ def cmd_start_dictation(data):
                 realtime_processing_pause=0.15,
                 on_realtime_transcription_update=on_realtime_update,
                 beam_size_realtime=1,
-                post_speech_silence_duration=1.0,
+                post_speech_silence_duration=2.0,
                 early_transcription_on_silence=0,
                 silero_sensitivity=nr_profile["silero_sensitivity"],
                 silero_deactivity_detection=nr_profile["silero_deactivity_detection"],
                 webrtc_sensitivity=nr_profile["webrtc_sensitivity"],
                 faster_whisper_vad_filter=True,
-                beam_size=1,
+                beam_size=2,
                 batch_size=4,
-                initial_prompt="SuperCollider, Ndef, Pbindef, synth, filter, reverb, delay, frequency, amplitude",
+                initial_prompt=_stt_initial_prompt(language),
                 on_transcription_start=on_transcription_start,
                 on_recording_start=on_rec_start,
                 on_recording_stop=on_rec_stop,
@@ -4156,6 +4838,8 @@ COMMANDS = {
     "clear_design_state": cmd_clear_design_state,
     "add_lean_improvement": cmd_add_lean_improvement,
     "rag_lookup": cmd_rag_lookup,
+    "instant_rag_pick": cmd_instant_rag_pick,
+    "record_dirty_rag": cmd_record_dirty_rag,
     "fix": cmd_fix,
     "remake": cmd_remake,
     "learn": cmd_learn,
@@ -4309,11 +4993,11 @@ def serve():
                 realtime_model_type="tiny",
                 realtime_processing_pause=0.3,
                 beam_size_realtime=1,
-                post_speech_silence_duration=1.0,
+                post_speech_silence_duration=2.0,
                 early_transcription_on_silence=0,
-                beam_size=1,
+                beam_size=2,
                 batch_size=4,
-                initial_prompt="SuperCollider, Ndef, Pbindef, synth, filter, reverb, delay, frequency, amplitude",
+                initial_prompt=_stt_initial_prompt("pt"),
                 no_log_file=True,
             )
             if _preload_mic_idx is not None:
@@ -4340,12 +5024,23 @@ def serve():
     original_stdout.write(json.dumps({"status": "ready"}) + "\n")
     original_stdout.flush()
 
+    # Pre-warm instant failsafe KB section caches in a background thread so even the
+    # very first live-performance button press resolves in < 1 ms.
+    def _prewarm_instant_rag_caches():
+        for _m in ("append", "compose", "design", "generate"):
+            try:
+                _load_failsafe_sections_cached(_m)
+                _load_known_dirty_fingerprints(_m)
+            except Exception:
+                pass
+    threading.Thread(target=_prewarm_instant_rag_caches, daemon=True).start()
+
     # Command loop — read one JSON line per command.
     # Control commands (cancel, dictation controls) execute immediately on the stdin thread
     # so they can interrupt or coexist with blocked LLM calls. All other commands execute
     # on a worker thread so stdin stays responsive.
     global _active_job_seq
-    control_commands = {"start_dictation", "stop_dictation", "mute_dictation", "set_noise_reduction", "list_audio_inputs", "log_performance_event", "set_voice_rec_session", "clear_design_state"}
+    control_commands = {"start_dictation", "stop_dictation", "mute_dictation", "set_noise_reduction", "list_audio_inputs", "log_performance_event", "set_voice_rec_session", "clear_design_state", "instant_rag_pick", "record_dirty_rag", "reset_composition_state"}
 
     def _emit_daemon_json(payload):
         with _daemon_stdout_lock:

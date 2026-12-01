@@ -158,6 +158,7 @@ private slots:
     void onStatusClicked();
     void onQueueClicked();
     void onCancelClicked();
+    void onPerformancePanicResetClicked();
     void cancelActivePromptOnly();
     void onModelChanged(const QString& modelName);
     void onOpenRouterModelChanged(int index);
@@ -185,6 +186,8 @@ private:
     QJsonObject basePayload() const;
     void runBackendCommand(const QString& command, const QJsonObject& data,
                            std::function<void(const QJsonObject&)> callback);
+    void runPriorityBackendCommand(const QString& command, const QJsonObject& data,
+                                   std::function<void(const QJsonObject&)> callback = nullptr);
     QString pythonPath() const;
     QString backendScriptPath() const;
     QString systemMessagesDir() const;
@@ -256,6 +259,7 @@ private:
     QPushButton* mStatusBtn;
     QPushButton* mQueueBtn = nullptr;
     QPushButton* mCancelBtn = nullptr;
+    QPushButton* mPanicResetBtn = nullptr;
     QPushButton* mEcoLabel;
     QLabel* mTotalWaitLabel;
     QProgressBar* mContextBar;
@@ -335,6 +339,7 @@ private:
     bool mDictationModelLoaded = false;
     bool mDictationLoading = false;
     QProgressDialog* mDictationLoadingDialog = nullptr;
+    QWidget* mTopControlsWidget = nullptr;
     QLabel* mBootLoadingBanner = nullptr;
     QString mLastDictationBlock;
     QQueue<QString> mAppendQueue;
@@ -460,6 +465,18 @@ private:
         bool autoSwitch = false;
     };
     QQueue<XAppendJob> mXAppendQueue;
+
+    // High-priority instant performance RAG trigger queue (preempts LLM backlog,
+    // validates every block on the Validation Server, retries on failure, and tracks dirty blocks)
+    struct InstantRagTrigger {
+        QString mode;
+        qint64 triggeredAtMs = 0;
+    };
+    QQueue<InstantRagTrigger> mXInstantRagQueue;
+    bool mXInstantRagInFlight = false;
+    void processXInstantRagQueue();
+    void runInstantRagTrigger(const QString& mode, qint64 triggeredAtMs, int attempt = 0,
+                              const QStringList& triedFingerprints = QStringList());
 
     // Failsafe RAG verification & queueing pipeline (Gate 1 + Gate 2 on Val Server)
     struct PendingRagCandidate {
@@ -609,6 +626,7 @@ private:
     bool mDaemonBusy = false;
     int mRequestSeq = 0;
     int mActiveRequestId = 0;
+    QHash<int, std::function<void(const QJsonObject&)>> mPriorityCallbacks;
 
     // Cosmetic token streaming (plan textbox + SC code editor preview)
     enum class StreamTarget { None, Plan, Code };
