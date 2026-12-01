@@ -557,6 +557,104 @@ Ndef(\\contrabaixoPizz)[10] = \\filter -> { |in|
     assert "WARNING: brackets are unbalanced" not in fixes
 
 
+def test_two_legacy_design_blocks_auto_namespace_and_coexist_with_reopenable_gui():
+    from code_validator import normalize_for_xappend, validate_and_fix
+
+    design_1 = """(
+~cc = (vol1: 7, lpf1: 74, fxMix: 91);
+MIDIClient.init;
+~myInDevice = nil;
+if(~scPreferredMidiOmni == true) { MIDIIn.connectAll; ~myUid = nil; };
+s.waitForBoot({
+    ~ccVals = (vol1: 0.35, lpf1: 3500, fxMix: 0.25);
+    ~buses = IdentityDictionary.new;
+    ~ccVals.keysValuesDo { |k, v| ~buses[k] = Bus.control(s, 1).set(v); };
+    ~masterBus = Bus.audio(s, 2);
+    ~synthGroup = Group.new(s);
+    ~fxGroup = Group.after(~synthGroup);
+    SynthDef(\\saneamentoMasterFx, { |inBus=0, out=0| Out.ar(out, In.ar(inBus, 2)); }).add;
+    s.sync;
+    ~masterFx = Synth.tail(~fxGroup, \\saneamentoMasterFx, [\\inBus, ~masterBus.index, \\out, 0]);
+    ~notes = Array.fill(2, { Array.newClear(128) });
+    MIDIdef.noteOn(\\saneamentoNoteOn, { |vel, num| ~notes[0][num] = nil; }, srcID: ~myUid);
+    defer {
+        ~mainWin = Window("Saneamento", Rect(100, 100, 500, 300)).front;
+    };
+});
+)"""
+
+    design_2 = """(
+~cc = (vol1: 7, lpf1: 74, fxMix: 91);
+MIDIClient.init;
+~myInDevice = nil;
+if(~scPreferredMidiOmni == true) { MIDIIn.connectAll; ~myUid = nil; };
+s.waitForBoot({
+    ~ccVals = (vol1: 0.35, lpf1: 3500, fxMix: 0.25);
+    ~buses = IdentityDictionary.new;
+    ~ccVals.keysValuesDo { |k, v| ~buses[k] = Bus.control(s, 1).set(v); };
+    ~masterBus = Bus.audio(s, 2);
+    ~synthGroup = Group.new(s);
+    ~fxGroup = Group.after(~synthGroup);
+    SynthDef(\\frenteFriaMasterFx, { |inBus=0, out=0| Out.ar(out, In.ar(inBus, 2)); }).add;
+    s.sync;
+    ~masterFx = Synth.tail(~fxGroup, \\frenteFriaMasterFx, [\\inBus, ~masterBus.index, \\out, 0]);
+    ~notes = Array.fill(2, { Array.newClear(128) });
+    MIDIdef.noteOn(\\frenteFriaNoteOn, { |vel, num| ~notes[0][num] = nil; }, srcID: ~myUid);
+    defer {
+        ~mainWin = Window("Frente Fria", Rect(120, 120, 500, 300)).front;
+    };
+});
+)"""
+
+    norm_1, fixes_1 = normalize_for_xappend(design_1, mode="design")
+    norm_2, fixes_2 = normalize_for_xappend(design_2, mode="design")
+
+    # Both synths get isolated namespaces so neither overwrites the other
+    assert "~ds_saneamentoMasterFx = ~ds_saneamentoMasterFx ?? { Event.new };" in norm_1
+    assert "~ds_saneamentoMasterFx[\\masterFx] = Synth.tail(~ds_saneamentoMasterFx[\\fxGroup]" in norm_1
+    assert "~ds_saneamentoMasterFx[\\openGui] = {" in norm_1
+    assert "~ds_saneamentoMasterFx[\\openGui].value;" in norm_1
+    assert "~cc[\\openGui]" not in norm_1
+
+    assert "~ds_frenteFriaMasterFx = ~ds_frenteFriaMasterFx ?? { Event.new };" in norm_2
+    assert "~ds_frenteFriaMasterFx[\\masterFx] = Synth.tail(~ds_frenteFriaMasterFx[\\fxGroup]" in norm_2
+    assert "~ds_frenteFriaMasterFx[\\openGui] = {" in norm_2
+    assert "~ds_frenteFriaMasterFx[\\openGui].value;" in norm_2
+    assert "~cc[\\openGui]" not in norm_2
+
+    # Shared IDE MIDI globals remain untouched
+    assert "~scPreferredMidiOmni" in norm_1 and "~myUid" in norm_1
+    assert "~scPreferredMidiOmni" in norm_2 and "~myUid" in norm_2
+
+    # Balanced brackets for both
+    _, vfixes_1 = validate_and_fix(norm_1)
+    _, vfixes_2 = validate_and_fix(norm_2)
+    assert "WARNING: brackets are unbalanced" not in vfixes_1
+    assert "WARNING: brackets are unbalanced" not in vfixes_2
+
+
+def test_already_namespaced_design_not_double_wrapped_and_skips_cc_for_opengui():
+    from code_validator import normalize_for_xappend
+
+    code = """(
+~aurora = Event.new;
+~aurora[\\cc] = (vol1: 7);
+s.waitForBoot({
+    ~aurora[\\synthGroup] = Group.new(s);
+    ~aurora[\\fxGroup] = Group.after(~aurora[\\synthGroup]);
+    ~aurora[\\masterFx] = Synth.tail(~aurora[\\fxGroup], \\auroraMasterFx, [\\out, 0]);
+    defer {
+        ~aurora[\\mainWin] = Window("Aurora", Rect(100, 100, 400, 300)).front;
+    };
+});
+)"""
+    norm, fixes = normalize_for_xappend(code, mode="design")
+    assert "~ds_" not in norm
+    assert "~aurora[\\openGui] = {" in norm
+    assert "~aurora[\\openGui].value;" in norm
+
+
+
 
 
 

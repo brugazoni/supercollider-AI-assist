@@ -1953,6 +1953,161 @@ def get_design_cleanup_sc(as_block: bool = True) -> str:
     return body
 
 
+_DESIGN_UTILITY_ENV_VARS = frozenset({
+    "cc", "ccVals", "ccSpecs", "buses", "gui", "widgets",
+    "sliders", "knobs", "views", "notes", "zoneNotes", "pages", "specs",
+})
+
+_DESIGN_SHARED_GLOBALS = frozenset({
+    "scPreferredMidiOmni", "scPreferredMidiUid", "scPreferredMidiLabel",
+    "myInDevice", "myUid", "synthBus",
+})
+
+
+def namespace_design_synth_env(code: str) -> tuple[str, bool]:
+    r"""
+    Isolate legacy top-level `~` Design synth environment variables (`~cc`, `~ccVals`,
+    `~buses`, `~masterBus`, `~synthGroup`, `~fxGroup`, `~masterFx`, `~notes`, `~mainWin`,
+    etc.) into a unique per-synth Event dictionary (`~ds_<slug> = ~ds_<slug> ?? { Event.new };`)
+    so multiple Design synthesizers can coexist simultaneously in ScPerfMixer without
+    overwriting each other in `currentEnvironment`.
+    """
+    if not code or not code.strip():
+        return code, False
+
+    # If the synth already stores its core handles inside a dedicated non-utility patch dict
+    # (e.g. `~aurora[\masterFx]` or `~aurora.masterFx`), leave it as-is.
+    already_ns = re.search(
+        r'~([A-Za-z_][A-Za-z0-9_]*)\s*(?:\[\s*\\|\.)'
+        r'(?:masterFx|fxSynth|masterSynth|globalFx|synthGroup|fxGroup|masterGroup)\b',
+        code,
+    )
+    if already_ns and already_ns.group(1) not in _DESIGN_UTILITY_ENV_VARS:
+        return code, False
+
+    # Only transform blocks that actually assign legacy top-level Design handles.
+    if not re.search(
+        r'(?<![A-Za-z0-9_\\])~(?:masterFx|fxSynth|masterSynth|globalFx|synthGroup|fxGroup|masterGroup)\s*=',
+        code,
+    ):
+        return code, False
+
+    # Derive a deterministic, human-readable namespace slug from SynthDef / MIDIdef names.
+    slug = None
+    for pat in (
+        r'SynthDef\s*\(\s*\\([A-Za-z][A-Za-z0-9_]*(?:MasterFx|Master|Fx|Out|Limiter)[A-Za-z0-9_]*)',
+        r'Synth(?:\.(?:tail|head|new))?\s*\([^;]*?\\([A-Za-z][A-Za-z0-9_]*(?:MasterFx|Master|Fx|Out|Limiter)[A-Za-z0-9_]*)',
+        r'MIDIdef\.(?:noteOn|noteOff|cc)\s*\(\s*\\([A-Za-z][A-Za-z0-9_]*)',
+        r'SynthDef\s*\(\s*\\([A-Za-z][A-Za-z0-9_]*)',
+    ):
+        m = re.search(pat, code, re.IGNORECASE)
+        if m:
+            slug = re.sub(r'[^A-Za-z0-9_]', '', m.group(1))
+            if slug:
+                break
+    if not slug:
+        import hashlib
+        slug = "synth_" + hashlib.sha1(code.encode("utf-8", "ignore")).hexdigest()[:8]
+
+    ns_var = f"~ds_{slug}"
+
+    # Rewrite all non-shared top-level `~var` tokens outside comments and string/symbol literals.
+    out = []
+    i = 0
+    n = len(code)
+    rewritten = 0
+    while i < n:
+        ch = code[i]
+        # Line comment
+        if ch == '/' and i + 1 < n and code[i + 1] == '/':
+            nl = code.find('\n', i)
+            end = n if nl == -1 else nl
+            out.append(code[i:end])
+            i = end
+            continue
+        # Block comment
+        if ch == '/' and i + 1 < n and code[i + 1] == '*':
+            end = code.find('*/', i + 2)
+            end = n if end == -1 else end + 2
+            out.append(code[i:end])
+            i = end
+            continue
+        # Double-quoted string literal
+        if ch == '"':
+            j = i + 1
+            while j < n:
+                if code[j] == '\\':
+                    j += 2
+                    continue
+                if code[j] == '"':
+                    j += 1
+                    break
+                j += 1
+            out.append(code[i:j])
+            i = j
+            continue
+        # Single-quoted symbol literal
+        if ch == "'":
+            j = i + 1
+            while j < n:
+                if code[j] == '\\':
+                    j += 2
+                    continue
+                if code[j] == "'":
+                    j += 1
+                    break
+                j += 1
+            out.append(code[i:j])
+            i = j
+            continue
+        # Environment variable token `~ident`
+        if ch == '~' and (i == 0 or not (code[i - 1].isalnum() or code[i - 1] in ('_', '\\'))):
+            m_id = re.match(r'~([A-Za-z_][A-Za-z0-9_]*)', code[i:])
+            if m_id:
+                name = m_id.group(1)
+                if (
+                    name not in _DESIGN_SHARED_GLOBALS
+                    and not name.startswith("scPreferred")
+                    and not name.startswith("scPerfMixer")
+                    and not name.startswith("scStepSeq")
+                    and not name.startswith("ds_")
+                ):
+                    out.append(f"{ns_var}[\\{name}]")
+                    rewritten += 1
+                    i += len(m_id.group(0))
+                    continue
+        out.append(ch)
+        i += 1
+
+    if rewritten == 0:
+        return code, False
+
+    new_code = "".join(out)
+
+    # Insert `~ds_<slug> = ~ds_<slug> ?? { Event.new };` inside the outer `(` block
+    # right after any leading comments and top-level `var ...;` declarations.
+    init_line = f"{ns_var} = {ns_var} ?? {{ Event.new }};\n"
+    open_paren = new_code.find('(')
+    if open_paren != -1:
+        pos = open_paren + 1
+        while pos < len(new_code):
+            # Skip whitespace and comments
+            ws_m = re.match(r'(?:\s+|//[^\n]*|/\*[\s\S]*?\*/)+', new_code[pos:])
+            if ws_m:
+                pos += ws_m.end()
+            # Skip any leading `var ...;` declarations at the top of the block
+            var_m = re.match(r'var\b[^;]*;\s*', new_code[pos:])
+            if var_m:
+                pos += var_m.end()
+                continue
+            break
+        new_code = new_code[:pos] + init_line + new_code[pos:]
+    else:
+        new_code = init_line + new_code
+
+    return new_code, True
+
+
 def ensure_design_reopenable_gui(code: str) -> tuple[str, bool]:
     r"""
     Ensure a Design synth's `defer { ... Window(...) ... }` GUI builder is wrapped
@@ -1964,12 +2119,19 @@ def ensure_design_reopenable_gui(code: str) -> tuple[str, bool]:
     if "\\openGui" in code or ".openGui" in code or "~openGui" in code:
         return code, False
 
-    # Find the primary patch dictionary name, e.g. `~saladaFerment = (` or `~noticiasLonge = Event.new`
-    patch_m = re.search(
-        r'(~[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:\(|Event\.new|IdentityDictionary\.new|Dictionary\.new)',
+    # Find the primary patch dictionary name (e.g. `~ds_frenteFriaMasterFx = ...`,
+    # `~saladaFerment = (`, or `~noticiasLonge = Event.new`), skipping utility sub-dicts
+    # such as `~cc`, `~ccVals`, `~buses`, etc.
+    patch_var = None
+    for m_ns in re.finditer(
+        r'(~([A-Za-z_][A-Za-z0-9_]*))\s*=\s*(?:~[A-Za-z_][A-Za-z0-9_]*\s*\?\?\s*\{\s*)?'
+        r'(?:\(|Event\.new|IdentityDictionary\.new|Dictionary\.new)',
         code,
-    )
-    open_target = f"{patch_m.group(1)}[\\openGui]" if patch_m else "~openGui"
+    ):
+        if m_ns.group(2) not in _DESIGN_UTILITY_ENV_VARS:
+            patch_var = m_ns.group(1)
+            break
+    open_target = f"{patch_var}[\\openGui]" if patch_var else "~openGui"
 
     # Find the `defer { ... }` block that constructs the Window(...)
     for m in re.finditer(r'(?P<indent>[ \t]*)defer\s*\(?\s*\{', code):
@@ -2204,6 +2366,13 @@ def normalize_for_xappend(
             fixes.append("wrapped unparenthesized code in single (...) block")
         else:
             code = stripped
+        if mode == "design":
+            code, ns_applied = namespace_design_synth_env(code)
+            if ns_applied:
+                fixes.append("namespaced Design synth environment handles for multi-synth coexistence")
+            code, gui_wrapped = ensure_design_reopenable_gui(code)
+            if gui_wrapped:
+                fixes.append("wrapped Design GUI block into reusable openGui closure")
         if mode == "design" and cleanup_previous_design:
             code, prepended = prepend_design_cleanup(code)
             if prepended:
@@ -2279,6 +2448,9 @@ def normalize_for_xappend(
         teardown_section = ("\n\n" + "\n\n".join(commented_teardowns)) if commented_teardowns else ""
         normalized = f"{prefix}(\n{inner_body}\n){teardown_section}"
         if mode == "design":
+            normalized, ns_applied = namespace_design_synth_env(normalized)
+            if ns_applied:
+                fixes.append("namespaced Design synth environment handles for multi-synth coexistence")
             normalized, gui_wrapped = ensure_design_reopenable_gui(normalized)
             if gui_wrapped:
                 fixes.append("wrapped Design GUI block into reusable openGui closure")
@@ -2334,6 +2506,9 @@ def normalize_for_xappend(
     if commented_teardowns:
         single_block += "\n\n" + "\n\n".join(commented_teardowns)
     if mode == "design":
+        single_block, ns_applied = namespace_design_synth_env(single_block)
+        if ns_applied:
+            fixes.append("namespaced Design synth environment handles for multi-synth coexistence")
         single_block, gui_wrapped = ensure_design_reopenable_gui(single_block)
         if gui_wrapped:
             fixes.append("wrapped Design GUI block into reusable openGui closure")

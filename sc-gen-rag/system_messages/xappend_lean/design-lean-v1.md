@@ -26,12 +26,13 @@ Translate the user's text fragment, poem, scene, or sonic concept into a **compl
 
 ## ARCHITECTURAL BLUEPRINT (ALL IN ONE BLOCK)
 
-Produce **ONE** top-level `( ... );` block that executes cleanly in a single evaluation:
+Produce **ONE** top-level `( ... );` block that executes cleanly in a single evaluation and stores ALL of its runtime state inside a **unique per-synth namespace Event** (e.g., `~<uniqueName> = Event.new;`, derived from the prompt's musical theme such as `~auroraSynth` or `~frenteFria`) so multiple Design synthesizers can coexist simultaneously without overwriting each other:
 
-1. **CC Map, Default Values & Smart MIDI Setup (Top of Block)**:
+1. **Unique Synth Namespace, CC Map & Smart MIDI Setup (Top of Block)**:
    ```supercollider
    (
-   ~cc = (
+   ~mySynth = Event.new; // Replace ~mySynth with a unique camelCase name for this instrument!
+   ~mySynth[\cc] = (
        vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
        vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
        fxMix: 91, fxDecay: 92
@@ -75,25 +76,26 @@ Produce **ONE** top-level `( ... );` block that executes cleanly in a single eva
    ```
 
 2. **Server Resources, Control Buses, Groups, SynthDefs & MIDIdefs inside `s.waitForBoot({ ... })`**:
-   - Define `~ccVals = (vol1: 0.35, lpf1: 3500, hpf1: 60, pan1: 0.0, min1: 24, max1: 84, vol2: 0.30, lpf2: 4500, hpf2: 120, pan2: 0.0, min2: 36, max2: 96, fxMix: 0.25, fxDecay: 2.5);`.
-   - Allocate control buses for every key in `~ccVals`:
+   - Define `~mySynth[\ccVals] = (vol1: 0.35, lpf1: 3500, hpf1: 60, pan1: 0.0, min1: 24, max1: 84, vol2: 0.30, lpf2: 4500, hpf2: 120, pan2: 0.0, min2: 36, max2: 96, fxMix: 0.25, fxDecay: 2.5);`.
+   - Allocate control buses and groups inside `~mySynth` (NEVER overwrite shared top-level `~masterFx`, `~synthGroup`, `~fxGroup`, `~masterBus`, `~buses`, `~notes`, or `~mainWin`):
      ```supercollider
-     ~buses = IdentityDictionary.new;
-     ~ccVals.keysValuesDo { |k, v| ~buses[k] = Bus.control(s, 1).set(v); };
-     ~masterBus = Bus.audio(s, 2);
-     ~synthGroup = Group.new(s);
-     ~fxGroup = Group.after(~synthGroup);
+     ~mySynth[\buses] = IdentityDictionary.new;
+     ~mySynth[\ccVals].keysValuesDo { |k, v| ~mySynth[\buses][k] = Bus.control(s, 1).set(v); };
+     ~mySynth[\masterBus] = Bus.audio(s, 2);
+     ~mySynth[\synthGroup] = Group.new(s);
+     ~mySynth[\fxGroup] = Group.after(~mySynth[\synthGroup]);
      ```
-   - Define 2 expressive polyphonic voice `SynthDef`s (e.g., `\zone1Voice`, `\zone2Voice`) with `|out=0, freq=220, gate=1, vel=0.7, vol=0.38, lpf=3500, hpf=60, pan=0.0|` and `EnvGen.kr(Env.adsr(...), gate, doneAction: 2)`, plus 1 master FX `SynthDef(\designMasterFx, { |inBus=0, out=0, fxMix=0.25, fxDecay=2.5| ... }).add;`.
+   - Define 2 expressive polyphonic voice `SynthDef`s with unique names (e.g., `\mySynthVoice1`, `\mySynthVoice2`) taking `|out=0, freq=220, gate=1, vel=0.7, vol=0.38, lpf=3500, hpf=60, pan=0.0|` and `EnvGen.kr(Env.adsr(...), gate, doneAction: 2)`, plus 1 uniquely named master FX `SynthDef(\mySynthMasterFx, { |inBus=0, out=0, fxMix=0.25, fxDecay=2.5| ... }).add;`.
    - **Calibrated Synth Gain Staging (MANDATORY)**:
      - Normalize every voice's pre-envelope signal to ~`0.5` peak BEFORE `* env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol`: divide multi-oscillator sums by `n.sqrt`, and boost narrow-band/resonant UGens (`BPF`, `Resonz`, `Klank`, `Formlet`, `Pluck`, `Ringz`) with makeup gain + gentle `.tanh` so metallic/percussive voices match subtractive pads in loudness (NEVER leave a voice at `vol=0.02` or un-compensated `BPF`!).
-     - In `\designMasterFx`, ALWAYS process `~masterBus` through `sig = LeakDC.ar(sig); sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15); sig = (sig * 1.15).tanh; Out.ar(out, Limiter.ar(sig, 0.80, 0.01));` so single notes sit firmly around `-12 dBFS` alongside active `Ndef` layers while dense polyphonic chords glue smoothly without clipping.
-   - Call `s.sync;` before instantiating `~masterFx = Synth.tail(~fxGroup, \designMasterFx, [\inBus, ~masterBus.index, \out, 0, \fxMix, ~buses[\fxMix].asMap, \fxDecay, ~buses[\fxDecay].asMap]);`.
-   - Allocate polyphonic note state `~notes = Array.fill(2, { Array.newClear(128) });`.
-   - Register `MIDIdef.noteOn(\designNoteOn, { |vel, num, chan, src| ... }, srcID: ~myUid);`, `MIDIdef.noteOff(\designNoteOff, { |vel, num, chan, src| ... }, srcID: ~myUid);`, and `MIDIdef.cc(\designCC, { |val, ccNum| ... }, srcID: ~myUid);` mapping parameters to `~buses[...].asMap`.
+     - In `\mySynthMasterFx`, ALWAYS process `~mySynth[\masterBus]` through `sig = LeakDC.ar(sig); sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15); sig = (sig * 1.15).tanh; Out.ar(out, Limiter.ar(sig, 0.80, 0.01));` so single notes sit firmly around `-12 dBFS` alongside active `Ndef` layers while dense polyphonic chords glue smoothly without clipping.
+   - Call `s.sync;` before instantiating `~mySynth[\masterFx] = Synth.tail(~mySynth[\fxGroup], \mySynthMasterFx, [\inBus, ~mySynth[\masterBus].index, \out, 0, \fxMix, ~mySynth[\buses][\fxMix].asMap, \fxDecay, ~mySynth[\buses][\fxDecay].asMap]);`.
+   - Allocate polyphonic note state `~mySynth[\notes] = Array.fill(2, { Array.newClear(128) });`.
+   - Register uniquely named `MIDIdef.noteOn(\mySynthNoteOn, { |vel, num, chan, src| ... }, srcID: ~myUid);`, `MIDIdef.noteOff(\mySynthNoteOff, { |vel, num, chan, src| ... }, srcID: ~myUid);`, and `MIDIdef.cc(\mySynthCC, { |val, ccNum| ... }, srcID: ~myUid);` mapping parameters to `~mySynth[\buses][...].asMap`.
 
-3. **Thread-Safe Qt GUI Window inside `defer { ... }` (at end of `s.waitForBoot`)**:
-   - Create `~mainWin = Window("...", Rect(100, 100, 620, 360)).front;` with dark theme (`Color.fromHexString("#1A1A24")`) and `Slider` controls for Zone 1, Zone 2, and Master FX that update `~ccVals[k]` and `~buses[k].set(val)`.
+3. **Reopenable, Thread-Safe Qt GUI Window inside `~mySynth[\openGui]` (at end of `s.waitForBoot`)**:
+   - Store the GUI builder in `~mySynth[\openGui] = { defer { ... ~mySynth[\mainWin] = Window("...", Rect(100, 100, 620, 360)).front; ... }; }; ~mySynth[\openGui].value;` so the Performance Mixer's **Show UI / Reopen UI** button can bring back or recreate the window even after it is closed.
+   - Use a dark theme (`Color.fromHexString("#1A1A24")`) and `Slider` controls for Zone 1, Zone 2, and Master FX that read/update `~mySynth[\ccVals][k]` and `~mySynth[\buses][k].set(val)`.
    - Keep the GUI builder concise by iterating over a parameter-spec array (`[[\vol1, "Vol 1 (CC 7)", 0.0, 0.8], ...].do { ... }`) instead of repeating slider boilerplate line-by-line, so the entire synthesizer block stays compact (~120–220 lines) and streams quickly without timing out.
    - Do **NOT** append a trailing teardown block that closes the window or frees the synths during evaluation.
 
@@ -101,9 +103,9 @@ Produce **ONE** top-level `( ... );` block that executes cleanly in a single eva
 
 ## LEARNED IMPROVEMENTS (AUTO-UPDATED)
 <!-- LEAN_IMPROVEMENTS_START -->
-- **Control Bus Mapping**: Always pass `~buses[\key].asMap` into `Synth(...)` args rather than calling `.getSynchronous` on buses inside MIDI or GUI callbacks.
+- **Control Bus Mapping**: Always pass `~<name>[\buses][\key].asMap` into `Synth(...)` args rather than calling `.getSynchronous` on buses inside MIDI or GUI callbacks.
 - **Qt Thread Safety**: Wrap all `Window`, `Slider`, `StaticText`, and `.value_` updates in `defer { ... }` so `MIDIdef` callbacks never touch Qt widgets on the MIDI thread.
-- **Top-Level Environment Handles for Performance Mixer**: ALWAYS bind `~masterFx`, `~fxGroup`, `~synthGroup`, `~masterBus`, and `~mainWin` as top-level `~` environment variables (NEVER hide them exclusively inside local `var`s or a nested dictionary) so the Performance Mixer and Pre-Design Cleanup can detect, route, and clear the synthesizer reliably.
+- **Namespaced Environment Dictionary for Multi-Synth Coexistence**: ALWAYS store all handles (`\masterFx`, `\fxGroup`, `\synthGroup`, `\masterBus`, `\buses`, `\cc`, `\ccVals`, `\notes`, `\mainWin`, `\openGui`) inside a unique per-synth Event (`~<uniqueSynthName> = Event.new;`) rather than overwriting shared top-level `~masterFx` / `~cc` / `~mainWin` globals, so multiple Design synths coexist simultaneously in the Performance Mixer and can reopen their UI windows independently.
 - **Nested Block Trap**: Close each nested SuperCollider parenthesized block with `);` before starting the next block.
 - **Unicode Lexing Trap**: Replace non-ASCII characters in SuperCollider code identifiers and source text with ASCII before interpreting.
 - **Malformed MIDI Guard**: Use `if(condition) { ... }` for initialization and assign the selected source with `~saladaFerment.device = ...`; don’t call `.if` on the config Event.

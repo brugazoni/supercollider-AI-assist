@@ -711,6 +711,19 @@ ScPerfMixer {
 		^found
 	}
 
+	*findOpenGuiFn { |dict|
+		var fn = nil, sub;
+		if(dict.isNil or: { dict.isKindOf(Dictionary).not }) { ^nil };
+		fn = dict[\openGui] ?? { dict[\showGui] } ?? { dict[\reopenGui] };
+		if(fn.isNil) {
+			sub = dict[\cc];
+			if(sub.isKindOf(Dictionary)) {
+				fn = sub[\openGui] ?? { sub[\showGui] } ?? { sub[\reopenGui] };
+			};
+		};
+		^fn
+	}
+
 	*resolveSynthOutArg { |synth|
 		var synthDesc, outArg = \out, hasOut = false;
 		if(synth.isNil) { ^[false, \out] };
@@ -816,7 +829,7 @@ ScPerfMixer {
 						};
 					};
 					dictWin = this.findWindowInDict(eval);
-					dictOpenGui = eval[\openGui] ?? { eval[\showGui] } ?? { eval[\reopenGui] };
+					dictOpenGui = this.findOpenGuiFn(eval);
 					dictCleanup = eval[\cleanup] ?? { eval[\free] };
 
 					if(dictSynth.notNil) {
@@ -896,7 +909,7 @@ ScPerfMixer {
 		if(termSynth.notNil) {
 			var outCheck = this.resolveSynthOutArg(termSynth);
 			var topWin = this.findWindowInDict(env);
-			var topOpenGui = env[\openGui] ?? { env[\showGui] } ?? { env[\reopenGui] };
+			var topOpenGui = this.findOpenGuiFn(env);
 			var topCleanup = env[\cleanup];
 			if(outCheck[0]) {
 				results.add((
@@ -934,7 +947,7 @@ ScPerfMixer {
 
 		if(termGroup.notNil) {
 			var topWin = this.findWindowInDict(env);
-			var topOpenGui = env[\openGui] ?? { env[\showGui] } ?? { env[\reopenGui] };
+			var topOpenGui = this.findOpenGuiFn(env);
 			var topCleanup = env[\cleanup];
 			busKeys.do { |bsym|
 				var b = env[bsym];
@@ -1624,6 +1637,13 @@ ScPerfMixer {
 					if(v.isKindOf(Bus) and: { v.index.notNil } and: { v.index >= 2 }) {
 						try { v.free } {};
 					};
+					if(k == \buses and: { v.isKindOf(Dictionary) }) {
+						v.values.do { |b|
+							if(b.isKindOf(Bus) and: { b.index.notNil }) {
+								try { b.free } {};
+							};
+						};
+					};
 					if(v.isKindOf(Collection) and: { v.isKindOf(String).not } and: { v.isKindOf(Dictionary).not }) {
 						this.freeNestedSynths(v);
 					};
@@ -1677,7 +1697,11 @@ ScPerfMixer {
 			try { isClosed = win.isClosed } { isClosed = true };
 			if(isClosed.not) {
 				defer {
-					try { win.visible_(true); win.front; } {};
+					try {
+						if(win.respondsTo(\unminimize)) { win.unminimize };
+						win.visible_(true);
+						win.front;
+					} {};
 				};
 				^true;
 			};
@@ -1685,14 +1709,30 @@ ScPerfMixer {
 
 		openFn = tr[\openGuiFn];
 		if(openFn.isNil and: { tr[\envDict].notNil }) {
-			openFn = tr[\envDict][\openGui] ?? { tr[\envDict][\showGui] } ?? { tr[\envDict][\reopenGui] };
+			openFn = this.findOpenGuiFn(tr[\envDict]);
 		};
 		if(openFn.notNil) {
 			defer {
+				var prevWins = try { Window.allWindows.copy } { [] };
 				try { openFn.value } {};
 				defer({
 					var newWin = if(tr[\envDict].notNil) { this.findWindowInDict(tr[\envDict]) } { nil };
-					if(newWin.notNil) { tr[\window] = newWin };
+					var isStillClosed = if(newWin.notNil) { try { newWin.isClosed } { true } } { true };
+					if(isStillClosed) {
+						try {
+							newWin = Window.allWindows.detect { |w|
+								prevWins.includes(w).not and: { try { w.isClosed.not } { false } }
+							};
+						} {};
+					};
+					if(newWin.notNil) {
+						tr[\window] = newWin;
+						try {
+							if(newWin.respondsTo(\unminimize)) { newWin.unminimize };
+							newWin.visible_(true);
+							newWin.front;
+						} {};
+					};
 					this.pushSync(force: true);
 				}, 0.25);
 			};
@@ -1780,7 +1820,12 @@ ScPerfMixer {
 			var winOpen = 0, canReopen = 0, winTitle = tr[\label].asString;
 			if(tr[\kind] == "design") {
 				var win = if(tr[\envDict].notNil) { this.findWindowInDict(tr[\envDict]) } { nil };
-				var openFn = tr[\openGuiFn] ?? { if(tr[\envDict].notNil) { tr[\envDict][\openGui] } { nil } };
+				var openFn = tr[\openGuiFn] ?? { if(tr[\envDict].notNil) { this.findOpenGuiFn(tr[\envDict]) } { nil } };
+				if(win.isNil or: { try { win.isClosed } { true } }) {
+					if(tr[\window].notNil and: { try { tr[\window].isClosed.not } { false } }) {
+						win = tr[\window];
+					};
+				};
 				if(win.isNil) { win = tr[\window] };
 				if(win.notNil) {
 					try {
@@ -2218,7 +2263,15 @@ ScPerfMixer {
 				var matchedTid = nil;
 				activeDesignIds.do { |tid|
 					var lbl = (tracks[tid][\label] ? "").asString.toLower;
-					if(matchedTid.isNil and: { lbl.size >= 3 } and: { kLower.contains(lbl) }) {
+					var stem = lbl;
+					["masterfx", "fxsynth", "mastersynth", "globalfx", "master", "limiter", "outfx", "out"].do { |sfx|
+						if(stem.endsWith(sfx) and: { stem.size > (sfx.size + 2) }) {
+							stem = stem[0 .. (stem.size - sfx.size - 1)];
+						};
+					};
+					if(matchedTid.isNil and: { lbl.size >= 3 } and: {
+						kLower.contains(lbl) or: { stem.size >= 3 and: { kLower.contains(stem) } }
+					}) {
 						matchedTid = tid;
 					};
 				};

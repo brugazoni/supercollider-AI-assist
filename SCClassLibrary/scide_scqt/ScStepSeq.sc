@@ -222,7 +222,29 @@ ScStepSeq {
 		};
 
 		if(env.notNil) {
-			// Check Design environment markers
+			var designDict = nil;
+			// Check namespaced Design Event/Dictionary entries first (multi-Design coexistence)
+			env.keysValuesDo { |ekey, eval|
+				if(eval.isKindOf(Dictionary)) {
+					[\masterFx, \fxSynth, \masterSynth, \globalFx, \outSynth, \synthGroup, \fxGroup].do { |sym|
+						var dv = eval[sym];
+						if(dv.notNil and: { dv.isKindOf(Synth) or: { dv.isKindOf(Group) } }) {
+							if(dv.isPlaying.not and: { dv.nodeID.notNil }) {
+								NodeWatcher.register(dv, true);
+							};
+							if(dv.isPlaying or: { hasMidiDefs }) {
+								hasDesignEnv = true;
+								designDict = eval;
+								if(dv.isKindOf(Synth) and: { label.isEmpty }) {
+									label = dv.defName.asString;
+								};
+							};
+						};
+					};
+				};
+			};
+
+			// Check top-level Design environment markers
 			[\masterFx, \fxSynth, \masterSynth, \globalFx, \synthGroup, \fxGroup, \masterGroup, \ccVals, \notes, \zoneNotes, \subSynth, \cc, \buses].do { |sym|
 				var v = env[sym];
 				if(v.notNil) {
@@ -256,6 +278,42 @@ ScStepSeq {
 					};
 				};
 			};
+
+			// Extract zone ranges from namespaced designDict[\ccVals] or top-level ~ccVals
+			{
+				var cv = if(designDict.notNil and: { designDict[\ccVals].isKindOf(Dictionary) }) {
+					designDict[\ccVals]
+				} {
+					if(env[\ccVals].isKindOf(Dictionary)) { env[\ccVals] } { nil }
+				};
+				if(cv.notNil) {
+					(1..8).do { |z|
+						var minK = ("min" ++ z).asSymbol;
+						var maxK = ("max" ++ z).asSymbol;
+						if(cv[minK].notNil and: { cv[maxK].notNil }) {
+							zones.add([cv[minK].asInteger.clip(0, 127), cv[maxK].asInteger.clip(0, 127)]);
+						};
+					};
+				};
+			}.value;
+
+			// Extract CC targets from namespaced designDict[\cc] or top-level ~cc
+			{
+				var ccDict = if(designDict.notNil and: { designDict[\cc].isKindOf(Dictionary) }) {
+					designDict[\cc]
+				} {
+					if(env[\cc].isKindOf(Dictionary)) { env[\cc] } { nil }
+				};
+				if(ccDict.notNil) {
+					var keys = ccDict.keys.asArray.sort { |a, b| a.asString < b.asString };
+					keys.do { |k|
+						var num = ccDict[k];
+						if(num.isNumber) {
+							ccTargets.add([k.asString, num.asInteger.clip(0, 127)]);
+						};
+					};
+				};
+			}.value;
 		};
 
 		// Check Design subtractive fallback Ndef
@@ -274,8 +332,8 @@ ScStepSeq {
 			^nil
 		};
 
-		// Extract zone ranges from ~ccVals or ~zoneRanges if present
-		if(env.notNil and: { env[\ccVals].isKindOf(Dictionary) }) {
+		// Extract zone ranges from ~ccVals or ~zoneRanges if not already populated
+		if(zones.isEmpty and: { env.notNil } and: { env[\ccVals].isKindOf(Dictionary) }) {
 			var cv = env[\ccVals];
 			(1..8).do { |z|
 				var minK = ("min" ++ z).asSymbol;
@@ -293,8 +351,8 @@ ScStepSeq {
 			};
 		};
 
-		// Extract ~cc targets if present
-		if(env.notNil and: { env[\cc].isKindOf(Dictionary) }) {
+		// Extract ~cc targets if not already populated
+		if(ccTargets.isEmpty and: { env.notNil } and: { env[\cc].isKindOf(Dictionary) }) {
 			var ccDict = env[\cc];
 			var keys = ccDict.keys.asArray.sort { |a, b| a.asString < b.asString };
 			keys.do { |k|
