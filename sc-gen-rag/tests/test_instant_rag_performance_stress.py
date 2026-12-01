@@ -90,9 +90,11 @@ def _setup_synthetic_kbs(tmp_path, monkeypatch):
     with gui_backend._failsafe_section_cache_lock:
         gui_backend._failsafe_section_cache.clear()
         gui_backend._known_dirty_fp_cache.clear()
+        gui_backend._instant_rag_rank_cache.clear()
     with gui_backend._used_failsafe_lock:
         gui_backend._used_failsafe_fingerprints.clear()
         gui_backend._dirty_failsafe_fingerprints.clear()
+        gui_backend._last_sent_prompts.clear()
 
     return kb_dir, dirty_dir, logs_dir
 
@@ -446,3 +448,99 @@ def test_cpp_and_backend_contract_wiring():
     assert "Label Dirty RAG Blocks" in cpp
     assert 'data["process_dirty_rag_blocks"] = processDirtyRagBlocks;' in cpp
     assert "const int settleDelayMs = ranResetScript ? 300 : 0;" in cpp
+    assert "mXLastSentPrompt" in hpp
+    assert 'data["prompt"] = mXLastSentPrompt.trimmed();' in cpp
+
+
+def test_last_prompt_rag_ranked_walk_and_random_when_no_prompt(tmp_path, monkeypatch):
+    """Verify:
+    1. When NO prompt has been sent before, instant trigger selects randomly (`random_no_prompt`).
+    2. When a prompt HAS been sent (explicitly or remembered in session), instant trigger selects
+       RAG rank #1 -> #2 -> #3 in strict rank order without repeating.
+    3. When the primary mode's RAG candidates are exhausted, Append fallback ALSO ranks by the last prompt.
+    """
+    kb_dir, _, _ = _setup_synthetic_kbs(tmp_path, monkeypatch)
+
+    # Write themed compose & append sections with clear distinct keywords
+    compose_themed = (
+        _make_scd_section("Metallic Bell Resonance", "Ndef(\\masterMix, { Klank.ar(`[[800, 1200], nil, [1, 1]], Impulse.ar(1))!2 }).play;")
+        + _make_scd_section("Ocean Storm Wind Drone", "Ndef(\\masterMix, { LPF.ar(PinkNoise.ar(0.2), 400)!2 }).play;")
+        + _make_scd_section("Sub Bass Pulse", "Ndef(\\masterMix, { SinOsc.ar(55, 0, 0.2)!2 }).play;")
+    )
+    (kb_dir / "failsafe-compose.scd").write_text(compose_themed, encoding="utf-8")
+
+    append_themed = (
+        _make_scd_section("Quiet Ambient Pad", "Ndef(\\appPad, { SinOsc.ar(300, 0, 0.05)!2 }).play;")
+        + _make_scd_section("Metallic Chime Shimmer", "Ndef(\\appBell, { Ringz.ar(Dust.ar(2), 1400, 0.8, 0.1)!2 }).play;")
+    )
+    (kb_dir / "failsafe-append.scd").write_text(append_themed, encoding="utf-8")
+
+    with gui_backend._failsafe_section_cache_lock:
+        gui_backend._failsafe_section_cache.clear()
+        gui_backend._instant_rag_rank_cache.clear()
+
+    # Mock ChromaDB ranked docs to return deterministic semantic order for "bronze bell"
+    class _FakeDoc:
+        def __init__(self, text):
+            self.page_content = text
+
+    def _fake_ranked_docs(query, mode, k=25):
+        if mode == "compose" and ("bell" in query.lower() or "sino" in query.lower()):
+            return [
+                _FakeDoc("Metallic Bell Resonance\nNdef(\\masterMix, { Klank.ar"),
+                _FakeDoc("Sub Bass Pulse\nNdef(\\masterMix, { SinOsc.ar(55"),
+                _FakeDoc("Ocean Storm Wind Drone\nNdef(\\masterMix, { LPF.ar(PinkNoise"),
+            ]
+        if mode == "append" and ("bell" in query.lower() or "sino" in query.lower()):
+            return [
+                _FakeDoc("Metallic Chime Shimmer\nNdef(\\appBell, { Ringz.ar"),
+                _FakeDoc("Quiet Ambient Pad\nNdef(\\appPad, { SinOsc.ar(300"),
+            ]
+        return []
+
+    monkeypatch.setattr(rag_engine, "get_ranked_failsafe_docs", _fake_ranked_docs)
+
+    # 1. Fresh session with NO prior prompt -> random_no_prompt
+    fresh_file = str(tmp_path / "no_prompt_yet.scd")
+    r0 = gui_backend.cmd_instant_rag_pick({"mode": "design", "active_file": fresh_file})
+    assert not r0["exhausted"]
+    assert r0["selection_strategy"] == "random_no_prompt"
+    assert r0["rag_rank"] == 0
+
+    # 2. Session with a remembered last prompt ("sino de bronze")
+    prompt_file = str(tmp_path / "prompted_perf.scd")
+    gui_backend._record_last_sent_prompt(prompt_file, "sino de bronze metálico")
+
+    # 1st trigger -> Rank #1 (Metallic Bell Resonance)
+    r1 = gui_backend.cmd_instant_rag_pick({"mode": "compose", "active_file": prompt_file})
+    assert r1["selection_strategy"] == "rag_ranked"
+    assert r1["rag_rank"] == 1
+    assert "Klank.ar" in r1["code"]
+
+    # 2nd trigger (same last prompt, #1 already used!) -> automatically promotes to Rank #2 (Sub Bass Pulse)
+    r2 = gui_backend.cmd_instant_rag_pick({"mode": "compose", "active_file": prompt_file})
+    assert r2["selection_strategy"] == "rag_ranked"
+    assert r2["rag_rank"] == 2
+    assert "SinOsc.ar(55" in r2["code"]
+    assert r2["fingerprint"] != r1["fingerprint"]
+
+    # 3rd trigger -> Rank #3 (Ocean Storm Wind Drone)
+    r3 = gui_backend.cmd_instant_rag_pick({"mode": "compose", "active_file": prompt_file})
+    assert r3["selection_strategy"] == "rag_ranked"
+    assert r3["rag_rank"] == 3
+    assert "PinkNoise" in r3["code"]
+
+    # 4th trigger -> compose exhausted -> falls back to Append, STILL ranked by last prompt (Metallic Chime Shimmer first!)
+    r4 = gui_backend.cmd_instant_rag_pick({"mode": "compose", "active_file": prompt_file})
+    assert r4["fell_back_to_append"] is True
+    assert r4["effective_mode"] == "append"
+    assert r4["selection_strategy"] == "rag_ranked"
+    assert r4["rag_rank"] == 1
+    assert "Ringz.ar" in r4["code"]
+
+    # 5th trigger -> Append Rank #2 (Quiet Ambient Pad)
+    r5 = gui_backend.cmd_instant_rag_pick({"mode": "compose", "active_file": prompt_file})
+    assert r5["fell_back_to_append"] is True
+    assert r5["rag_rank"] == 2
+    assert "appPad" in r5["code"]
+

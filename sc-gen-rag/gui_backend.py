@@ -811,6 +811,8 @@ _failsafe_section_cache = {}       # mode -> {"path": str, "mtime_ns": int, "siz
 _failsafe_section_cache_lock = threading.Lock()
 _known_dirty_fp_cache = {}         # mode -> {"path": str, "mtime_ns": int, "size": int, "fps": set[str]}
 _dirty_rag_file_lock = threading.Lock()
+_last_sent_prompts = {}            # state_key -> last user prompt string sent in this session
+_instant_rag_rank_cache = {}       # (mode, prompt_norm, mtime_ns) -> list[int] of ranked section indices
 
 
 def _failsafe_fingerprint(code: str) -> str:
@@ -882,6 +884,138 @@ def _clear_dirty_failsafes(state_key: str | None) -> None:
         return
     with _used_failsafe_lock:
         _dirty_failsafe_fingerprints.pop(state_key, None)
+
+
+def _record_last_sent_prompt(state_key: str | None, prompt: str, prewarm_mode: str | None = None) -> None:
+    """Remember the latest user prompt for a session and optionally pre-warm its RAG ranking."""
+    cleaned = (prompt or "").strip()
+    if not state_key or not cleaned:
+        return
+    with _used_failsafe_lock:
+        prev = _last_sent_prompts.get(state_key, "")
+        _last_sent_prompts[state_key] = cleaned
+    if prewarm_mode and cleaned != prev:
+        def _bg_prewarm():
+            try:
+                secs = _load_failsafe_sections_cached(prewarm_mode)
+                if secs:
+                    _rank_failsafe_sections_for_prompt(cleaned, prewarm_mode, secs)
+            except Exception:
+                pass
+        threading.Thread(target=_bg_prewarm, daemon=True).start()
+
+
+def _get_last_sent_prompt(state_key: str | None) -> str:
+    if not state_key:
+        return ""
+    with _used_failsafe_lock:
+        return _last_sent_prompts.get(state_key, "")
+
+
+def _rank_failsafe_sections_for_prompt(prompt: str, mode: str, sections: list[dict]) -> list[int]:
+    """Return ordered section indices ranked by semantic RAG relevance to `prompt`.
+
+    1. Queries ChromaDB via `rag_engine.get_ranked_failsafe_docs(prompt, mode, k=25)` and maps
+       chunks back to cached sections in exact rank order (deduplicating section indices).
+    2. Appends any additional lexically relevant sections (token overlap against expanded query
+       + header/raw section text) so ranking remains meaningful even if ChromaDB is unavailable
+       or returns fewer matches than the KB holds.
+    Results are cached per `(mode, prompt_norm, mtime_ns)` so repeat triggers and Validation
+    Server retries walk to the next RAG candidate in < 0.1 ms.
+    """
+    import re
+    cleaned = (prompt or "").strip()
+    if not cleaned or not sections:
+        return []
+
+    with _failsafe_section_cache_lock:
+        cache_entry = _failsafe_section_cache.get(mode) or {}
+        mtime_ns = cache_entry.get("mtime_ns", 0)
+        cache_key = (mode, cleaned.lower(), mtime_ns, len(sections))
+        cached_ranks = _instant_rag_rank_cache.get(cache_key)
+        if cached_ranks is not None:
+            return list(cached_ranks)
+
+    ranked_indices: list[int] = []
+    seen_idx: set[int] = set()
+
+    # Step 1: Semantic vector RAG candidates from ChromaDB
+    docs = []
+    try:
+        import rag_engine
+        docs = rag_engine.get_ranked_failsafe_docs(cleaned, mode=mode, k=25) or []
+    except Exception:
+        docs = []
+
+    for doc in docs:
+        chunk = (getattr(doc, "page_content", "") or "").strip()
+        if not chunk:
+            continue
+        snippet = chunk[:140]
+        matched_idx = -1
+        for idx, sec in enumerate(sections):
+            raw = sec.get("raw_section", "")
+            code = sec.get("code", "")
+            if chunk in raw or (snippet and snippet in raw) or (snippet and snippet in code):
+                matched_idx = idx
+                break
+        if matched_idx == -1 and len(chunk) > 40:
+            # Fallback: try matching a distinctive middle line of the chunk
+            for line in chunk.splitlines():
+                ls = line.strip()
+                if len(ls) >= 24 and not ls.startswith("//"):
+                    for idx, sec in enumerate(sections):
+                        if ls in sec.get("raw_section", "") or ls in sec.get("code", ""):
+                            matched_idx = idx
+                            break
+                    if matched_idx != -1:
+                        break
+        if matched_idx != -1 and matched_idx not in seen_idx:
+            seen_idx.add(matched_idx)
+            ranked_indices.append(matched_idx)
+
+    # Step 2: Lexical/token relevance fallback for any sections not yet ranked
+    expanded_q = cleaned
+    try:
+        import rag_engine
+        expanded_q = rag_engine._expand_ptbr_acoustic_query(cleaned)
+    except Exception:
+        pass
+    stop_words = {
+        "the", "and", "for", "with", "that", "this", "from", "into", "uma", "com", "para",
+        "que", "por", "como", "mais", "como", "dos", "das", "nos", "nas", "add", "make",
+        "create", "play", "sound", "music", "synth", "ndef", "pbindef", "tdef",
+    }
+    q_tokens = {
+        tok for tok in re.findall(r'[a-zA-Z\u00C0-\u017F]{3,}', expanded_q.lower())
+        if tok not in stop_words
+    }
+    if q_tokens:
+        scored = []
+        for idx, sec in enumerate(sections):
+            if idx in seen_idx:
+                continue
+            hay_header = sec.get("header_preview", "").lower()
+            hay_raw = sec.get("raw_section", "").lower()
+            score = 0
+            for tok in q_tokens:
+                if tok in hay_header:
+                    score += 3
+                elif tok in hay_raw:
+                    score += 1
+            if score > 0:
+                scored.append((score, idx))
+        scored.sort(key=lambda x: (-x[0], x[1]))
+        for _score, idx in scored:
+            seen_idx.add(idx)
+            ranked_indices.append(idx)
+
+    with _failsafe_section_cache_lock:
+        if len(_instant_rag_rank_cache) >= 64:
+            _instant_rag_rank_cache.clear()
+        _instant_rag_rank_cache[cache_key] = list(ranked_indices)
+
+    return ranked_indices
 
 
 def _dirty_rag_dir() -> str:
@@ -1078,14 +1212,20 @@ def _load_failsafe_sections_cached(mode: str) -> list[dict]:
 def _instant_pick_failsafe_block(
     mode: str,
     state_key: str | None = None,
+    prompt: str = "",
     exclude_fingerprints=None,
     skip_known_dirty: bool = True,
 ) -> dict:
-    """Instantly pick a random unused block from failsafe-<mode>.scd (no LLM, no ChromaDB).
+    """Instantly pick an unused block from failsafe-<mode>.scd (zero LLM calls).
 
-    - Never repeats a block already used or marked dirty in this session.
+    - When a prompt has been sent before (passed explicitly or remembered from the last prompt
+      in this session), picks the top-ranked unused RAG candidate for that prompt. If that
+      candidate would repeat a previously used or dirty block, automatically walks down to
+      the next ranked RAG candidate (2nd, 3rd, ...), and then any remaining unused block in
+      that use case.
+    - When NO prompt has been sent before, selects randomly among unused blocks.
     - If failsafe-<mode>.scd has no unused blocks remaining and mode != 'append',
-      automatically falls back to picking a random unused block from failsafe-append.scd.
+      automatically falls back to failsafe-append.scd (also RAG-ranked if a prompt exists).
     - Returns exhausted=True with empty code if no unused blocks remain anywhere.
     """
     import random
@@ -1094,35 +1234,66 @@ def _instant_pick_failsafe_block(
     if req_mode not in ("append", "compose", "design", "generate"):
         req_mode = "append"
 
+    effective_prompt = (prompt or "").strip()
+    if not effective_prompt and state_key:
+        effective_prompt = _get_last_sent_prompt(state_key)
+
     extra_exclude = set(exclude_fingerprints or ())
 
     def _pick_from(target_mode: str):
         sections = _load_failsafe_sections_cached(target_mode)
         if not sections:
-            return None, 0
+            return None, 0, "none", 0
         known_dirty = _load_known_dirty_fingerprints(target_mode) if skip_known_dirty else set()
+
+        ranked_indices = (
+            _rank_failsafe_sections_for_prompt(effective_prompt, target_mode, sections)
+            if effective_prompt
+            else []
+        )
+
         with _used_failsafe_lock:
             used = _used_failsafe_fingerprints.get(state_key, set()) if state_key else set()
             dirty = _dirty_failsafe_fingerprints.get(state_key, set()) if state_key else set()
             blocked = used | dirty | known_dirty | extra_exclude
             available = [s for s in sections if s["fingerprint"] not in blocked]
             if not available:
-                return None, 0
-            chosen = random.choice(available)
+                return None, 0, "none", 0
+
+            chosen = None
+            strategy = "random_no_prompt"
+            rag_rank = 0
+
+            if effective_prompt and ranked_indices:
+                for rank_pos, sec_idx in enumerate(ranked_indices, start=1):
+                    if 0 <= sec_idx < len(sections):
+                        cand = sections[sec_idx]
+                        if cand["fingerprint"] not in blocked:
+                            chosen = cand
+                            strategy = "rag_ranked"
+                            rag_rank = rank_pos
+                            break
+
+            if chosen is None:
+                chosen = random.choice(available)
+                strategy = "mode_remaining_random" if effective_prompt else "random_no_prompt"
+                rag_rank = 0
+
             if state_key:
                 _used_failsafe_fingerprints.setdefault(state_key, set()).add(chosen["fingerprint"])
             remaining = len(available) - 1
+
         code_out = chosen["code"]
         if target_mode == "compose":
             code_out = _apply_compose_collision_tag(code_out)
-        return (chosen, code_out), remaining
+        return (chosen, code_out), remaining, strategy, rag_rank
 
-    picked, rem_primary = _pick_from(req_mode)
+    picked, rem_primary, strategy, rag_rank = _pick_from(req_mode)
     effective_mode = req_mode
     fell_back_to_append = False
 
     if picked is None and req_mode != "append":
-        picked, rem_append = _pick_from("append")
+        picked, rem_append, strategy, rag_rank = _pick_from("append")
         if picked is not None:
             effective_mode = "append"
             fell_back_to_append = True
@@ -1142,6 +1313,9 @@ def _instant_pick_failsafe_block(
             "raw_section": "",
             "section_index": -1,
             "remaining_in_mode": 0,
+            "selection_strategy": "exhausted",
+            "rag_rank": 0,
+            "prompt_used": effective_prompt,
         }
 
     chosen, code_out = picked
@@ -1161,6 +1335,9 @@ def _instant_pick_failsafe_block(
         "raw_section": chosen["raw_section"],
         "section_index": chosen["section_index"],
         "remaining_in_mode": rem_primary,
+        "selection_strategy": strategy,
+        "rag_rank": rag_rank,
+        "prompt_used": effective_prompt,
     }
 
 
@@ -1695,6 +1872,7 @@ def cmd_append(data):
     # Use a stable cache key even for unsaved documents (empty active_file).
     # Without this, the empty string is falsy and all state lookups/waits are skipped.
     state_key = active_file if active_file else "__unsaved__"
+    _record_last_sent_prompt(state_key, prompt, prewarm_mode="append")
 
     # Wait for any in-flight background state update from a previous block
     # to complete before reading the composition state. This prevents the race
@@ -2234,6 +2412,7 @@ def cmd_classify_xappend_mode(data):
 
     prompt = data.get("prompt", "")
     active_file = data.get("active_file", "")
+    _record_last_sent_prompt(active_file if active_file else "__unsaved__", prompt)
     fallback_mode = data.get("fallback_mode", "append")
     if fallback_mode not in XAPPEND_MODES:
         fallback_mode = "append"
@@ -2291,6 +2470,7 @@ def cmd_cross_append(data):
     mode = initial_mode
     active_file = data.get("active_file", "")
     state_key = active_file if active_file else "__unsaved__"
+    _record_last_sent_prompt(state_key, data.get("prompt", ""), prewarm_mode=mode if mode in ("append", "compose", "design", "generate") else None)
 
     # Read shared composition state upfront for BOTH Jev auto-switch and generation
     composition_state = _read_shared_composition_state(
@@ -2675,16 +2855,20 @@ def cmd_rag_lookup(data):
 
 
 def cmd_instant_rag_pick(data):
-    """Instant performance trigger: randomly pick an unused block from failsafe-<mode>.scd
-    (falling back to failsafe-append.scd when exhausted). Zero LLM calls, zero ChromaDB lookup."""
+    """Instant performance trigger: pick the top unused RAG candidate for the last prompt
+    from failsafe-<mode>.scd (walking to the next ranked candidate if repeated/dirty,
+    random if no prompt has been sent yet, and falling back to failsafe-append.scd if exhausted)."""
     mode = data.get("mode", "append")
+    prompt = data.get("prompt", "")
     active_file = data.get("active_file", "")
+    _record_last_sent_prompt(active_file if active_file else "__unsaved__", prompt)
     state_key = active_file if active_file else "__unsaved__"
     exclude_fps = data.get("exclude_fingerprints") or []
     skip_known_dirty = bool(data.get("skip_known_dirty", True))
     return _instant_pick_failsafe_block(
         mode=mode,
         state_key=state_key,
+        prompt=prompt,
         exclude_fingerprints=exclude_fps,
         skip_known_dirty=skip_known_dirty,
     )

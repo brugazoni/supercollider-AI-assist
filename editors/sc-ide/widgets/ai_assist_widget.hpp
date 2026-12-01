@@ -492,6 +492,7 @@ private:
     QString mPendingAppendRagCode;
     QString mPendingAppendRagPrompt;
     QString mXCurrentPrompt;
+    QString mXLastSentPrompt;
     QString mXCurrentModel;
     void enqueueRagCandidate(const QString& code, const QString& prompt,
                              const QString& hintMode, bool alreadyValidatedGate1);

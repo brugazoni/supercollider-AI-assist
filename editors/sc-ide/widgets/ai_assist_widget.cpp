@@ -4499,6 +4499,9 @@ void AiAssistWidget::handleDaemonResponse(const QByteArray& jsonLine) {
                         coalesced = true;
                     }
                 }
+                if (!block.trimmed().isEmpty()) {
+                    mXLastSentPrompt = block.trimmed();
+                }
                 if (!coalesced) {
                     mXAppendQueue.enqueue({ block, mode, XJobKind::Dictation, QDateTime::currentMSecsSinceEpoch(), autoSwitch });
                 }
@@ -7314,6 +7317,9 @@ void AiAssistWidget::onXAppendClicked() {
         }
     }
 
+    if (!prompt.trimmed().isEmpty()) {
+        mXLastSentPrompt = prompt.trimmed();
+    }
     qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     if (mDaemonBusy || mCurrentProcess != nullptr || mValidationBusy || mXFallbackInFlight || mXErrorCheckInFlight || mWaitingForErrorCheck) {
         mXAppendQueue.enqueue({ prompt, mode, XJobKind::Dictation, nowMs, autoSwitch });
@@ -8173,10 +8179,10 @@ QWidget* AiAssistWidget::createXTestCell(const QString& kind, const QString& mod
             "QPushButton:hover { background-color: rgba(155, 89, 182, 0.30); }"
             "QPushButton:pressed { background-color: rgba(155, 89, 182, 0.45); }");
         actBtn->setToolTip(
-            tr("Instant performance trigger: randomly pick an unused %1 block from failsafe-%2.scd, "
-               "verify it on the Validation Server, and insert immediately.\n"
-               "Retries another %1 block on failure (flagging broken blocks for Dirty RAG at shutdown), "
-               "and falls back to Append KB if exhausted.")
+            tr("Instant performance trigger: insert the RAG equivalent of the last sent prompt from failsafe-%2.scd "
+               "(or a random unused %1 block if no prompt has been sent yet), verified on the Validation Server.\n"
+               "Walks to the next ranked RAG candidate instead of repeating blocks, retries on validation failure "
+               "(flagging broken blocks for Dirty RAG at shutdown), and falls back to Append KB if exhausted.")
                 .arg(xModeLabel(mode), mode));
         connect(actBtn, &QPushButton::clicked, this, [this, mode]() { onXTestRagClicked(mode); });
     }
@@ -8304,6 +8310,9 @@ void AiAssistWidget::onXTestSendClicked(const QString& mode) {
                                  tr("The \"P\" preset for Send %1 is empty.").arg(xModeLabel(mode)));
         return;
     }
+    if (!prompt.trimmed().isEmpty()) {
+        mXLastSentPrompt = prompt.trimmed();
+    }
     appendXHistoryBlock(prompt);
     mXAutoAppendLog->append(QString("<span style='color:#9b59b6;'>[VALIDATION #%1] Send %2 enqueued%3:</span> <span style='color:#ddd;'>%4</span>")
         .arg(mXDictationBlockIndex)
@@ -8367,6 +8376,9 @@ void AiAssistWidget::runInstantRagTrigger(const QString& mode, qint64 triggeredA
 
     QJsonObject data;
     data["mode"] = mode;
+    if (!mXLastSentPrompt.trimmed().isEmpty()) {
+        data["prompt"] = mXLastSentPrompt.trimmed();
+    }
     if (!triedFingerprints.isEmpty()) {
         QJsonArray excl;
         for (const QString& fp : triedFingerprints)
@@ -8411,6 +8423,14 @@ void AiAssistWidget::runInstantRagTrigger(const QString& mode, qint64 triggeredA
             const QString headerPreview = result["header_preview"].toString();
             const QString rawSection = result["raw_section"].toString();
             const int remaining = result["remaining_in_mode"].toInt(0);
+            const QString strategy = result["selection_strategy"].toString();
+            const int ragRank = result["rag_rank"].toInt(0);
+
+            const QString rankBadge = (strategy == QStringLiteral("rag_ranked") && ragRank > 0)
+                ? QStringLiteral(" [RAG #%1]").arg(ragRank)
+                : (strategy == QStringLiteral("random_no_prompt")
+                    ? QStringLiteral(" [Random]")
+                    : QStringLiteral(" [Next Unused]"));
 
             const QString modeBadge = fellBackToAppend
                 ? QString("%1 \xE2\x86\x92 APPEND").arg(mode.toUpper())
@@ -8418,13 +8438,13 @@ void AiAssistWidget::runInstantRagTrigger(const QString& mode, qint64 triggeredA
 
             if (attempt == 0 && mXAutoAppendLog) {
                 mXAutoAppendLog->append(
-                    QString("<span style='color:#9b59b6;'>[INSTANT \xE2\x9A\xA1 %1]</span> Validating <span style='color:#ddd;'>%2</span> (%3 left)...")
-                        .arg(modeBadge, headerPreview.left(80).toHtmlEscaped())
+                    QString("<span style='color:#9b59b6;'>[INSTANT \xE2\x9A\xA1 %1]%2</span> Validating <span style='color:#ddd;'>%3</span> (%4 left)...")
+                        .arg(modeBadge, rankBadge, headerPreview.left(80).toHtmlEscaped())
                         .arg(remaining));
             }
 
             validateCodeOnParallelServer(code, effectiveMode,
-                [this, mode, effectiveMode, fellBackToAppend, modeBadge, triggeredAtMs, attempt,
+                [this, mode, effectiveMode, fellBackToAppend, modeBadge, rankBadge, triggeredAtMs, attempt,
                  triedFingerprints, code, fingerprint, sourceFile, headerPreview, rawSection, remaining](
                     bool valid, const QString& valError) {
                     if (!valid) {
@@ -8460,15 +8480,15 @@ void AiAssistWidget::runInstantRagTrigger(const QString& mode, qint64 triggeredA
                         : headerPreview;
 
                     runRagFailsafeCode(code, effectiveMode,
-                        [this, mode, effectiveMode, modeBadge, triggeredAtMs, promptLabel, attempt, remaining]() {
+                        [this, mode, effectiveMode, modeBadge, rankBadge, triggeredAtMs, promptLabel, attempt, remaining]() {
                             const qint64 elapsedMs = qMax<qint64>(1, QDateTime::currentMSecsSinceEpoch() - triggeredAtMs);
                             if (mXAutoAppendLog) {
                                 const QString retryNote = (attempt > 0)
                                     ? QStringLiteral(" after %1 retry").arg(attempt)
                                     : QString();
                                 mXAutoAppendLog->append(
-                                    QString("<span style='color:#2ecc71;'>[INSTANT \xE2\x9A\xA1 %1 \xE2\x9C\x94]</span> Inserted + evaluated%2: <span style='color:#ddd;'>%3</span> <span style='color:#2ecc71; font-weight:bold;'>(%4ms)</span> <span style='color:#888;'>[%5 left]</span>")
-                                        .arg(modeBadge, retryNote, promptLabel.left(80).toHtmlEscaped())
+                                    QString("<span style='color:#2ecc71;'>[INSTANT \xE2\x9A\xA1 %1 \xE2\x9C\x94]%2</span> Inserted + evaluated%3: <span style='color:#ddd;'>%4</span> <span style='color:#2ecc71; font-weight:bold;'>(%5ms)</span> <span style='color:#888;'>[%6 left]</span>")
+                                        .arg(modeBadge, rankBadge, retryNote, promptLabel.left(80).toHtmlEscaped())
                                         .arg(elapsedMs)
                                         .arg(remaining));
                             }

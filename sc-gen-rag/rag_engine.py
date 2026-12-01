@@ -171,6 +171,37 @@ def get_retriever(mode_filter: str = None):
     return retrieve
 
 
+def get_ranked_failsafe_docs(query: str, mode: str, k: int = 25):
+    """Return top-k semantically ranked chunks from failsafe-<mode>.scd for instant RAG triggers.
+
+    Expands pt-BR acoustic hints before querying ChromaDB so Portuguese improvisatory prompts
+    match English/bilingual SuperCollider KB sections accurately.
+    """
+    global _cached_db
+    if not query or not query.strip():
+        return []
+    if mode not in ("append", "compose", "design", "generate"):
+        return []
+
+    db_path = config.KNOWLEDGE_DB_PATH
+    if not db_path or not os.path.exists(db_path):
+        return []
+
+    embedding_func = get_embedding_function()
+    if _cached_db is None:
+        _cached_db = Chroma(persist_directory=db_path, embedding_function=embedding_func)
+
+    expanded = _expand_ptbr_acoustic_query(query.strip())
+    try:
+        return _cached_db.similarity_search(
+            expanded,
+            k=max(1, int(k)),
+            filter={"filename": f"failsafe-{mode}.scd"},
+        ) or []
+    except Exception:
+        return []
+
+
 _PTBR_ACOUSTIC_HINTS = (
     ("vento", "wind noise filtered"),
     ("chuva", "rain noise crackle dust"),
