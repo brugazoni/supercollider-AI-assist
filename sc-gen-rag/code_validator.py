@@ -6,9 +6,9 @@ def _check_balanced_brackets(code: str) -> bool:
     code_no_comments = re.sub(r'//.*', '', code)
     code_no_comments = re.sub(r'/\*.*?\*/', '', code_no_comments, flags=re.DOTALL)
     
-    # Strip quoted strings (naive, assumes no escaped quotes like \")
-    code_no_strings = re.sub(r'".*?"', '', code_no_comments)
-    code_no_strings = re.sub(r"'.*?'", '', code_no_strings)
+    # Strip quoted strings (handling escaped quotes like \" and \')
+    code_no_strings = re.sub(r'"(?:\\.|[^"\\])*"', '', code_no_comments)
+    code_no_strings = re.sub(r"'(?:\\.|[^'\\])*'", '', code_no_strings)
     
     stack = []
     pairs = {')': '(', ']': '[', '}': '{'}
@@ -480,32 +480,54 @@ def _fix_balance2_on_mono_ugen(code: str) -> tuple[str, list[str]]:
     implement `at`.
     Wraps the call in a language-side `if(sig.isKindOf(Collection)) { Balance2.ar(sig[0], sig[1], ...) } { Pan2.ar(sig, ...) }`
     guard so both mono and stereo signals are handled safely at UGen graph construction time.
+    Uses balanced parenthesis scanning so nested calls like `LFNoise1.kr(0.2)` are preserved intact.
     """
     applied = []
-    pattern = re.compile(
-        r'Balance2\.ar\(\s*(?P<var>~?[a-zA-Z_]\w*)\[0\]\s*,\s*(?P=var)\[1\](?P<extra>\s*,[^)]*)?\)',
-        re.DOTALL
+    head_pat = re.compile(
+        r'Balance2\.ar\(\s*(?P<var>~?[a-zA-Z_]\w*)\[0\]\s*,\s*(?P=var)\[1\]',
+        re.DOTALL,
     )
 
-    def _replace_b2(m: re.Match) -> str:
+    out = []
+    pos = 0
+    while True:
+        m = head_pat.search(code, pos)
+        if not m:
+            out.append(code[pos:])
+            break
+        if _is_in_line_comment(code, m.start()):
+            out.append(code[pos:m.end()])
+            pos = m.end()
+            continue
+        open_paren = code.find("(", m.start())
+        close_paren = _scan_balanced_delim(code, open_paren) if open_paren != -1 else -1
+        if close_paren == -1:
+            out.append(code[pos:m.end()])
+            pos = m.end()
+            continue
+
         var_name = m.group("var")
-        extra_args = m.group("extra") or ""
+        extra_args = code[m.end():close_paren - 1]
         start_pos = max(0, m.start() - 60)
         preceding = code[start_pos:m.start()]
         if f"{var_name}.isKindOf(Collection)" in preceding or "isKindOf(Collection)" in preceding:
-            return m.group(0)
+            out.append(code[pos:close_paren])
+            pos = close_paren
+            continue
 
         applied.append(f"wrapped Balance2.ar({var_name}[0], {var_name}[1]) in isKindOf(Collection) guard with Pan2 fallback")
-        return (
+        replacement = (
             f"if({var_name}.isKindOf(Collection)) {{ "
             f"Balance2.ar({var_name}[0], {var_name}[1]{extra_args}) "
             f"}} {{ "
             f"Pan2.ar({var_name}{extra_args}) "
             f"}}"
         )
+        out.append(code[pos:m.start()])
+        out.append(replacement)
+        pos = close_paren
 
-    code = pattern.sub(_replace_b2, code)
-    return code, applied
+    return "".join(out), applied
 
 
 def _fix_non_vanilla_classes(code: str) -> tuple[str, list[str]]:
@@ -915,6 +937,106 @@ def _fix_ndef_recbus_mix_order(code: str) -> tuple[str, list[str]]:
     return code, applied
 
 
+def _fix_dsp_safety_hazards(code: str) -> tuple[str, list[str]]:
+    """
+    Fix deterministic DSP explosion / multichannel expansion hazards observed in live sessions:
+      1. GVerb.ar(in, roomsize < 1.0, ...) -> roomsize < 1m causes severe resonant/glitchy blowup.
+      2. Comb*/Allpass*/Delay*.ar(in, maxdelay, delay, ...) with literal delay > maxdelay.
+      3. GrainSin.ar(numCh, nonTrig, dur, Impulse/Dust...) where trigger and freq arguments are swapped.
+      4. Pan2.ar(expr, pan) inside an Ndef/SynthDef that mixes stereo UGens (GrainSin.ar(2, ...), etc.)
+         into the panned signal, which expands to a nested 2x2 array (4ch).
+    """
+    applied = []
+
+    # 1. GVerb roomsize < 1.0 (LLM confusing meters with 0..1 normalized room knob)
+    def _clamp_gverb_room(m: re.Match) -> str:
+        prefix = m.group(1)
+        room_val = float(m.group(2))
+        if room_val < 1.0:
+            safe_room = round(max(10.0, room_val * 30.0), 1)
+            if "clamped GVerb roomsize < 1.0m to safe meter range" not in applied:
+                applied.append("clamped GVerb roomsize < 1.0m to safe meter range")
+            return f"{prefix}{safe_room}"
+        return m.group(0)
+
+    code = re.sub(
+        r'(GVerb\.ar\s*\([^,]+,\s*)(\d+(?:\.\d+)?)(?=\s*[,)])',
+        _clamp_gverb_room,
+        code,
+    )
+
+    # 2. CombN/L/C, AllpassN/L/C, DelayN/L/C with literal delaytime > maxdelaytime
+    def _fix_delay_bounds(m: re.Match) -> str:
+        prefix = m.group(1)
+        max_dt = float(m.group(2))
+        sep = m.group(3)
+        dt = float(m.group(4))
+        if dt > max_dt:
+            if "raised Comb/Allpass/Delay maxdelaytime to match delaytime" not in applied:
+                applied.append("raised Comb/Allpass/Delay maxdelaytime to match delaytime")
+            return f"{prefix}{m.group(4)}{sep}{m.group(4)}"
+        return m.group(0)
+
+    code = re.sub(
+        r'(\b(?:Comb|Allpass|Delay)[NLC]\.ar\s*\([^,]+,\s*)(\d+(?:\.\d+)?)(\s*,\s*)(\d+(?:\.\d+)?)(?=\s*[,)])',
+        _fix_delay_bounds,
+        code,
+    )
+
+    # 3. GrainSin.ar(numCh, rateExpr, freqExpr, Impulse.ar(...) [* ...]) -> swapped trigger & freq
+    #    Use balanced paren scanning so commas inside `.clip(0.5, 30)` are handled accurately.
+    gs_pattern = re.compile(r'GrainSin\.ar\s*\(')
+    gs_repls = []
+    for m in gs_pattern.finditer(code):
+        open_idx = m.end() - 1
+        depth = 0
+        close_idx = -1
+        args = []
+        arg_start = open_idx + 1
+        for k in range(open_idx, len(code)):
+            ch = code[k]
+            if ch in '([{':
+                depth += 1
+            elif ch in ')]}':
+                depth -= 1
+                if depth == 0:
+                    args.append(code[arg_start:k].strip())
+                    close_idx = k
+                    break
+            elif ch == ',' and depth == 1:
+                args.append(code[arg_start:k].strip())
+                arg_start = k + 1
+        if close_idx != -1 and len(args) >= 4:
+            num_ch, arg2, arg3, arg4 = args[0], args[1], args[2], args[3]
+            if re.search(r'\b(?:Impulse|Dust)\.(?:ar|kr)\s*\(', arg4) and not re.search(r'\b(?:Impulse|Dust)\.(?:ar|kr)\s*\(', arg2):
+                rest = (", " + ", ".join(args[4:])) if len(args) > 4 else ""
+                repl = f"GrainSin.ar({num_ch}, Impulse.ar({arg2}), 0.12, {arg3}{rest})"
+                gs_repls.append((m.start(), close_idx + 1, repl))
+                if "fixed swapped GrainSin.ar(numCh, trigger, dur, freq) arguments" not in applied:
+                    applied.append("fixed swapped GrainSin.ar(numCh, trigger, dur, freq) arguments")
+    for s_idx, e_idx, repl in reversed(gs_repls):
+        code = code[:s_idx] + repl + code[e_idx:]
+
+    # 4. Pan2.ar(LeakDC.ar(sig), pan) when GrainSin.ar(2 / GrainFM.ar(2 is present in the same block
+    if re.search(r'\bGrain(?:Sin|FM)\.ar\s*\(\s*2\b', code):
+        def _mix_pan2_input(m: re.Match) -> str:
+            inner = m.group(1).strip()
+            pan_arg = m.group(2)
+            if inner.startswith("Mix(") or inner.startswith("Mix.ar("):
+                return m.group(0)
+            if "wrapped stereo signal in Mix() before Pan2.ar to prevent 4ch expansion" not in applied:
+                applied.append("wrapped stereo signal in Mix() before Pan2.ar to prevent 4ch expansion")
+            return f"Pan2.ar(Mix({inner}),{pan_arg})"
+
+        code = re.sub(
+            r'Pan2\.ar\s*\(\s*(LeakDC\.ar\s*\(\s*\w+\s*\)(?:\.tanh)?(?:\s*\*\s*[^,]+)?)\s*,([^)]+)\)',
+            _mix_pan2_input,
+            code,
+        )
+
+    return code, applied
+
+
 def validate_and_fix(code: str) -> tuple[str, list[str]]:
     """
     Applies deterministic regex and AST/lexer fixes to known fatal SC bugs.
@@ -997,6 +1119,10 @@ def validate_and_fix(code: str) -> tuple[str, list[str]]:
     fixes.extend(ndef_play_fixes)
     code, ndef_recbus_fixes = _fix_ndef_recbus_mix_order(code)
     fixes.extend(ndef_recbus_fixes)
+
+    # 8a2. Fix DSP safety hazards (GVerb roomsize < 1m, delaytime > maxdelaytime, swapped GrainSin args, 4ch Pan2)
+    code, dsp_fixes = _fix_dsp_safety_hazards(code)
+    fixes.extend(dsp_fixes)
 
     # 8b. Ensure s.sync; is called immediately after SynthDef(\safetyLimiter, ...).add;
     #     before Synth.tail(RootNode(s), \safetyLimiter) is invoked on a running server.
@@ -1592,13 +1718,24 @@ def _scope_global_teardowns_for_xappend(code: str) -> tuple[str, list[str]]:
     pdef_names = _unique_ordered(re.findall(r'\bPdef\s*\(\s*\\([a-zA-Z_]\w*)', code_no_comments))
     tdef_names = _unique_ordered(re.findall(r'\bTdef\s*\(\s*\\([a-zA-Z_]\w*)', code_no_comments))
 
-    # 1. ServerTree.removeAll -> comment out
+    def _safe_comment(m: re.Match, line_comment: str, block_comment: str) -> str:
+        nl = code.find("\n", m.end())
+        rest = code[m.end():] if nl == -1 else code[m.end():nl]
+        if rest.strip():
+            return block_comment
+        return line_comment
+
+    # 1. ServerTree.removeAll -> comment out (block comment if trailing code on same line)
     def _sub_servertree(m: re.Match) -> str:
         if _is_in_line_comment(code, m.start()):
             return m.group(0)
         if "commented out ServerTree.removeAll for shared server" not in applied:
             applied.append("commented out ServerTree.removeAll for shared server")
-        return "// ServerTree.removeAll; // preserved for shared X-Append server"
+        return _safe_comment(
+            m,
+            "// ServerTree.removeAll; // preserved for shared X-Append server",
+            "/* ServerTree.removeAll; preserved for shared X-Append server */",
+        )
 
     code = re.sub(r'\bServerTree\.removeAll\s*(?:\(\s*\))?\s*;?', _sub_servertree, code)
 
@@ -1608,7 +1745,12 @@ def _scope_global_teardowns_for_xappend(code: str) -> tuple[str, list[str]]:
             return m.group(0)
         if "blocked global server freeAll/quit/CmdPeriod" not in applied:
             applied.append("blocked global server freeAll/quit/CmdPeriod")
-        return f"// {m.group(0).strip()} // blocked to keep shared X-Append server alive"
+        raw_m = m.group(0).strip()
+        return _safe_comment(
+            m,
+            f"// {raw_m} // blocked to keep shared X-Append server alive",
+            f"/* {raw_m} blocked to keep shared X-Append server alive */",
+        )
 
     code = re.sub(
         r'\b(?:(?:s|Server(?:\.default)?)\.(?:freeAll|quit|quitAll|killAll)|RootNode\s*\(\s*s\s*\)\.freeAll|s\.defaultGroup\.freeAll|CmdPeriod\.run)\s*(?:\([^;\n]*\))?\s*;?',
@@ -1622,7 +1764,12 @@ def _scope_global_teardowns_for_xappend(code: str) -> tuple[str, list[str]]:
             return m.group(0)
         if "blocked ~synthBus.free to preserve shared routing bus" not in applied:
             applied.append("blocked ~synthBus.free to preserve shared routing bus")
-        return f"// {m.group(0).strip()} // preserved for shared X-Append session"
+        raw_m = m.group(0).strip()
+        return _safe_comment(
+            m,
+            f"// {raw_m} // preserved for shared X-Append session",
+            f"/* {raw_m} preserved for shared X-Append session */",
+        )
 
     code = re.sub(
         r'(?<!\w)(~(?:synthBus|audioBus|masterBus))\s*\.free\s*(?:\([^;\n]*\))?\s*;?',
@@ -1638,7 +1785,7 @@ def _scope_global_teardowns_for_xappend(code: str) -> tuple[str, list[str]]:
         if "scoped Ndef.clear to block-local Ndefs" not in applied:
             applied.append("scoped Ndef.clear to block-local Ndefs")
         if not ndef_names:
-            return "// Ndef.clear; // skipped: no local Ndefs in block"
+            return _safe_comment(m, "// Ndef.clear; // skipped: no local Ndefs in block", "/* Ndef.clear; skipped: no local Ndefs in block */")
         if arg:
             return " ".join(f"Ndef(\\{n}).clear({arg});" for n in ndef_names)
         return " ".join(f"Ndef(\\{n}).clear;" for n in ndef_names)
@@ -1652,7 +1799,7 @@ def _scope_global_teardowns_for_xappend(code: str) -> tuple[str, list[str]]:
         if "scoped Ndef.clear to block-local Ndefs" not in applied:
             applied.append("scoped Ndef.clear to block-local Ndefs")
         if not ndef_names:
-            return "// Ndef.clear; // skipped: no local Ndefs in block"
+            return _safe_comment(m, "// Ndef.clear; // skipped: no local Ndefs in block", "/* Ndef.clear; skipped: no local Ndefs in block */")
         return " ".join(f"Ndef(\\{n}).clear;" for n in ndef_names)
 
     code = re.sub(
@@ -1668,7 +1815,7 @@ def _scope_global_teardowns_for_xappend(code: str) -> tuple[str, list[str]]:
         if "scoped Pbindef.removeAll/clear to block-local Pbindefs" not in applied:
             applied.append("scoped Pbindef.removeAll/clear to block-local Pbindefs")
         if not pbindef_names:
-            return "// Pbindef.removeAll; // skipped: no local Pbindefs in block"
+            return _safe_comment(m, "// Pbindef.removeAll; // skipped: no local Pbindefs in block", "/* Pbindef.removeAll; skipped: no local Pbindefs in block */")
         return " ".join(f"Pbindef(\\{n}).stop; Pbindef(\\{n}).clear;" for n in pbindef_names)
 
     code = re.sub(r'\bPbindef\.(?:removeAll|clear)\s*(?:\(\s*\))?\s*;?', _sub_pbindef_remove, code)
@@ -1680,7 +1827,7 @@ def _scope_global_teardowns_for_xappend(code: str) -> tuple[str, list[str]]:
         if "scoped Pbindef.all to block-local Pbindefs" not in applied:
             applied.append("scoped Pbindef.all to block-local Pbindefs")
         if not pbindef_names:
-            return "// Pbindef.all.do(_.stop); // skipped: no local Pbindefs in block"
+            return _safe_comment(m, "// Pbindef.all.do(_.stop); // skipped: no local Pbindefs in block", "/* Pbindef.all.do(_.stop); skipped: no local Pbindefs in block */")
         if "clear" in m.group(0):
             return " ".join(f"Pbindef(\\{n}).stop; Pbindef(\\{n}).clear;" for n in pbindef_names)
         return " ".join(f"Pbindef(\\{n}).stop;" for n in pbindef_names)
@@ -1696,7 +1843,7 @@ def _scope_global_teardowns_for_xappend(code: str) -> tuple[str, list[str]]:
         targets = pdef_names or pbindef_names
         cls = "Pdef" if pdef_names else "Pbindef"
         if not targets:
-            return "// Pdef.removeAll; // skipped: no local Pdefs in block"
+            return _safe_comment(m, "// Pdef.removeAll; // skipped: no local Pdefs in block", "/* Pdef.removeAll; skipped: no local Pdefs in block */")
         return " ".join(f"{cls}(\\{n}).stop; {cls}(\\{n}).clear;" for n in targets)
 
     code = re.sub(
@@ -1712,7 +1859,7 @@ def _scope_global_teardowns_for_xappend(code: str) -> tuple[str, list[str]]:
         if "scoped Tdef.removeAll/all to block-local Tdefs" not in applied:
             applied.append("scoped Tdef.removeAll/all to block-local Tdefs")
         if not tdef_names:
-            return "// Tdef.removeAll; // skipped: no local Tdefs in block"
+            return _safe_comment(m, "// Tdef.removeAll; // skipped: no local Tdefs in block", "/* Tdef.removeAll; skipped: no local Tdefs in block */")
         return " ".join(f"Tdef(\\{n}).stop;" for n in tdef_names)
 
     code = re.sub(
@@ -1804,6 +1951,97 @@ def get_design_cleanup_sc(as_block: bool = True) -> str:
     if as_block:
         return f"(\n{body}\n)"
     return body
+
+
+def ensure_design_reopenable_gui(code: str) -> tuple[str, bool]:
+    r"""
+    Ensure a Design synth's `defer { ... Window(...) ... }` GUI builder is wrapped
+    into a reusable `~<patch>[\openGui]` (or `~openGui`) closure so ScPerfMixer's
+    Synths tab can re-open the SuperCollider Qt Window if the performer closes it.
+    """
+    if not code or "Window(" not in code:
+        return code, False
+    if "\\openGui" in code or ".openGui" in code or "~openGui" in code:
+        return code, False
+
+    # Find the primary patch dictionary name, e.g. `~saladaFerment = (` or `~noticiasLonge = Event.new`
+    patch_m = re.search(
+        r'(~[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:\(|Event\.new|IdentityDictionary\.new|Dictionary\.new)',
+        code,
+    )
+    open_target = f"{patch_m.group(1)}[\\openGui]" if patch_m else "~openGui"
+
+    # Find the `defer { ... }` block that constructs the Window(...)
+    for m in re.finditer(r'(?P<indent>[ \t]*)defer\s*\(?\s*\{', code):
+        brace_open = code.find('{', m.start())
+        if brace_open == -1:
+            continue
+        depth = 0
+        in_str = False
+        in_chr = False
+        esc = False
+        i = brace_open
+        n = len(code)
+        brace_close = -1
+        while i < n:
+            ch = code[i]
+            if esc:
+                esc = False
+            elif in_str:
+                if ch == '\\':
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+            elif in_chr:
+                if ch == '\\':
+                    esc = True
+                elif ch == "'":
+                    in_chr = False
+            else:
+                if ch == '/' and i + 1 < n and code[i + 1] == '/':
+                    nl = code.find('\n', i)
+                    i = n if nl == -1 else nl
+                    continue
+                if ch == '"':
+                    in_str = True
+                elif ch == "'":
+                    in_chr = True
+                elif ch == '{':
+                    depth += 1
+                elif ch == '}':
+                    depth -= 1
+                    if depth == 0:
+                        brace_close = i
+                        break
+            i += 1
+        if brace_close == -1:
+            continue
+
+        body = code[brace_open : brace_close + 1]
+        if "Window(" not in body:
+            continue
+
+        end_pos = brace_close + 1
+        # Consume optional closing `)` of `defer({ ... })` and trailing `;`
+        rest = code[end_pos:]
+        tail_m = re.match(r'\s*\)?\s*;?', rest)
+        if tail_m:
+            end_pos += tail_m.end()
+
+        orig_stmt = code[m.start() : end_pos].strip()
+        if not orig_stmt.endswith(';'):
+            orig_stmt += ';'
+        indent = m.group("indent")
+        replacement = (
+            f"{indent}{open_target} = {{\n"
+            f"{indent}    {orig_stmt}\n"
+            f"{indent}}};\n"
+            f"{indent}{open_target}.value;"
+        )
+        new_code = code[: m.start()] + replacement + code[end_pos:]
+        return new_code, True
+
+    return code, False
 
 
 def prepend_design_cleanup(code: str) -> tuple[str, bool]:
@@ -2040,6 +2278,10 @@ def normalize_for_xappend(
         prefix = (part['comments'] + "\n") if part['comments'] else ""
         teardown_section = ("\n\n" + "\n\n".join(commented_teardowns)) if commented_teardowns else ""
         normalized = f"{prefix}(\n{inner_body}\n){teardown_section}"
+        if mode == "design":
+            normalized, gui_wrapped = ensure_design_reopenable_gui(normalized)
+            if gui_wrapped:
+                fixes.append("wrapped Design GUI block into reusable openGui closure")
         if mode == "design" and cleanup_previous_design:
             normalized, prepended = prepend_design_cleanup(normalized)
             if prepended:
@@ -2091,6 +2333,10 @@ def normalize_for_xappend(
     fixes.extend(scope_fixes)
     if commented_teardowns:
         single_block += "\n\n" + "\n\n".join(commented_teardowns)
+    if mode == "design":
+        single_block, gui_wrapped = ensure_design_reopenable_gui(single_block)
+        if gui_wrapped:
+            fixes.append("wrapped Design GUI block into reusable openGui closure")
     if mode == "design" and cleanup_previous_design:
         single_block, prepended = prepend_design_cleanup(single_block)
         if prepended:

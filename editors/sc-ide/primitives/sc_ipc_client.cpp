@@ -143,19 +143,24 @@ void SCIpcClient::setTextMirrorForDocument(QByteArray& id, const QString& text, 
         mDocumentTextMirrors[id] = text;
         mTextMirrorHashMutex.unlock();
     } else {
-        if (mDocumentTextMirrors.contains(id)) {
-            mTextMirrorHashMutex.lock();
-            QString existingText = mDocumentTextMirrors[id];
-            int size = existingText.size();
-            if (pos > size)
-                pos = size;
-            if (range == -1)
-                range = existingText.size() - pos;
-            mDocumentTextMirrors[id] = existingText.replace(pos, range, text);
-            mTextMirrorHashMutex.unlock();
-        } else {
-            post("WARNING: Attempted to modify missing Text Mirror for Document %s\n", id.constData());
+        mTextMirrorHashMutex.lock();
+        if (!mDocumentTextMirrors.contains(id)) {
+            mDocumentTextMirrors[id] = QString();
         }
+        QString existingText = mDocumentTextMirrors[id];
+        int size = existingText.size();
+        if (pos < 0)
+            pos = 0;
+        if (pos > size)
+            pos = size;
+        if (range == -1)
+            range = size - pos;
+        if (range < 0)
+            range = 0;
+        if (pos + range > size)
+            range = size - pos;
+        mDocumentTextMirrors[id] = existingText.replace(pos, range, text);
+        mTextMirrorHashMutex.unlock();
     }
 }
 

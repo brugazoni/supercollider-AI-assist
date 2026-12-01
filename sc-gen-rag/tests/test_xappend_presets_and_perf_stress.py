@@ -63,6 +63,7 @@ EXPECTED_PRESETS = (
     "Balanced (Lean, No KB)",
     "Audacious",
     "Audacious (Lean)",
+    "Audacious Lean V2",
     "Speed / Live",
     "Speed / Live (Lean)",
 )
@@ -98,7 +99,7 @@ def _resolve_active_model_for_mode(slots_obj: dict[str, Any], mode: str) -> str:
 
 def test_openrouter_slots_presets_schema_and_active_sync():
     data = _load_slots()
-    assert data.get("active_x_preset") == "Balanced"
+    assert data.get("active_x_preset") in {p["name"] for p in data.get("x_append_presets", [])}
     presets = data.get("x_append_presets", [])
     assert isinstance(presets, list) and len(presets) >= 4
 
@@ -119,7 +120,7 @@ def test_openrouter_slots_presets_schema_and_active_sync():
                 assert mid in config.CONTEXT_WINDOW_SIZES, f"Missing context window for {mid} in config.py"
 
     # Active x_append_modes must match the Balanced preset
-    balanced_modes = by_name["Balanced"]["modes"]
+    balanced_modes = by_name[data["active_x_preset"]]["modes"]
     assert data.get("x_append_modes") == balanced_modes
 
 
@@ -135,6 +136,8 @@ def test_presets_lean_prompt_and_use_kb_flags_and_cpp_checkbox_sync():
     for base in ("Budget", "Audacious", "Speed / Live"):
         assert by_name[base]["lean_prompt"] is False and by_name[base]["use_kb"] is True
         assert by_name[f"{base} (Lean)"]["lean_prompt"] is True and by_name[f"{base} (Lean)"]["use_kb"] is True
+    assert by_name["Audacious Lean V2"]["lean_prompt"] is True and by_name["Audacious Lean V2"]["use_kb"] is True
+    assert by_name["Audacious Lean V2"]["modes"]["append"]["better_model"] == "openai/gpt-6.1-sol"
 
     # Verify C++ UI reacts to Lean Prompt & Use KB checkboxes and syncs presets <-> checkboxes
     repo_root = os.path.dirname(SC_GEN_RAG_DIR)

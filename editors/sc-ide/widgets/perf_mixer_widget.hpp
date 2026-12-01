@@ -41,6 +41,9 @@ struct PerfTrackState {
     QString kind;         // "ndef", "submix", "pbindef", "design"
     QString originBadge;  // "APP", "GEN", "CMP", "DSN", "BUS"
     QString midiSpec = QStringLiteral("auto"); // Per-track MIDI controller route for Design synths
+    bool designWindowOpen = false;
+    bool designCanReopenUi = false;
+    QString designWindowTitle;
     int meterId = 0;
     int numChannels = 2;
     int busIndex = 0;
@@ -437,6 +440,7 @@ private:
     bool exportMultitrackToDirectory(const QString& destDir, QWidget* parent);
     QString buildExportFileName(const PerfRecTrackInfo& info) const;
     void rebuildStripsLayout();
+    void rebuildSynthsTab();
     void selectTrack(const QString& trackId);
     void applySoloDims();
     void sendCoreOsc(const PerfTrackState& tr);
@@ -477,12 +481,19 @@ private:
     QPushButton* mMidiRefreshBtn = nullptr;
     QLabel* mMasterVolLabel;
 
+    QTabWidget* mViewTabs = nullptr;
     QSplitter* mMainSplitter;
     QScrollArea* mStripScroll;
     QWidget* mStripContainer;
     QHBoxLayout* mStripLayout;
     QLabel* mNoVoicesLabel;
     MixerFxInspector* mFxInspector;
+
+    // Synths tab (created Design synths + SC Window UI re-open controls)
+    QScrollArea* mSynthsScroll = nullptr;
+    QWidget* mSynthsContainer = nullptr;
+    QVBoxLayout* mSynthsLayout = nullptr;
+    QLabel* mNoSynthsLabel = nullptr;
 
     QMap<QString, PerfTrackState> mTracks;
     QStringList mTrackOrder;

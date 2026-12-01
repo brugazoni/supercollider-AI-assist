@@ -33,17 +33,18 @@ Structure your response as ONE self-contained top-level `( ... );` block:
 
 1. **Choose Unique, Descriptive `Ndef` & `Pbindef` Symbols**:
    - Inspect `=== CURRENT COMPOSITION STATE ===`. Pick fresh camelCase symbol names (e.g., `\crimsonCyclone`, `\silverSwarm`, `\forestCanopy`) so you do not overwrite active layers unless the user explicitly asks to modify or silence an existing layer.
-2. **Create 1 to 2 Stereo `Ndef` Layers with Triggerable Envelopes & Organic Modulation**:
+2. **Create 1 to 2 Stereo `Ndef` Layers with Triggerable Envelopes, Calibrated Gain Staging & Organic Modulation**:
+   - Normalize raw oscillators/filters BEFORE multiplying by `env * amp` (divide multi-osc sums by `n.sqrt`; add makeup gain `(1 / rq.sqrt).clip(1, 6)` for `BPF`/`Resonz`/`Klank`/`Pluck`), keep nominal `amp` in `0.16..0.24`, and wrap output in `Limiter.ar(LeakDC.ar(sig), 0.78, 0.01)`.
    ```supercollider
    (
    Ndef(\uniqueLayerName).fadeTime = 3.0;
-   Ndef(\uniqueLayerName, { |freq=220, cutoff=1800, rq=0.3, amp=0.15, pan=0.0, atk=0.02, rel=0.6, t_trig=1|
+   Ndef(\uniqueLayerName, { |freq=220, cutoff=1800, rq=0.3, amp=0.20, pan=0.0, atk=0.02, rel=0.6, t_trig=1|
        var env, mod, sig;
        env = EnvGen.kr(Env.perc(atk, rel, 1, -4), t_trig, doneAction: 0);
        mod = LFNoise1.kr(0.4).range(0.85, 1.15);
        sig = RLPF.ar(Saw.ar([freq, freq * 1.005] * mod), cutoff.clip(50, 16000), rq.clip(0.08, 0.9));
        sig = Balance2.ar(sig[0], sig[1], pan) * env * amp;
-       Limiter.ar(LeakDC.ar(sig), 0.85);
+       Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
    }).play;
 
    Pbindef(\uniqueLayerSeq,
@@ -51,7 +52,7 @@ Structure your response as ONE self-contained top-level `( ... );` block:
        \freq, Pseq([220, 261.63, 293.66, 329.63, 392.0], inf),
        \cutoff, Pwhite(800, 4200, inf),
        \pan, Pwhite(-0.6, 0.6, inf),
-       \amp, 0.14,
+       \amp, 0.20,
        \t_trig, 1
    );
    Ndef(\uniqueLayerName)[1] = \set -> Pbindef(\uniqueLayerSeq);
@@ -74,8 +75,14 @@ Structure your response as ONE self-contained top-level `( ... );` block:
 
 ## LEARNED IMPROVEMENTS (AUTO-UPDATED)
 <!-- LEAN_IMPROVEMENTS_START -->
-- **GVerb Stereo Input**: Pass mono `Mix(in)` into `GVerb.ar(Mix(in), room, revtime)` so output stays 2-channel stereo instead of expanding to 4 channels.
+- **GVerb Stereo Input & Room Size**: Pass mono `Mix(in)` into `GVerb.ar(Mix(in), roomsize, revtime)` with `roomsize >= 5.0` (meters, e.g. `10..60`, NEVER `< 1.0`, which causes violent feedback explosions).
+- **Delay Bounds & Flat Stereo Output**: Always ensure `maxdelaytime >= delaytime` in `Comb*`/`Allpass*`/`Delay*`. Never pass a 2-channel signal (like `GrainSin.ar(2, ...)` or `[a, b]`) into `Pan2.ar` (use `Balance2.ar` or `Pan2.ar(Mix(sig), pan)`). In `GrainSin.ar(numChannels, trigger, dur, freq)`, `trigger` must be an `Impulse`/`Dust` UGen and `dur` a small grain duration (`0.02..0.3`s).
 - **Array Args in Pbindef**: Wrap multi-element array args in double brackets `[[a, b]]` inside `Pbindef` so events do not multicast across multiple synths.
+- **GrainSin Channel Trap**: Pass a positive integer `numChannels` as `GrainSin.ar`’s first argument; never use a signal-rate `Select` there.
+- **Nested Block Trap**: Close each nested SuperCollider parenthesized block with `);` before starting the next block.
+- **Unicode Lexing Trap**: Replace non-ASCII characters in SuperCollider code identifiers and source text with ASCII before interpreting.
+- **Malformed MIDI Guard**: Use `if(condition) { ... }` for initialization and assign the selected source with `~saladaFerment.device = ...`; don’t call `.if` on the config Event.
+- **Boolean Negation Typo**: Use `.not` instead of `.no` when negating a Boolean in SuperCollider.
 <!-- LEAN_IMPROVEMENTS_END -->
 
 ---

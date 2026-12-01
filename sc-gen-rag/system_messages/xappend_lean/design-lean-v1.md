@@ -84,7 +84,10 @@ Produce **ONE** top-level `( ... );` block that executes cleanly in a single eva
      ~synthGroup = Group.new(s);
      ~fxGroup = Group.after(~synthGroup);
      ```
-   - Define 2 expressive polyphonic voice `SynthDef`s (e.g., `\zone1Voice`, `\zone2Voice`) with `|out=0, freq=220, gate=1, vel=0.7, vol=0.35, lpf=3500, hpf=60, pan=0.0|` and `EnvGen.kr(Env.adsr(...), gate, doneAction: 2)`, plus 1 master FX `SynthDef(\designMasterFx, { |inBus=0, out=0, fxMix=0.25, fxDecay=2.5| ... Out.ar(out, Limiter.ar(LeakDC.ar(sig), 0.9)); }).add;`.
+   - Define 2 expressive polyphonic voice `SynthDef`s (e.g., `\zone1Voice`, `\zone2Voice`) with `|out=0, freq=220, gate=1, vel=0.7, vol=0.38, lpf=3500, hpf=60, pan=0.0|` and `EnvGen.kr(Env.adsr(...), gate, doneAction: 2)`, plus 1 master FX `SynthDef(\designMasterFx, { |inBus=0, out=0, fxMix=0.25, fxDecay=2.5| ... }).add;`.
+   - **Calibrated Synth Gain Staging (MANDATORY)**:
+     - Normalize every voice's pre-envelope signal to ~`0.5` peak BEFORE `* env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol`: divide multi-oscillator sums by `n.sqrt`, and boost narrow-band/resonant UGens (`BPF`, `Resonz`, `Klank`, `Formlet`, `Pluck`, `Ringz`) with makeup gain + gentle `.tanh` so metallic/percussive voices match subtractive pads in loudness (NEVER leave a voice at `vol=0.02` or un-compensated `BPF`!).
+     - In `\designMasterFx`, ALWAYS process `~masterBus` through `sig = LeakDC.ar(sig); sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15); sig = (sig * 1.15).tanh; Out.ar(out, Limiter.ar(sig, 0.80, 0.01));` so single notes sit firmly around `-12 dBFS` alongside active `Ndef` layers while dense polyphonic chords glue smoothly without clipping.
    - Call `s.sync;` before instantiating `~masterFx = Synth.tail(~fxGroup, \designMasterFx, [\inBus, ~masterBus.index, \out, 0, \fxMix, ~buses[\fxMix].asMap, \fxDecay, ~buses[\fxDecay].asMap]);`.
    - Allocate polyphonic note state `~notes = Array.fill(2, { Array.newClear(128) });`.
    - Register `MIDIdef.noteOn(\designNoteOn, { |vel, num, chan, src| ... }, srcID: ~myUid);`, `MIDIdef.noteOff(\designNoteOff, { |vel, num, chan, src| ... }, srcID: ~myUid);`, and `MIDIdef.cc(\designCC, { |val, ccNum| ... }, srcID: ~myUid);` mapping parameters to `~buses[...].asMap`.
@@ -100,6 +103,11 @@ Produce **ONE** top-level `( ... );` block that executes cleanly in a single eva
 <!-- LEAN_IMPROVEMENTS_START -->
 - **Control Bus Mapping**: Always pass `~buses[\key].asMap` into `Synth(...)` args rather than calling `.getSynchronous` on buses inside MIDI or GUI callbacks.
 - **Qt Thread Safety**: Wrap all `Window`, `Slider`, `StaticText`, and `.value_` updates in `defer { ... }` so `MIDIdef` callbacks never touch Qt widgets on the MIDI thread.
+- **Top-Level Environment Handles for Performance Mixer**: ALWAYS bind `~masterFx`, `~fxGroup`, `~synthGroup`, `~masterBus`, and `~mainWin` as top-level `~` environment variables (NEVER hide them exclusively inside local `var`s or a nested dictionary) so the Performance Mixer and Pre-Design Cleanup can detect, route, and clear the synthesizer reliably.
+- **Nested Block Trap**: Close each nested SuperCollider parenthesized block with `);` before starting the next block.
+- **Unicode Lexing Trap**: Replace non-ASCII characters in SuperCollider code identifiers and source text with ASCII before interpreting.
+- **Malformed MIDI Guard**: Use `if(condition) { ... }` for initialization and assign the selected source with `~saladaFerment.device = ...`; don’t call `.if` on the config Event.
+- **Boolean Negation Typo**: Use `.not` instead of `.no` when negating a Boolean in SuperCollider.
 <!-- LEAN_IMPROVEMENTS_END -->
 
 ---

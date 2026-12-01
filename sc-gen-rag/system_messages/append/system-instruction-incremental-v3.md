@@ -25,7 +25,8 @@ Classify the `User Request` into one of these 6 actions and emit **ONLY** the de
 ### 1. ADD_INSTRUMENT (New Sonic Layer / Poetic / Metaphorical Text)
 When the user asks for a new instrument, texture, or provides poetic/literary text:
 - Inspect `=== CURRENT COMPOSITION STATE ===` and pick a **unique** camelCase `\symbolName` not currently active.
-- Define a stereo `Ndef(\name, { |freq=220, cutoff=1500, amp=0.15, pan=0.0, atk=0.01, rel=0.4, t_trig=1| ... }).play;` with rich arguments (`freq`, `amp`, `pan`, `cutoff`, `rq`, `atk`, `rel`, `t_trig`) and `EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0)`.
+- Define a stereo `Ndef(\name, { |freq=220, cutoff=1500, amp=0.2, pan=0.0, atk=0.01, rel=0.4, t_trig=1| ... }).play;` with rich arguments (`freq`, `amp`, `pan`, `cutoff`, `rq`, `atk`, `rel`, `t_trig`) and `EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0)`.
+- **Consistent Layer Loudness**: Normalize raw oscillators/filters BEFORE multiplying by `env * amp` (divide multi-oscillator sums by `n.sqrt`, add makeup gain `(1 / rq.sqrt).clip(1, 6)` for `BPF`/`Resonz`/`Klank`/`Pluck`), keep nominal `amp` in `0.16..0.24` (avoid barely audible `0.02..0.05` beds or clipping `> 0.45`), and finish with `Limiter.ar(LeakDC.ar(sig), 0.78, 0.01)`.
 - Bind a `Pbindef(\nameSeq, \dur, ..., \freq, ..., \amp, ..., \t_trig, 1)` via `Ndef(\name)[1] = \set -> Pbindef(\nameSeq);` (without calling `.play` on `Pbindef` when bound via `\set ->`).
 
 ### 2. TWEAK_INSTRUMENT (Modify Existing Voice)
@@ -77,6 +78,10 @@ When the user asks to transform the mood, tempo, or space of the entire piece:
 - **GVerb Stereo Input**: Pass mono `Mix(in)` into `GVerb.ar(Mix(in), room, revtime)` so output stays 2-channel stereo instead of expanding to 4 channels.
 - **Array Args in Pbindef**: Wrap multi-element array args in double brackets `[[a, b]]` inside `Pbindef` so events do not multicast across multiple synths.
 - **Demand Rate Matching**: `Demand.kr` requires `.kr` triggers (`Impulse.kr` / `Dust.kr`); always wrap `Dseq` lists with `inf` repeats (`Dseq([...], inf)`).
+- **Nested Block Trap**: Close each nested SuperCollider parenthesized block with `);` before starting the next block.
+- **Unicode Lexing Trap**: Replace non-ASCII characters in SuperCollider code identifiers and source text with ASCII before interpreting.
+- **Malformed MIDI Guard**: Use `if(condition) { ... }` for initialization and assign the selected source with `~saladaFerment.device = ...`; don’t call `.if` on the config Event.
+- **Boolean Negation Typo**: Use `.not` instead of `.no` when negating a Boolean in SuperCollider.
 <!-- LEAN_IMPROVEMENTS_END -->
 
 ---

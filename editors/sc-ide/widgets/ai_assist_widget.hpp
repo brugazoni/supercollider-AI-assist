@@ -444,12 +444,25 @@ private:
     bool mValidationReady = false;
     bool mValidationBusy = false;
     std::function<void(bool, const QString&)> mValidationCallback;
+    struct ValidationRequest {
+        QString code;
+        QString mode;
+        QStringList execBlocks;
+        QString consolidatedBlock;
+        bool isRagBatch = false;
+        bool highPriority = false;
+        std::function<void(bool, const QString&)> callback;
+    };
+    QList<ValidationRequest> mValidationQueue;
 
     void startValidationServer();
     void stopValidationServer();
     void handleValidationServerOutput(const QString& chunk);
+    void processValidationQueue();
+    void shiftActiveStreamOffsets(Document* doc, int insertPos, int deltaLen);
     void validateCodeOnParallelServer(const QString& code, const QString& mode,
-                                      std::function<void(bool valid, const QString& errorMsg)> callback);
+                                      std::function<void(bool valid, const QString& errorMsg)> callback,
+                                      bool highPriority = false);
     void validateAndCommitOrFixXAppend(const QString& candidateCode, const QString& mode,
                                        const QString& okTag, const QString& fallbackCode,
                                        int fixAttempt, int maxFixAttempts);

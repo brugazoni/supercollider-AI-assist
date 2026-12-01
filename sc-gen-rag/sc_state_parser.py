@@ -3,7 +3,8 @@ import json
 import re
 
 
-DESIGN_PRE_CLEANUP_MARKER = "// --- Pre-Design Synthesizer Cleanup ---"
+DESIGN_PRE_CLEANUP_MARKER = "// [Pre-Design Cleanup: freeing previous Design synthesizer resources]"
+LEGACY_DESIGN_PRE_CLEANUP_MARKER = "// --- Pre-Design Synthesizer Cleanup ---"
 
 
 def _empty_patch_state() -> dict:
@@ -379,6 +380,44 @@ def parse_state_to_dict(previous_state: str | dict) -> dict:
     return state
 
 
+def _expand_symbol_array_do_loops(clean_code: str) -> str:
+    """Expand cross-cutting symbol-array `.do` loops so downstream Ndef/Pbindef/Tdef parsers
+    track filter slots, slot clears, `.xset`/`.set`, `.stop`, and `.clear` applied across
+    multiple active layers, e.g.:
+        [\\layerA, \\layerB].do({ |k| Ndef(k)[10] = \\filter -> { ... }; Ndef(k).set(\\wet10, 0.6); });
+    """
+    if ".do" not in clean_code:
+        return clean_code
+
+    pattern = re.compile(
+        r'#?\[((?:\s*\\\w+\s*,?)+)\]\s*\.do\s*\(?\s*\{'
+    )
+    expansions: list[str] = []
+    for m in pattern.finditer(clean_code):
+        syms = re.findall(r'\\(\w+)', m.group(1))
+        if not syms:
+            continue
+        brace_pos = m.end() - 1
+        close_brace = _find_matching_brace(clean_code, brace_pos)
+        if close_brace == -1:
+            continue
+        body = clean_code[brace_pos + 1:close_brace]
+        arg_m = re.match(r'\s*(?:\|\s*([a-zA-Z_]\w*)(?:\s*,\s*[a-zA-Z_]\w*)*\s*\||arg\s+([a-zA-Z_]\w*)\s*(?:,\s*[a-zA-Z_]\w*)*\s*;)', body)
+        if not arg_m:
+            continue
+        var_name = arg_m.group(1) or arg_m.group(2)
+        loop_body = body[arg_m.end():]
+        var_ref = re.compile(rf'\b(Ndef|Pbindef|Pdef|Tdef)\(\s*{re.escape(var_name)}\s*\)')
+        if not var_ref.search(loop_body):
+            continue
+        for sym in syms:
+            expansions.append(var_ref.sub(rf'\1(\\{sym})', loop_body))
+
+    if not expansions:
+        return clean_code
+    return clean_code + "\n" + "\n".join(expansions)
+
+
 def apply_code_to_patch_state(state: dict, new_code: str) -> dict:
     """Update a canonical patch state dict deterministically from newly generated SC code."""
     if not new_code or not new_code.strip():
@@ -389,7 +428,7 @@ def apply_code_to_patch_state(state: dict, new_code: str) -> dict:
     if had_pre_design_cleanup:
         clear_design_from_patch_state(state)
 
-    clean_code = _strip_comments_and_strings(code_after_pre_cleanup)
+    clean_code = _expand_symbol_array_do_loops(_strip_comments_and_strings(code_after_pre_cleanup))
 
     # Track global wipes and their positions so additions after them still take effect
     global_ndef_clears = [m.end() for m in re.finditer(r'\bNdef\.(?:clear|all\.do)\b', clean_code)]

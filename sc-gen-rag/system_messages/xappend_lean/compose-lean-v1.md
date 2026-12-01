@@ -42,13 +42,13 @@ Structure your response as ONE self-contained top-level `( ... );` block contain
    if(~synthBus.isNil or: { ~synthBus.index.isNil }) { ~synthBus = Bus.audio(s, 2); };
    ```
 2. **2 to 3 Expressive `SynthDef`s (for Discrete Voices)**:
-   - Each `SynthDef` MUST take `|out=0, freq=220, amp=0.15, pan=0, atk=0.01, rel=1.0, ...|` and end with `Out.ar(out, Pan2.ar(sig, pan) * env);`.
+   - Each `SynthDef` MUST take `|out=0, freq=220, amp=0.20, pan=0, atk=0.01, rel=1.0, ...|` and end with `Out.ar(out, Pan2.ar(sig, pan) * env * amp);` where `sig` is normalized pre-envelope (divide multi-osc sums by `n.sqrt`; boost `BPF`/`Resonz`/`Klank`/`Pluck` with makeup gain so thin/resonant voices match subtractive voices).
    - Every discrete `SynthDef` MUST include a self-terminating `EnvGen.ar(..., doneAction: 2)` so nodes free themselves cleanly.
    - Clamp all dynamic filter cutoffs with `.clip(40, 18000)` and resonance `rq` with `.clip(0.05, 1.0)`.
    - Finish each definition with `.add;`.
 3. **1 to 2 Continuous Texture `Ndef`s + Master Submix `Ndef`**:
-   - Define continuous evolving drones/textures as stereo `Ndef(\uniqueTextureName, { ... })` (do NOT call `.play` on them directly if you mix them in your submix `Ndef`, or `.play` them directly at safe levels `amp <= 0.12`).
-   - Create a uniquely named submix `Ndef(\pieceMix_NAME, { ... }).play;` that reads `In.ar(~synthBus, 2)` plus your continuous `Ndef.ar(\uniqueTextureName, 2)`, applies spatialization (`FreeVerb2.ar` or `GVerb.ar`), and wraps the output in `Limiter.ar(LeakDC.ar(sig), 0.85)`.
+   - Define continuous evolving drones/textures as stereo `Ndef(\uniqueTextureName, { ... })` (do NOT call `.play` on them directly if you mix them in your submix `Ndef`, or `.play` them directly at calibrated levels `amp` in `0.16..0.22`).
+   - Create a uniquely named submix `Ndef(\pieceMix_NAME, { ... }).play;` that reads `In.ar(~synthBus, 2)` plus your continuous `Ndef.ar(\uniqueTextureName, 2)`, applies spatialization (`FreeVerb2.ar` or `GVerb.ar`), and levels the output with `Compander.ar(sig, sig, 0.35, 1.0, 0.4, 0.01, 0.15)` into `Limiter.ar(LeakDC.ar(sig), 0.78, 0.01)`.
 4. **Self-Completing `Tdef(\pieceScore_NAME, { ... }).play` Timeline (~20–35 seconds)**:
    - Inside the `Tdef`:
      1. Call `s.sync;` first so all `SynthDef`s are ready on the server.
@@ -63,6 +63,11 @@ Structure your response as ONE self-contained top-level `( ... );` block contain
 - **GVerb Stereo Input**: Pass mono `Mix(in)` into `GVerb.ar(Mix(in), room, revtime)` so output stays 2-channel stereo instead of expanding to 4 channels.
 - **Demand Rate Matching**: `Demand.kr` requires `.kr` triggers (`Impulse.kr` / `Dust.kr`); always wrap `Dseq` lists with `inf` repeats (`Dseq([...], inf)`).
 - **Safe Env Levels & Times**: Standard `Env([l0, l1, l2], [t1, t2], curve)` requires exact `N` levels and `N-1` durations; never use `Env.xyc` syntax inside `Env(...)`.
+- **Nested Block Trap**: Close each nested SuperCollider parenthesized block with `);` before starting the next block.
+- **Unicode Lexing Trap**: Replace non-ASCII characters in SuperCollider code identifiers and source text with ASCII before interpreting.
+- **Malformed MIDI Guard**: Use `if(condition) { ... }` for initialization and assign the selected source with `~saladaFerment.device = ...`; don’t call `.if` on the config Event.
+- **Duplicate NamedControl Defaults**: Ensure each SynthDef control name has only one default value; avoid redeclaring the same control with conflicting defaults.
+- **Boolean Negation Typo**: Use `.not` instead of `.no` when negating a Boolean in SuperCollider.
 <!-- LEAN_IMPROVEMENTS_END -->
 
 ---

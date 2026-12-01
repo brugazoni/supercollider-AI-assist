@@ -113,7 +113,7 @@ def check_cross_reference(indexed_files: dict[str, int]) -> bool:
         print(f"    [WARN] knowledge_base directory '{kb_path}' not found, skipping.")
         return True
 
-    on_disk = set(os.listdir(kb_path))
+    on_disk = {f for f in os.listdir(kb_path) if f.endswith(".scd")}
     indexed = set(indexed_files.keys())
 
     missing_from_db = on_disk - indexed

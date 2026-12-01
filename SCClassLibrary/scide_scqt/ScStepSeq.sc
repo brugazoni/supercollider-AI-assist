@@ -337,6 +337,10 @@ ScStepSeq {
 			designPrefix = info[\prefix];
 			designZones = info[\zones];
 			designCcTargets = info[\ccTargets];
+			if(prevActive and: { prevLabel != designLabel }) {
+				// Prevent stuck notes when Design Synth A is replaced by Design Synth B
+				this.allNotesOff;
+			};
 			if(prevActive.not or: { prevLabel != designLabel }) {
 				// Keep current pattern, but if targetCcNum is missing from new synth's CC targets, update it
 				if(designCcTargets.notEmpty) {

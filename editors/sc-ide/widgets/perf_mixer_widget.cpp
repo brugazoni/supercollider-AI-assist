@@ -1858,7 +1858,40 @@ PerfMixerWidget::PerfMixerWidget(ScProcess* scLang, ScServer* scServer, QWidget*
 
     mMainSplitter->setStretchFactor(0, 2);
     mMainSplitter->setStretchFactor(1, 3);
-    root->addWidget(mMainSplitter, 1);
+
+    // Top-level tabs: "Mixer" (channel strips + FX inspector) & "Synths" (Design synths + SC UI re-open)
+    mViewTabs = new QTabWidget;
+    mViewTabs->setDocumentMode(true);
+    mViewTabs->setStyleSheet(
+        "QTabWidget::pane { border: 0; background: #0d1117; }"
+        "QTabBar::tab { background: #161b22; color: #8b949e; border: 1px solid #21262d; border-bottom: 0; "
+        "border-top-left-radius: 4px; border-top-right-radius: 4px; padding: 3px 12px; font-size: 10px; font-weight: bold; margin-right: 2px; }"
+        "QTabBar::tab:selected { background: #0d1117; color: #e6edf3; border-color: #30363d; }"
+        "QTabBar::tab:hover:!selected { background: #21262d; color: #c9d1d9; }");
+
+    mViewTabs->addTab(mMainSplitter, tr("Mixer"));
+
+    mSynthsScroll = new QScrollArea;
+    mSynthsScroll->setWidgetResizable(true);
+    mSynthsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    mSynthsScroll->setStyleSheet("QScrollArea { background: #0d1117; border: 1px solid #21262d; border-radius: 4px; }");
+
+    mSynthsContainer = new QWidget;
+    mSynthsContainer->setStyleSheet("QWidget { background: #0d1117; }");
+    mSynthsLayout = new QVBoxLayout(mSynthsContainer);
+    mSynthsLayout->setContentsMargins(8, 8, 8, 8);
+    mSynthsLayout->setSpacing(6);
+
+    mNoSynthsLabel = new QLabel(tr("No Design synths active yet.\nGenerate a Design synth in X-Append (or evaluate a Design script) to see it here and re-open its SuperCollider UI window anytime."));
+    mNoSynthsLabel->setAlignment(Qt::AlignCenter);
+    mNoSynthsLabel->setWordWrap(true);
+    mNoSynthsLabel->setStyleSheet("QLabel { color: #6e7681; font-size: 10px; padding: 20px; }");
+    mSynthsLayout->addWidget(mNoSynthsLabel, 1);
+
+    mSynthsScroll->setWidget(mSynthsContainer);
+    mViewTabs->addTab(mSynthsScroll, tr("Synths (0)"));
+
+    root->addWidget(mViewTabs, 1);
 
     // Wire FX Inspector signals
     connect(mFxInspector, &MixerFxInspector::midiSourceChanged, this, [this](const QString& id, const QString& spec) {
@@ -2200,6 +2233,9 @@ void PerfMixerWidget::handleSyncPayload(const QString& yamlData) {
             int pitchId = (row.size() >= 15) ? row[14].as<int>() : -1;
             int gateId = (row.size() >= 16) ? row[15].as<int>() : -1;
             int resonId = (row.size() >= 17) ? row[16].as<int>() : -1;
+            bool winOpen = (row.size() >= 18) ? (row[17].as<int>() != 0) : false;
+            bool canReopen = (row.size() >= 19) ? (row[18].as<int>() != 0) : false;
+            QString winTitle = (row.size() >= 20) ? QString::fromStdString(row[19].as<std::string>()) : label;
 
             PerfTrackState& tr = mTracks[id];
             bool coreChanged = (tr.coreNodeId != coreId && coreId > 0);
@@ -2220,6 +2256,9 @@ void PerfMixerWidget::handleSyncPayload(const QString& yamlData) {
                 tr.promptPrefix = mSymbolPromptPrefix.value(label);
             tr.kind = kind;
             tr.originBadge = inferOriginBadge(label, kind);
+            tr.designWindowOpen = winOpen;
+            tr.designCanReopenUi = canReopen;
+            tr.designWindowTitle = winTitle.isEmpty() ? label : winTitle;
             if (mTrackMidiSpecs.contains(id))
                 tr.midiSpec = mTrackMidiSpecs.value(id);
             tr.meterId = meterId;
@@ -2311,6 +2350,7 @@ void PerfMixerWidget::rebuildStripsLayout() {
                 "QPushButton { background: #2b1d17; color: #e59866; border: 1px solid #6e3b23; border-radius: 3px; font-size: 9px; font-weight: bold; padding: 0 7px; }"
                 "QPushButton:hover { background: #d35400; color: #ffffff; border-color: #f39c12; }");
         }
+        rebuildSynthsTab();
         return;
     }
 
@@ -2370,12 +2410,17 @@ void PerfMixerWidget::rebuildStripsLayout() {
                     mFxInspector->setTrack(&tr);
             });
             connect(strip, &MixerChannelStrip::stopTrackRequested, this, [this](const QString& tid) {
+                int designCount = 0;
+                for (const QString& k : mTrackOrder) {
+                    if (mTracks.contains(k) && mTracks[k].kind == QStringLiteral("design"))
+                        ++designCount;
+                }
                 const bool isDesign = (mTracks.contains(tid)
                                        && (mTracks[tid].kind == QStringLiteral("design")
                                            || mTracks[tid].originBadge == QStringLiteral("DSN")
                                            || tid == QStringLiteral("ndef:subtractiveDesign")));
                 sendLangRequest(QStringLiteral("perfMixerStopTrack"), tid);
-                if (isDesign)
+                if (isDesign && designCount <= 1)
                     emit designSynthCleared();
             });
             connect(strip, &MixerChannelStrip::midiSourceChanged, this, [this](const QString& tid, const QString& spec) {
@@ -2398,6 +2443,130 @@ void PerfMixerWidget::rebuildStripsLayout() {
             : "QPushButton { background: #2b1d17; color: #e59866; border: 1px solid #6e3b23; border-radius: 3px; font-size: 9px; font-weight: bold; padding: 0 7px; }"
               "QPushButton:hover { background: #d35400; color: #ffffff; border-color: #f39c12; }");
     }
+    rebuildSynthsTab();
+}
+
+void PerfMixerWidget::rebuildSynthsTab() {
+    if (!mSynthsLayout || !mViewTabs)
+        return;
+
+    while (QLayoutItem* item = mSynthsLayout->takeAt(0)) {
+        if (item->widget() && item->widget() != mNoSynthsLabel) {
+            item->widget()->deleteLater();
+        }
+        delete item;
+    }
+
+    QStringList designIds;
+    for (const QString& id : mTrackOrder) {
+        if (!mTracks.contains(id))
+            continue;
+        const PerfTrackState& tr = mTracks[id];
+        if (tr.kind == QStringLiteral("design")
+            || tr.originBadge == QStringLiteral("DSN")
+            || id == QStringLiteral("ndef:subtractiveDesign")) {
+            designIds.append(id);
+        }
+    }
+
+    mViewTabs->setTabText(1, tr("Synths (%1)").arg(designIds.size()));
+
+    if (designIds.isEmpty()) {
+        if (mNoSynthsLabel) {
+            mNoSynthsLabel->setVisible(true);
+            mSynthsLayout->addWidget(mNoSynthsLabel, 1);
+        }
+        return;
+    }
+
+    if (mNoSynthsLabel)
+        mNoSynthsLabel->setVisible(false);
+
+    for (const QString& id : designIds) {
+        const PerfTrackState& track = mTracks[id];
+        QFrame* card = new QFrame(mSynthsContainer);
+        card->setStyleSheet(
+            "QFrame { background: #161b22; border: 1px solid #30363d; border-radius: 6px; }");
+        QHBoxLayout* row = new QHBoxLayout(card);
+        row->setContentsMargins(10, 8, 10, 8);
+        row->setSpacing(8);
+
+        QLabel* badge = new QLabel(track.promptPrefix.isEmpty() ? QStringLiteral("DSN") : track.promptPrefix);
+        badge->setAlignment(Qt::AlignCenter);
+        badge->setFixedWidth(36);
+        badge->setStyleSheet(
+            "QLabel { background: #5c2612; color: #ffd0a6; border: 1px solid #e67e22; "
+            "border-radius: 3px; font-size: 9px; font-weight: bold; padding: 2px 4px; }");
+        row->addWidget(badge);
+
+        QVBoxLayout* infoCol = new QVBoxLayout;
+        infoCol->setContentsMargins(0, 0, 0, 0);
+        infoCol->setSpacing(2);
+        QString titleText = track.designWindowTitle.isEmpty() ? track.label : track.designWindowTitle;
+        QLabel* titleLbl = new QLabel(titleText);
+        titleLbl->setStyleSheet("QLabel { color: #e6edf3; font-size: 11px; font-weight: bold; border: 0; }");
+        infoCol->addWidget(titleLbl);
+
+        int activeFx = (track.filterEnabled ? 1 : 0) + (track.distEnabled ? 1 : 0) + (track.compEnabled ? 1 : 0)
+            + (track.delayEnabled ? 1 : 0) + (track.revEnabled ? 1 : 0) + (track.stutterEnabled ? 1 : 0)
+            + (track.spectralEnabled ? 1 : 0) + (track.pitchEnabled ? 1 : 0) + (track.gateEnabled ? 1 : 0)
+            + (track.resonEnabled ? 1 : 0);
+        QLabel* metaLbl = new QLabel(
+            QStringLiteral("%1  |  Bus %2  |  %3 FX active").arg(track.label).arg(track.busIndex).arg(activeFx));
+        metaLbl->setStyleSheet("QLabel { color: #8b949e; font-size: 9px; border: 0; }");
+        infoCol->addWidget(metaLbl);
+        row->addLayout(infoCol, 1);
+
+        QLabel* uiStateLbl = new QLabel(
+            track.designWindowOpen ? tr("UI Open")
+                                   : (track.designCanReopenUi ? tr("UI Closed") : tr("No UI")));
+        uiStateLbl->setStyleSheet(
+            track.designWindowOpen
+                ? "QLabel { background: #145a32; color: #2ecc71; border: 1px solid #27ae60; border-radius: 3px; font-size: 9px; font-weight: bold; padding: 2px 6px; }"
+                : (track.designCanReopenUi
+                    ? "QLabel { background: #4a3210; color: #f5b041; border: 1px solid #d68910; border-radius: 3px; font-size: 9px; font-weight: bold; padding: 2px 6px; }"
+                    : "QLabel { background: #21262d; color: #8b949e; border: 1px solid #30363d; border-radius: 3px; font-size: 9px; padding: 2px 6px; }"));
+        row->addWidget(uiStateLbl);
+
+        QPushButton* openUiBtn = new QPushButton(track.designWindowOpen ? tr("Show UI") : tr("Reopen UI"));
+        openUiBtn->setEnabled(track.designWindowOpen || track.designCanReopenUi);
+        openUiBtn->setFixedHeight(24);
+        openUiBtn->setStyleSheet(
+            "QPushButton { background: #1f618d; color: #ebf5fb; border: 1px solid #5dade2; border-radius: 3px; font-size: 10px; font-weight: bold; padding: 0 10px; }"
+            "QPushButton:hover { background: #2980b9; }"
+            "QPushButton:disabled { background: #21262d; color: #6e7681; border-color: #30363d; }");
+        connect(openUiBtn, &QPushButton::clicked, this, [this, id]() {
+            sendLangRequest(QStringLiteral("perfMixerOpenDesignUi"), id);
+        });
+        row->addWidget(openUiBtn);
+
+        QPushButton* mixerBtn = new QPushButton(tr("Mixer / FX"));
+        mixerBtn->setFixedHeight(24);
+        mixerBtn->setStyleSheet(
+            "QPushButton { background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 3px; font-size: 10px; padding: 0 8px; }"
+            "QPushButton:hover { background: #30363d; color: #ffffff; }");
+        connect(mixerBtn, &QPushButton::clicked, this, [this, id]() {
+            selectTrack(id);
+            if (mViewTabs)
+                mViewTabs->setCurrentIndex(0);
+        });
+        row->addWidget(mixerBtn);
+
+        QPushButton* stopBtn = new QPushButton(tr("Stop"));
+        stopBtn->setFixedHeight(24);
+        stopBtn->setStyleSheet(
+            "QPushButton { background: #4a1c1c; color: #f1948a; border: 1px solid #922b21; border-radius: 3px; font-size: 10px; font-weight: bold; padding: 0 8px; }"
+            "QPushButton:hover { background: #c0392b; color: #ffffff; }");
+        connect(stopBtn, &QPushButton::clicked, this, [this, id, designCount = designIds.size()]() {
+            sendLangRequest(QStringLiteral("perfMixerStopTrack"), id);
+            if (designCount <= 1)
+                emit designSynthCleared();
+        });
+        row->addWidget(stopBtn);
+
+        mSynthsLayout->addWidget(card);
+    }
+    mSynthsLayout->addStretch(1);
 }
 
 void PerfMixerWidget::selectTrack(const QString& trackId) {
@@ -2587,9 +2756,7 @@ void PerfMixerWidget::onMeterDatagrams() {
             tr.rmsR = rmsR;
             if (peakL >= 0.99f || peakR >= 0.99f)
                 tr.clipUntilMs = now + 1200;
-
-            if (MixerChannelStrip* strip = mStripWidgets.value(tid, nullptr))
-                strip->updateMeters(tr.peakL, tr.rmsL, tr.peakR, tr.rmsR, now < tr.clipUntilMs);
+            // Repaints are batched by onMeterDecayTick() at 30 Hz to avoid 600+ widget repaints/sec at 40 tracks
         } catch (...) {
         }
     }

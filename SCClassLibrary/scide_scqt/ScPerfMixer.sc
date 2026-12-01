@@ -12,6 +12,8 @@ ScPerfMixer {
 	classvar freedDesignIds;  // IdentitySet of nodeIDs already freed via /n_end
 	classvar pbindSourceGroup;
 	classvar pbindReturnGroup;
+	classvar masterGroup;
+	classvar masterSafetySynth;
 	classvar nextMeterId = 1;
 	classvar lastSyncSignature = "";
 	classvar synthDefsLoaded = false;
@@ -118,8 +120,12 @@ ScPerfMixer {
 			this.abortRecordingOnServerQuit;
 		};
 		this.teardownAllTracks(restoreRouting: false);
+		pbindOrigState.clear;
+		freedDesignIds.clear;
 		pbindSourceGroup = nil;
 		pbindReturnGroup = nil;
+		masterGroup = nil;
+		masterSafetySynth = nil;
 		synthDefsLoaded = false;
 		this.pushSync(force: true);
 	}
@@ -133,6 +139,10 @@ ScPerfMixer {
 		// Reconcile shortly after CmdPeriod so persistent ServerTree/Ndefs settle
 		defer({
 			this.teardownAllTracks(restoreRouting: false);
+			pbindOrigState.clear;
+			freedDesignIds.clear;
+			masterGroup = nil;
+			masterSafetySynth = nil;
 			if(server.notNil and: { server.serverRunning } and: { enabled }) {
 				this.ensureGroups;
 				if(isRecording) {
@@ -181,6 +191,14 @@ ScPerfMixer {
 			pbindReturnGroup = Group.after(pbindSourceGroup);
 			NodeWatcher.register(pbindReturnGroup);
 		};
+		if(masterGroup.isNil or: { masterGroup.isPlaying.not }) {
+			masterGroup = Group.tail(RootNode(server));
+			NodeWatcher.register(masterGroup);
+		};
+		if(synthDefsLoaded and: { masterSafetySynth.isNil or: { masterSafetySynth.isPlaying.not } }) {
+			masterSafetySynth = Synth.head(masterGroup, \scPerfMixerMasterSafety);
+			NodeWatcher.register(masterSafetySynth);
+		};
 	}
 
 	*ensureSynthDefs {
@@ -191,7 +209,7 @@ ScPerfMixer {
 		// Core Stereo In-Place Strip
 		SynthDef(\scPerfMixerCore2, {
 			|bus=0, amp=1.0, pan=0.0, mute=0.0, soloDim=1.0, meterId=0|
-			var sig = In.ar(bus, 2);
+			var sig = Sanitize.ar(LeakDC.ar(In.ar(bus, 2)));
 			var gain = Lag.kr(amp.clip(0.0, 4.0) * (1.0 - mute.clip(0.0, 1.0)) * soloDim.clip(0.0, 1.0), 0.015);
 			sig = Balance2.ar(sig[0], sig[1], Lag.kr(pan.clip(-1.0, 1.0), 0.02), gain);
 			SendPeakRMS.kr(sig, 15, 3, '/perfMixerMeter', meterId);
@@ -201,7 +219,7 @@ ScPerfMixer {
 		// Core Stereo Bus-Out Strip (for Pbindef / Design)
 		SynthDef(\scPerfMixerCoreOut2, {
 			|bus=0, outBus=0, amp=1.0, pan=0.0, mute=0.0, soloDim=1.0, meterId=0|
-			var sig = In.ar(bus, 2);
+			var sig = Sanitize.ar(LeakDC.ar(In.ar(bus, 2)));
 			var gain = Lag.kr(amp.clip(0.0, 4.0) * (1.0 - mute.clip(0.0, 1.0)) * soloDim.clip(0.0, 1.0), 0.015);
 			sig = Balance2.ar(sig[0], sig[1], Lag.kr(pan.clip(-1.0, 1.0), 0.02), gain);
 			SendPeakRMS.kr(sig, 15, 3, '/perfMixerMeter', meterId);
@@ -212,11 +230,18 @@ ScPerfMixer {
 		// Core Mono In-Place Strip (safe for 1-ch Ndefs)
 		SynthDef(\scPerfMixerCore1, {
 			|bus=0, amp=1.0, pan=0.0, mute=0.0, soloDim=1.0, meterId=0|
-			var sig = In.ar(bus, 1);
+			var sig = Sanitize.ar(LeakDC.ar(In.ar(bus, 1)));
 			var gain = Lag.kr(amp.clip(0.0, 4.0) * (1.0 - mute.clip(0.0, 1.0)) * soloDim.clip(0.0, 1.0), 0.015);
 			sig = sig * gain;
 			SendPeakRMS.kr([sig, sig], 15, 3, '/perfMixerMeter', meterId);
 			ReplaceOut.ar(bus, sig);
+		}).send(server);
+
+		// Master Bus 0 Safety Strip: removes NaN/Inf/DC and prevents speaker blowups across 20-40+ live layers
+		SynthDef(\scPerfMixerMasterSafety, {
+			var sig = In.ar(0, 2);
+			sig = Limiter.ar(Sanitize.ar(LeakDC.ar(sig)), 0.95, 0.01);
+			ReplaceOut.ar(0, sig);
 		}).send(server);
 
 		// Multitrack DiskOut Recorders (Stereo & Mono, post-FX / post-fader)
@@ -298,7 +323,7 @@ ScPerfMixer {
 			var dTime = Lag.kr(time.clip(0.01, 1.95), 0.08);
 			var delL = BufDelayC.ar(bufL, dry[0] + fbPing[0], dTime);
 			var delR = BufDelayC.ar(bufR, dry[1] + fbPing[1], dTime);
-			var del = [delL, delR];
+			var del = Sanitize.ar([delL, delR]);
 			var outSig = XFade2.ar(dry, del, (Lag.kr(mix.clip(0.0, 1.0), 0.02) * 2.0) - 1.0);
 			LocalOut.ar(del);
 			XOut.ar(bus, env, outSig);
@@ -523,10 +548,11 @@ ScPerfMixer {
 			};
 		};
 
-		// 3. Scan active Design synthesizer in currentEnvironment
-		designInfo = this.detectActiveDesign;
-		if(designInfo.notNil) {
-			desired[designInfo[\id]] = designInfo;
+		// 3. Scan ALL active Design synthesizers in currentEnvironment (multi-Design coexistence)
+		this.detectActiveDesigns.do { |dInfo|
+			if(dInfo.notNil) {
+				desired[dInfo[\id]] = dInfo;
+			};
 		};
 
 		// 4. Remove stale tracks
@@ -534,11 +560,32 @@ ScPerfMixer {
 			var tr = tracks[id];
 			var stale = desired[id].isNil;
 			if(stale.not) {
-				// Also rebuild if busIndex or channel count changed on an Ndef
+				// Also rebuild if busIndex or channel count changed on an Ndef,
+				// or if a Design synthesizer was regenerated with the same defName / track ID.
 				var d = desired[id];
 				if(tr[\kind] == "ndef" or: { tr[\kind] == "submix" }) {
 					if(tr[\busIndex] != d[\busIndex] or: { tr[\numChannels] != d[\numChannels] }) {
 						stale = true;
+					};
+				};
+				if(tr[\kind] == "design") {
+					if(tr[\designMode] != d[\mode]) {
+						stale = true;
+					} {
+						if(tr[\designMode] == "outSynth") {
+							if(tr[\designSynth] !== d[\synth]
+								or: { tr[\designSynth].isNil }
+								or: { freedDesignIds.includes(tr[\designSynth].nodeID) }
+							) {
+								stale = true;
+							};
+						} {
+							if(tr[\designGroup] !== d[\group]
+								or: { tr[\busIndex] != (d[\bus] !? { d[\bus].index }) }
+							) {
+								stale = true;
+							};
+						};
 					};
 				};
 				if(tr[\stripGroup].isNil or: { tr[\stripGroup].isPlaying.not }) {
@@ -560,11 +607,37 @@ ScPerfMixer {
 			};
 		};
 
+		// 5b. Enforce live node ordering so Ndef/Design rebuilds never bypass track strips or master safety
+		tracks.keysValuesDo { |id, tr|
+			if((tr[\kind] == "ndef" or: { tr[\kind] == "submix" }) and: { tr[\proxy].notNil } and: { tr[\stripGroup].notNil } and: { tr[\stripGroup].isPlaying }) {
+				var proxy = tr[\proxy];
+				if(proxy.group.notNil and: { proxy.group.isPlaying }) {
+					try { tr[\stripGroup].moveAfter(proxy.group) } {};
+				};
+				if(proxy.monitor.notNil and: { proxy.monitor.isPlaying } and: { proxy.monitor.group.notNil }) {
+					try { proxy.monitor.group.moveAfter(tr[\stripGroup]) } {};
+				};
+			};
+			if(tr[\kind] == "design" and: { tr[\stripGroup].notNil } and: { tr[\stripGroup].isPlaying }) {
+				if(tr[\designMode] == "outSynth") {
+					var tgt = tr[\designTargetGroup] ?? { tr[\designSynth].tryPerform(\group) };
+					if(tgt.notNil) {
+						try { tr[\stripGroup].moveAfter(tgt) } {};
+					};
+				} {
+					if(tr[\designGroup].notNil and: { tr[\busIndex] != 0 }) {
+						try { tr[\stripGroup].moveBefore(tr[\designGroup]) } {};
+					};
+				};
+			};
+		};
+		if(masterGroup.notNil and: { masterGroup.isPlaying }) {
+			try { masterGroup.moveToTail(RootNode(server)) } {};
+		};
+
 		this.syncDesignMidiOwnership;
 
-		if(changed) {
-			this.pushSync(force: false);
-		} {
+		if(changed or: { tracks.values.any { |tr| tr[\kind] == "design" } }) {
 			this.pushSync(force: false);
 		};
 	}
@@ -619,15 +692,193 @@ ScPerfMixer {
 		^false;
 	}
 
+	*findWindowInDict { |dict|
+		var found = nil;
+		if(dict.isNil or: { dict.isKindOf(Dictionary).not }) { ^nil };
+		[\window, \win, \mainWin, \guiWin, \synthWin, \designWin, \surWin].do { |wsym|
+			var w = dict[wsym];
+			if(found.isNil and: { w.notNil } and: { w.class.name == \Window or: { w.respondsTo(\isClosed) and: { w.respondsTo(\front) } } }) {
+				found = w;
+			};
+		};
+		if(found.isNil) {
+			dict.keysValuesDo { |k, v|
+				if(found.isNil and: { v.notNil } and: { v.class.name == \Window or: { v.respondsTo(\isClosed) and: { v.respondsTo(\front) } } }) {
+					found = v;
+				};
+			};
+		};
+		^found
+	}
+
+	*resolveSynthOutArg { |synth|
+		var synthDesc, outArg = \out, hasOut = false;
+		if(synth.isNil) { ^[false, \out] };
+		synthDesc = SynthDescLib.global[synth.defName.asSymbol];
+		if(synthDesc.notNil) {
+			if(synthDesc.controls.any { |c| c.name == \out }) {
+				hasOut = true;
+				outArg = \out;
+			} {
+				if(synthDesc.controls.any { |c| c.name == \outBus }) {
+					hasOut = true;
+					outArg = \outBus;
+				};
+			};
+		} {
+			// SynthDef sent via .send(s) rather than .add is absent from SynthDescLib;
+			// standard terminal master synths expose \out, so allow outSynth routing.
+			hasOut = true;
+			outArg = \out;
+		};
+		^[hasOut, outArg]
+	}
+
 	*detectActiveDesign {
+		^this.detectActiveDesigns.first
+	}
+
+	*detectActiveDesigns {
 		var env = currentEnvironment;
+		var results = List.new;
 		var termSynth, termGroup, busCandidate;
-		var synthDesc, hasOut = false;
+		var termSynthKeys = [\masterFx, \fxSynth, \masterSynth, \master, \globalFx, \outSynth, \limiterSynth, \mainFx, \finalSynth, \outFx];
+		var groupKeys = [\masterGroup, \fxGroup, \synthGroup, \voiceGroup, \sourceGroup];
+		var busKeys = [\masterBus, \fxBus, \cavernaBus, \celestialBus, \ancientBus, \reverbBus, \delayBus, \auxBus, \modBus];
 
-		if(env.isNil) { ^nil };
+		if(env.isNil) { ^results.asArray };
 
-		// 1. Check terminal FX synth in Design scripts (~masterFx, ~fxSynth, ~masterSynth, ~globalFx, ~outSynth, ~limiterSynth)
-		[\masterFx, \fxSynth, \masterSynth, \globalFx, \outSynth, \limiterSynth].do { |sym|
+		// 1. Scan ALL custom Design Event/IdentityDictionary entries in currentEnvironment
+		// (e.g. ~saladaFerment, ~noticiasLonge, ~rainJoyDesign) so multiple Design synths coexist!
+		env.keysValuesDo { |ekey, eval|
+			if(eval.isKindOf(Dictionary)) {
+				var dictSynth = nil, dictGroup = nil, dictBus = nil, dictLabel = nil;
+				var dictWin, dictOpenGui, dictCleanup;
+
+				termSynthKeys.do { |sym|
+					var candidate = eval[sym];
+					if(dictSynth.isNil
+						and: { candidate.isKindOf(Synth) }
+						and: { candidate.server === server }
+						and: { freedDesignIds.includes(candidate.nodeID).not }
+					) {
+						if(candidate.isPlaying.not) {
+							NodeWatcher.register(candidate, true);
+							candidate.onFree({ freedDesignIds.add(candidate.nodeID) });
+						};
+						dictSynth = candidate;
+						dictLabel = candidate.defName.asString;
+					};
+				};
+
+				// Fallback: scan any Synth in eval whose defName looks like a terminal master/fx/out synth
+				if(dictSynth.isNil) {
+					eval.keysValuesDo { |sk, sv|
+						if(dictSynth.isNil
+							and: { sv.isKindOf(Synth) }
+							and: { sv.server === server }
+							and: { freedDesignIds.includes(sv.nodeID).not }
+						) {
+							var dn = sv.defName.asString.toLower;
+							if(dn.contains("master") or: { dn.contains("limiter") } or: { dn.contains("out") } or: { dn.contains("globalfx") }) {
+								if(sv.isPlaying.not) {
+									NodeWatcher.register(sv, true);
+									sv.onFree({ freedDesignIds.add(sv.nodeID) });
+								};
+								dictSynth = sv;
+								dictLabel = sv.defName.asString;
+							};
+						};
+					};
+				};
+
+				groupKeys.do { |gsym|
+					var g = eval[gsym];
+					if(dictGroup.isNil
+						and: { g.isKindOf(Group) }
+						and: { g.server === server }
+						and: { freedDesignIds.includes(g.nodeID).not }
+					) {
+						if(g.isPlaying.not) {
+							NodeWatcher.register(g, true);
+							g.onFree({ freedDesignIds.add(g.nodeID) });
+						};
+						dictGroup = g;
+						if(dictLabel.isNil) { dictLabel = ekey.asString };
+					};
+				};
+
+				if(dictSynth.notNil or: { dictGroup.notNil }) {
+					busKeys.do { |bsym|
+						var b = eval[bsym];
+						if(dictBus.isNil and: { b.isKindOf(Bus) } and: { b.rate == \audio } and: { b.index.notNil }) {
+							dictBus = b;
+						};
+					};
+					dictWin = this.findWindowInDict(eval);
+					dictOpenGui = eval[\openGui] ?? { eval[\showGui] } ?? { eval[\reopenGui] };
+					dictCleanup = eval[\cleanup] ?? { eval[\free] };
+
+					if(dictSynth.notNil) {
+						var outCheck = this.resolveSynthOutArg(dictSynth);
+						if(outCheck[0]) {
+							results.add((
+								id: ("design:" ++ dictSynth.defName).asSymbol,
+								label: dictLabel ?? { dictSynth.defName.asString },
+								kind: "design",
+								mode: "outSynth",
+								synth: dictSynth,
+								outArg: outCheck[1],
+								group: dictGroup,
+								envKey: ekey,
+								envDict: eval,
+								window: dictWin,
+								openGuiFn: dictOpenGui,
+								cleanupFn: dictCleanup,
+								numChannels: 2
+							));
+						} {
+							if(dictGroup.notNil and: { dictBus.notNil }) {
+								results.add((
+									id: ("design:" ++ (dictLabel ?? { ekey.asString })).asSymbol,
+									label: dictLabel ?? { ekey.asString },
+									kind: "design",
+									mode: "inPlaceBus",
+									group: dictGroup,
+									bus: dictBus,
+									envKey: ekey,
+									envDict: eval,
+									window: dictWin,
+									openGuiFn: dictOpenGui,
+									cleanupFn: dictCleanup,
+									numChannels: dictBus.numChannels.clip(1, 2)
+								));
+							};
+						};
+					} {
+						if(dictGroup.notNil and: { dictBus.notNil }) {
+							results.add((
+								id: ("design:" ++ ekey.asString).asSymbol,
+								label: dictLabel ?? { ekey.asString },
+								kind: "design",
+								mode: "inPlaceBus",
+								group: dictGroup,
+								bus: dictBus,
+								envKey: ekey,
+								envDict: eval,
+								window: dictWin,
+								openGuiFn: dictOpenGui,
+								cleanupFn: dictCleanup,
+								numChannels: dictBus.numChannels.clip(1, 2)
+							));
+						};
+					};
+				};
+			};
+		};
+
+		// 2. Also scan top-level legacy Design variables (~masterFx, ~masterGroup, etc.)
+		termSynthKeys.do { |sym|
 			var candidate = env[sym];
 			if(termSynth.isNil
 				and: { candidate.isKindOf(Synth) }
@@ -643,24 +894,30 @@ ScPerfMixer {
 		};
 
 		if(termSynth.notNil) {
-			synthDesc = SynthDescLib.global[termSynth.defName.asSymbol];
-			if(synthDesc.notNil) {
-				hasOut = synthDesc.controls.any { |c| c.name == \out };
-			};
-			if(hasOut) {
-				^(
+			var outCheck = this.resolveSynthOutArg(termSynth);
+			var topWin = this.findWindowInDict(env);
+			var topOpenGui = env[\openGui] ?? { env[\showGui] } ?? { env[\reopenGui] };
+			var topCleanup = env[\cleanup];
+			if(outCheck[0]) {
+				results.add((
 					id: ("design:" ++ termSynth.defName).asSymbol,
 					label: termSynth.defName.asString,
 					kind: "design",
 					mode: "outSynth",
 					synth: termSynth,
+					outArg: outCheck[1],
+					envKey: nil,
+					envDict: env,
+					window: topWin,
+					openGuiFn: topOpenGui,
+					cleanupFn: topCleanup,
 					numChannels: 2
-				)
+				));
+				^results.asArray
 			};
 		};
 
-		// 2. Fallback: Design script with ~masterGroup / ~fxGroup / ~synthGroup
-		[\masterGroup, \fxGroup, \synthGroup, \sourceGroup].do { |gsym|
+		groupKeys.do { |gsym|
 			var g = env[gsym];
 			if(termGroup.isNil
 				and: { g.isKindOf(Group) }
@@ -676,7 +933,10 @@ ScPerfMixer {
 		};
 
 		if(termGroup.notNil) {
-			[\masterBus, \fxBus, \cavernaBus, \celestialBus, \ancientBus, \reverbBus, \delayBus, \auxBus, \modBus].do { |bsym|
+			var topWin = this.findWindowInDict(env);
+			var topOpenGui = env[\openGui] ?? { env[\showGui] } ?? { env[\reopenGui] };
+			var topCleanup = env[\cleanup];
+			busKeys.do { |bsym|
 				var b = env[bsym];
 				if(busCandidate.isNil and: { b.isKindOf(Bus) } and: { b.rate == \audio } and: { b.index.notNil }) {
 					busCandidate = b;
@@ -695,31 +955,41 @@ ScPerfMixer {
 				};
 			};
 			if(busCandidate.notNil) {
-				^(
+				results.add((
 					id: \design_instrument,
 					label: this.resolveDesignLabel(env),
 					kind: "design",
 					mode: "inPlaceBus",
 					group: termGroup,
 					bus: busCandidate,
+					envKey: nil,
+					envDict: env,
+					window: topWin,
+					openGuiFn: topOpenGui,
+					cleanupFn: topCleanup,
 					numChannels: busCandidate.numChannels.clip(1, 2)
-				)
-			};
-			// 3. Direct-to-Out Design synth (e.g. MIDI-triggered polyphonic voices in ~synthGroup outputting directly to bus 0)
-			if(this.hasActiveDesignMarkers(env)) {
-				^(
-					id: \design_instrument,
-					label: this.resolveDesignLabel(env),
-					kind: "design",
-					mode: "inPlaceBus",
-					group: termGroup,
-					bus: Bus(\audio, 0, 2, server),
-					numChannels: 2
-				)
+				));
+			} {
+				if(results.isEmpty and: { this.hasActiveDesignMarkers(env) }) {
+					results.add((
+						id: \design_instrument,
+						label: this.resolveDesignLabel(env),
+						kind: "design",
+						mode: "inPlaceBus",
+						group: termGroup,
+						bus: Bus(\audio, 0, 2, server),
+						envKey: nil,
+						envDict: env,
+						window: topWin,
+						openGuiFn: topOpenGui,
+						cleanupFn: topCleanup,
+						numChannels: 2
+					));
+				};
 			};
 		};
 
-		^nil
+		^results.asArray
 	}
 
 	*attachTrack { |spec|
@@ -833,10 +1103,11 @@ ScPerfMixer {
 			if(spec[\mode] == "outSynth") {
 				var synth = spec[\synth];
 				var env = currentEnvironment;
-				var outTarget = env[\masterGroup] ?? { env[\fxGroup] } ?? { synth.group };
+				var outArg = spec[\outArg] ? \out;
+				var outTarget = spec[\group] ?? { env[\masterGroup] } ?? { env[\fxGroup] } ?? { synth.group };
 				trackBus = Bus.audio(server, 2);
 				if(trackBus.isNil) { ^false };
-				synth.set(\out, trackBus.index);
+				synth.set(outArg, trackBus.index);
 				stripGroup = Group.after(outTarget);
 				NodeWatcher.register(stripGroup);
 				coreSynth = Synth.tail(stripGroup, \scPerfMixerCoreOut2, [
@@ -856,6 +1127,13 @@ ScPerfMixer {
 					kind: kind,
 					designMode: "outSynth",
 					designSynth: synth,
+					designOutArg: outArg,
+					designTargetGroup: outTarget,
+					envKey: spec[\envKey],
+					envDict: spec[\envDict],
+					window: spec[\window],
+					openGuiFn: spec[\openGuiFn],
+					cleanupFn: spec[\cleanupFn],
 					trackBus: trackBus,
 					busIndex: trackBus.index,
 					numChannels: 2,
@@ -870,7 +1148,9 @@ ScPerfMixer {
 			} {
 				var grp = spec[\group];
 				var bus = spec[\bus];
-				stripGroup = Group.after(grp);
+				// If processing an internal private bus (bus.index != 0), place stripGroup BEFORE
+				// grp so FX & fader run BEFORE any terminal master synth inside grp writes to bus 0.
+				stripGroup = if(bus.index != 0) { Group.before(grp) } { Group.after(grp) };
 				NodeWatcher.register(stripGroup);
 				coreDefName = if(spec[\numChannels] == 1) { \scPerfMixerCore1 } { \scPerfMixerCore2 };
 				coreSynth = Synth.tail(stripGroup, coreDefName, [
@@ -888,6 +1168,12 @@ ScPerfMixer {
 					label: spec[\label],
 					kind: kind,
 					designMode: "inPlaceBus",
+					designGroup: grp,
+					envKey: spec[\envKey],
+					envDict: spec[\envDict],
+					window: spec[\window],
+					openGuiFn: spec[\openGuiFn],
+					cleanupFn: spec[\cleanupFn],
 					busIndex: bus.index,
 					numChannels: spec[\numChannels],
 					stripGroup: stripGroup,
@@ -1120,6 +1406,14 @@ ScPerfMixer {
 
 				// Atomic server-side completion chain: alloc bL -> alloc bR -> spawn Synth
 				bL.alloc({ bR.allocMsg({ spawnMsg }) });
+
+				// Watchdog: if targetNode disappeared before alloc finished, never leak bL/bR buffers
+				defer({
+					if(bufRec[\started].not and: { bufRec[\freed].not }) {
+						bufRec[\cancelled] = true;
+						freeBufsOnce.value;
+					};
+				}, 1.0);
 			} {
 				newSynth = Synth(defMap[slot], args, targetNode, addAct);
 				NodeWatcher.register(newSynth);
@@ -1227,9 +1521,44 @@ ScPerfMixer {
 				};
 			};
 
-			// 8. Clear Design state dictionaries
+			// 8. Clear Design state dictionaries (and any custom dictionary-wrapped Design synth like ~rainJoyDesign)
 			[\cc, \ccVals, \ui, \zoneRanges, \patchState, \saturnNote, \releaseAll].do { |dsym|
 				env[dsym] = nil;
+			};
+			env.keys.copy.do { |ekey|
+				var eval = env[ekey];
+				if(eval.isKindOf(Dictionary) and: {
+					[\masterFx, \fxSynth, \fxGroup, \voiceGroup, \synthGroup, \masterBus].any { |k| eval[k].notNil }
+				}) {
+					if(eval[\window].notNil) {
+						var dw = eval[\window];
+						defer { try { if(dw.isClosed.not) { dw.close } } {} };
+					};
+					if(eval[\notes].notNil) {
+						this.freeNestedSynths(eval[\notes]);
+					};
+					[\masterFx, \fxSynth, \fxGroup, \voiceGroup, \synthGroup, \masterGroup, \sourceGroup].do { |nsym|
+						var node = eval[nsym];
+						if(node.notNil) {
+							if(node.respondsTo(\nodeID) and: { node.nodeID.notNil }) {
+								freedDesignIds.add(node.nodeID);
+							};
+							try { node.free } {};
+						};
+					};
+					if(eval[\buses].notNil) {
+						try {
+							eval[\buses].do { |b|
+								if(b.isKindOf(Bus)) { try { b.free } {} };
+							};
+						} {};
+					};
+					[\masterBus, \fxBus, \reverbBus, \delayBus].do { |bsym|
+						var b = eval[bsym];
+						if(b.isKindOf(Bus)) { try { b.free } {} };
+					};
+					env[ekey] = nil;
+				};
 			};
 		};
 
@@ -1256,6 +1585,124 @@ ScPerfMixer {
 		if(ScIDE.connected) {
 			ScIDE.send(\perfMixerDesignCleared, ["ok"]);
 		};
+	}
+
+	*stopDesignTrack { |id|
+		var tr = tracks[id];
+		var env = currentEnvironment;
+		var dict, ekey, rt, win, cleanupFn;
+		if(tr.isNil) { ^this };
+
+		dict = tr[\envDict];
+		ekey = tr[\envKey];
+		cleanupFn = tr[\cleanupFn];
+
+		// If this track is a legacy top-level ~ Design synth (no dedicated envKey), use global clearDesignSynth
+		if(ekey.isNil and: { cleanupFn.isNil }) {
+			this.clearDesignSynth;
+			^this;
+		};
+
+		if(cleanupFn.notNil) {
+			try { cleanupFn.value } {};
+		} {
+			if(dict.notNil and: { dict.isKindOf(Dictionary) }) {
+				// Close only this synth's window
+				win = this.findWindowInDict(dict) ?? { tr[\window] };
+				if(win.notNil) {
+					defer { try { if(win.isClosed.not) { win.close } } {} };
+				};
+				// Free only this synth's routines, nodes, groups, buses
+				dict.keysValuesDo { |k, v|
+					if(v.isKindOf(Routine) or: { v.isKindOf(Task) }) {
+						try { v.stop } {};
+					};
+					if(v.isKindOf(Synth) or: { v.isKindOf(Group) }) {
+						try { freedDesignIds.add(v.nodeID) } {};
+						try { v.free } {};
+					};
+					if(v.isKindOf(Bus) and: { v.index.notNil } and: { v.index >= 2 }) {
+						try { v.free } {};
+					};
+					if(v.isKindOf(Collection) and: { v.isKindOf(String).not } and: { v.isKindOf(Dictionary).not }) {
+						this.freeNestedSynths(v);
+					};
+				};
+			};
+		};
+
+		// Free only MIDIdefs owned by this Design synth
+		rt = designMidiRoutes.removeAt(id);
+		if(rt.notNil and: { rt[\midiDefKeys].notNil } and: { MIDIdef.all.notNil }) {
+			rt[\midiDefKeys].do { |mk|
+				var mdef = MIDIdef.all[mk];
+				if(mdef.notNil) { try { mdef.free } {} };
+			};
+		};
+		if(ekey.notNil and: { MIDIdef.all.notNil }) {
+			var pfx = ekey.asString.toLower;
+			MIDIdef.all.keys.copy.do { |mk|
+				if(mk.asString.toLower.beginsWith(pfx)) {
+					try { MIDIdef.all[mk].free } {};
+				};
+			};
+		};
+
+		if(ekey.notNil and: { env.notNil }) {
+			try { env.removeAt(ekey) } {};
+		};
+		if(tr[\designSynth].notNil) {
+			try { freedDesignIds.add(tr[\designSynth].nodeID) } {};
+		};
+		if(tr[\designGroup].notNil) {
+			try { freedDesignIds.add(tr[\designGroup].nodeID) } {};
+		};
+
+		this.removeTrack(id, restoreRouting: false);
+		this.pushSync(force: true);
+	}
+
+	*openDesignUi { |idStr|
+		var id = idStr.asSymbol;
+		var tr = tracks[id];
+		var win, openFn;
+		if(tr.isNil) { ^false };
+
+		// Refresh live window reference from envDict
+		win = if(tr[\envDict].notNil) { this.findWindowInDict(tr[\envDict]) } { nil };
+		if(win.isNil) { win = tr[\window] };
+
+		if(win.notNil) {
+			var isClosed = false;
+			try { isClosed = win.isClosed } { isClosed = true };
+			if(isClosed.not) {
+				defer {
+					try { win.visible_(true); win.front; } {};
+				};
+				^true;
+			};
+		};
+
+		openFn = tr[\openGuiFn];
+		if(openFn.isNil and: { tr[\envDict].notNil }) {
+			openFn = tr[\envDict][\openGui] ?? { tr[\envDict][\showGui] } ?? { tr[\envDict][\reopenGui] };
+		};
+		if(openFn.notNil) {
+			defer {
+				try { openFn.value } {};
+				defer({
+					var newWin = if(tr[\envDict].notNil) { this.findWindowInDict(tr[\envDict]) } { nil };
+					if(newWin.notNil) { tr[\window] = newWin };
+					this.pushSync(force: true);
+				}, 0.25);
+			};
+			^true;
+		};
+		^false
+	}
+
+	*requestOpenDesignUi { |id, data|
+		this.openDesignUi(data.asString);
 	}
 
 	*stopTrack { |idStr|
@@ -1295,7 +1742,7 @@ ScPerfMixer {
 					};
 				} {
 					if(kind == "design") {
-						this.clearDesignSynth;
+						this.stopDesignTrack(id);
 						^this;
 					};
 				};
@@ -1330,6 +1777,21 @@ ScPerfMixer {
 
 		list = tracks.values.asArray.sort { |a, b| a[\meterId] < b[\meterId] }.collect { |tr|
 			var fx = tr[\fxSynths];
+			var winOpen = 0, canReopen = 0, winTitle = tr[\label].asString;
+			if(tr[\kind] == "design") {
+				var win = if(tr[\envDict].notNil) { this.findWindowInDict(tr[\envDict]) } { nil };
+				var openFn = tr[\openGuiFn] ?? { if(tr[\envDict].notNil) { tr[\envDict][\openGui] } { nil } };
+				if(win.isNil) { win = tr[\window] };
+				if(win.notNil) {
+					try {
+						if(win.isClosed.not) {
+							winOpen = 1;
+							if(win.name.asString.notEmpty) { winTitle = win.name.asString };
+						};
+					} {};
+				};
+				if(winOpen == 1 or: { openFn.notNil }) { canReopen = 1 };
+			};
 			[
 				tr[\id].asString,
 				tr[\label].asString,
@@ -1347,7 +1809,10 @@ ScPerfMixer {
 				fx[\spectral].tryPerform(\nodeID) ? -1,
 				fx[\pitch].tryPerform(\nodeID) ? -1,
 				fx[\gate].tryPerform(\nodeID) ? -1,
-				fx[\reson].tryPerform(\nodeID) ? -1
+				fx[\reson].tryPerform(\nodeID) ? -1,
+				winOpen,
+				canReopen,
+				winTitle
 			]
 		};
 
@@ -1475,12 +1940,15 @@ ScPerfMixer {
 		recMasterActive = entry;
 		recHistory.add(entry);
 
-		// Add at very tail of RootNode(server) so it captures all voices & Ndef monitors on bus 0
-		buf.alloc({
-			buf.writeMsg(rawPath, "wav", "float", 0, 0, true, {
-				recSynth.newMsg(RootNode(server), [\bus, 0, \bufnum, buf.bufnum], \addToTail)
-			})
-		});
+		// Add at very tail of masterGroup (strictly after masterSafetySynth) so it captures post-limiter bus 0
+		{
+			var recTarget = if(masterGroup.notNil and: { masterGroup.isPlaying }) { masterGroup } { RootNode(server) };
+			buf.alloc({
+				buf.writeMsg(rawPath, "wav", "float", 0, 0, true, {
+					recSynth.newMsg(recTarget, [\bus, 0, \bufnum, buf.bufnum], \addToTail)
+				})
+			});
+		}.value;
 	}
 
 	*startTrackRecording { |id, tr|

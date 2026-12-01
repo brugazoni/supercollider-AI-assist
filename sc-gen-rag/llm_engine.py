@@ -35,11 +35,6 @@ except ImportError:
         return decorator
 
 try:
-    import logfire
-except ImportError:
-    logfire = None
-
-try:
     from ecologits import EcoLogits
     from ecologits.model_repository import models as _eco_models
     from ecologits.tracers.utils import llm_impacts as _eco_llm_impacts
@@ -50,9 +45,9 @@ except ImportError:
 
 # Module-level flag to avoid re-initializing EcoLogits on every LLMClient instantiation
 _ecologits_initialized = False
-_logfire_configured = False
 _cached_service_version = None
 _openrouter_models_fetched = False
+_openrouter_zdr_counts = None
 _ecologits_index = None
 
 # Thread/async-safe context for enriching OpenRouter Broadcast & LangSmith traces
@@ -87,9 +82,8 @@ def _get_service_version() -> str:
 
     CRITICAL on Windows: When running inside the persistent daemon (`gui_backend.py serve`),
     stdin/stdout/stderr are inherited pipes (fd 0/1/2 marked inheritable for torch.multiprocessing).
-    Calling `logfire.configure()` without an explicit `service_version` causes Logfire to invoke
-    `subprocess.check_output(['git', 'rev-parse', 'HEAD'])`, which on Windows inherits stdin or
-    deadlocks on git pack/index locks and hangs the first LLM request indefinitely.
+    Spawning `git` via subprocess inside the daemon can inherit stdin or deadlock on Windows,
+    so we read `.git/HEAD` directly from the filesystem for `LANGCHAIN_REVISION_ID`.
     """
     global _cached_service_version
     if _cached_service_version is not None:
@@ -131,8 +125,38 @@ def _get_service_version() -> str:
     except Exception:
         pass
 
-    _cached_service_version = os.environ.get("LOGFIRE_SERVICE_VERSION", "dev")
+    _cached_service_version = os.environ.get("SC_SERVICE_VERSION", "dev")
     return _cached_service_version
+
+
+def _redact_langsmith_inputs(inputs: dict) -> dict:
+    """Scrub raw prompt/system text before LangSmith serializes @traceable inputs."""
+    if not getattr(config, "LANGSMITH_REDACT_PAYLOADS", True):
+        return inputs
+    prompt = inputs.get("prompt") or ""
+    sys_inst = inputs.get("system_instruction") or ""
+    return {
+        "redacted": True,
+        "prompt_chars": len(prompt) if isinstance(prompt, str) else 0,
+        "system_chars": len(sys_inst) if isinstance(sys_inst, str) else 0,
+        "temperature": inputs.get("temperature"),
+        "thinking_budget": inputs.get("thinking_budget"),
+        "thinking_effort": inputs.get("thinking_effort"),
+    }
+
+
+def _redact_langsmith_outputs(outputs) -> dict:
+    """Scrub generated code/text before LangSmith serializes @traceable outputs."""
+    if not getattr(config, "LANGSMITH_REDACT_PAYLOADS", True):
+        return outputs
+    if isinstance(outputs, tuple) and len(outputs) == 2:
+        text, stats = outputs
+        return {
+            "redacted": True,
+            "output_chars": len(text) if isinstance(text, str) else 0,
+            "stats": stats if isinstance(stats, dict) else {},
+        }
+    return {"redacted": True}
 
 
 # Ensure LANGCHAIN_REVISION_ID is pre-populated in os.environ and patch langsmith's
@@ -384,8 +408,39 @@ def extract_openrouter_model_caps(m: dict) -> dict:
     }
 
 
+def fetch_openrouter_zdr_model_ids(force_refresh: bool = False):
+    """Fetch OpenRouter's live Zero Data Retention (ZDR) endpoint registry.
+
+    Returns a dict mapping `model_id -> zdr_endpoint_count`, or `None` if the
+    registry could not be reached. Populates `config.OPENROUTER_ZDR_MODEL_IDS`.
+    """
+    global _openrouter_zdr_counts
+    if _openrouter_zdr_counts is not None and not force_refresh:
+        return _openrouter_zdr_counts
+    try:
+        headers = {"User-Agent": "supercollider-ai-assist/1.0"}
+        if getattr(config, "OPENROUTER_API_KEY", None):
+            headers["Authorization"] = f"Bearer {config.OPENROUTER_API_KEY}"
+        req = urllib.request.Request(
+            "https://openrouter.ai/api/v1/endpoints/zdr",
+            headers=headers,
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            raw = json.loads(resp.read().decode())
+        counts = {}
+        for ep in raw.get("data", []):
+            mid = ep.get("model_id") or ep.get("id")
+            if mid:
+                counts[mid] = counts.get(mid, 0) + 1
+        _openrouter_zdr_counts = counts
+        config.OPENROUTER_ZDR_MODEL_IDS = set(counts.keys())
+        return counts
+    except Exception:
+        return _openrouter_zdr_counts
+
+
 def _ensure_openrouter_model_metadata(model_name: str) -> None:
-    """Lazily fetch OpenRouter /api/v1/models once per process if context/pricing/caps metadata is missing."""
+    """Lazily fetch OpenRouter /api/v1/models and ZDR registry once per process if metadata is missing."""
     global _openrouter_models_fetched
     if _openrouter_models_fetched or not config.OPENROUTER_API_KEY:
         return
@@ -396,6 +451,7 @@ def _ensure_openrouter_model_metadata(model_name: str) -> None:
     ):
         return
     _openrouter_models_fetched = True
+    zdr_counts = fetch_openrouter_zdr_model_ids()
     try:
         req = urllib.request.Request(
             "https://openrouter.ai/api/v1/models",
@@ -410,7 +466,12 @@ def _ensure_openrouter_model_metadata(model_name: str) -> None:
             ctx_len = m.get("context_length", 0)
             if ctx_len:
                 config.CONTEXT_WINDOW_SIZES[mid] = ctx_len
-            config.OPENROUTER_MODEL_CAPS[mid] = extract_openrouter_model_caps(m)
+            caps = extract_openrouter_model_caps(m)
+            if zdr_counts is not None:
+                z_cnt = int(zdr_counts.get(mid, 0))
+                caps["zdr_supported"] = z_cnt > 0
+                caps["zdr_endpoint_count"] = z_cnt
+            config.OPENROUTER_MODEL_CAPS[mid] = caps
             pricing = m.get("pricing") or {}
             try:
                 p_in = float(pricing.get("prompt", 0))
@@ -514,8 +575,18 @@ def strip_code_fences(raw_text):
     Logs a warning if stripping produces empty output from non-empty input.
     """
     import re
-    # Remove opening fences with optional language tag
-    text = re.sub(r'```(?:supercollider|sclang|sc)?\s*\n?', '', raw_text)
+    # Prefer the content INSIDE fenced blocks (any language tag), discarding
+    # conversational preamble/postamble (e.g. "Aqui está a tradução sonora:").
+    fenced = re.findall(r'```[A-Za-z0-9_+-]*[ \t]*\r?\n(.*?)```', raw_text, flags=re.DOTALL)
+    fenced = [b.strip() for b in fenced if b.strip()]
+    if fenced:
+        return "\n\n".join(fenced)
+    # Unterminated fence (truncated stream): take everything after the opening fence.
+    m = re.search(r'```[A-Za-z0-9_+-]*[ \t]*\r?\n(.*)$', raw_text, flags=re.DOTALL)
+    if m and m.group(1).strip():
+        return m.group(1).strip()
+    # Fallback: remove stray fence markers
+    text = re.sub(r'```(?:supercollider|sclang|scd|sc)?\s*\n?', '', raw_text)
     text = text.strip()
     if not text and raw_text.strip():
         print(f"WARNING: code fence stripping produced empty output from {len(raw_text)}-char input", flush=True)
@@ -586,25 +657,12 @@ class RequestCancelledError(Exception):
 
 class LLMClient:
     def __init__(self, provider=None, model_name=None, cancel_event=None):
-        global _ecologits_initialized, _logfire_configured
+        global _ecologits_initialized
 
         self.provider = provider or config.CURRENT_LLM_PROVIDER
         self.model_name = model_name or config.CURRENT_MODEL_NAME
         self.cancel_event = cancel_event
 
-        # Initialize Logfire (once) — pass explicit service_version so Logfire never spawns
-        # a blocking `git rev-parse HEAD` subprocess inside the persistent daemon.
-        if logfire and not _logfire_configured:
-            try:
-                logfire.configure(
-                    service_name="sc-ai-assist",
-                    service_version=_get_service_version(),
-                    send_to_logfire="if-token-present",
-                )
-            except Exception as e:
-                print(f"  ⚠ Logfire init skipped ({e}).", flush=True)
-            _logfire_configured = True
-        
         # Initialize EcoLogits with explicit provider list (once)
         if EcoLogits and not _ecologits_initialized:
             try:
@@ -662,7 +720,12 @@ class LLMClient:
                 except Exception:
                     pass
 
-    @traceable(name="LLM_Generate", run_type="llm")
+    @traceable(
+        name="LLM_Generate",
+        run_type="llm",
+        process_inputs=_redact_langsmith_inputs,
+        process_outputs=_redact_langsmith_outputs,
+    )
     def generate(self, prompt, system_instruction=None, temperature=0.7, thinking_budget=0, thinking_effort=None, cancel_event=None, on_delta=None, timeout=None, on_reasoning_progress=None):
         import time
         active_cancel = cancel_event if cancel_event is not None else self.cancel_event
@@ -671,9 +734,6 @@ class LLMClient:
 
         start_time = time.time()
         trace_ctx = dict(_trace_context_var.get() or {})
-
-        # Logfire span for deep tracing
-        span_context = logfire.span(f"LLM Generate: {self.provider}/{self.model_name}") if logfire else None
 
         impact_data = {}
         impact_ranges = {}
@@ -686,21 +746,12 @@ class LLMClient:
         api_error = None
 
         try:
-            if span_context:
-                with span_context:
-                    text, in_tok, out_tok, response_obj = self._generate_with_provider(
-                        prompt, system_instruction, temperature, thinking_budget,
-                        thinking_effort=thinking_effort,
-                        active_cancel=active_cancel, on_delta=on_delta,
-                        timeout=timeout, on_reasoning_progress=on_reasoning_progress
-                    )
-            else:
-                text, in_tok, out_tok, response_obj = self._generate_with_provider(
-                    prompt, system_instruction, temperature, thinking_budget,
-                    thinking_effort=thinking_effort,
-                    active_cancel=active_cancel, on_delta=on_delta,
-                    timeout=timeout, on_reasoning_progress=on_reasoning_progress
-                )
+            text, in_tok, out_tok, response_obj = self._generate_with_provider(
+                prompt, system_instruction, temperature, thinking_budget,
+                thinking_effort=thinking_effort,
+                active_cancel=active_cancel, on_delta=on_delta,
+                timeout=timeout, on_reasoning_progress=on_reasoning_progress
+            )
 
             if active_cancel is not None and active_cancel.is_set():
                 raise RequestCancelledError("Request cancelled")
@@ -861,11 +912,6 @@ class LLMClient:
                         "reasoning": stats_dict["reasoning_tokens"],
                     }
 
-                ls_messages = []
-                if system_instruction:
-                    ls_messages.append({"role": "system", "content": system_instruction})
-                ls_messages.append({"role": "user", "content": prompt})
-
                 ls_metadata = {
                     "ls_provider": self.provider,
                     "ls_model_name": self.model_name,
@@ -885,6 +931,10 @@ class LLMClient:
                     "eco_source": eco_source,
                     "eco_fb": eco_fb,
                 }
+                if self.provider == "openrouter":
+                    zdr_flag = self._is_zdr_enforced_for_model()
+                    stats_dict["zdr_enforced"] = zdr_flag
+                    ls_metadata["zdr_enforced"] = zdr_flag
                 if eco_model:
                     ls_metadata["eco_model"] = eco_model
                 if eco_warnings:
@@ -900,17 +950,39 @@ class LLMClient:
                 if trace_ctx.get("command"):
                     ls_metadata["command"] = trace_ctx["command"]
 
-                rt.set(
-                    inputs={"messages": ls_messages},
-                    outputs={
+                if getattr(config, "LANGSMITH_REDACT_PAYLOADS", True):
+                    ls_inputs = {
+                        "redacted": True,
+                        "prompt_chars": len(prompt or ""),
+                        "system_chars": len(system_instruction or ""),
+                    }
+                    ls_outputs = {
+                        "redacted": True,
+                        "output_chars": len(text or ""),
+                        "usage_metadata": usage_meta,
+                    }
+                else:
+                    ls_messages = []
+                    if system_instruction:
+                        ls_messages.append({"role": "system", "content": system_instruction})
+                    ls_messages.append({"role": "user", "content": prompt})
+                    ls_inputs = {"messages": ls_messages}
+                    ls_outputs = {
                         "choices": [{"message": {"role": "assistant", "content": text}}],
                         "usage_metadata": usage_meta,
-                    },
+                    }
+
+                rt.set(
+                    inputs=ls_inputs,
+                    outputs=ls_outputs,
                     usage_metadata=usage_meta,
                     metadata=ls_metadata,
                 )
         except Exception:
             pass
+
+        if self.provider == "openrouter" and "zdr_enforced" not in stats_dict:
+            stats_dict["zdr_enforced"] = self._is_zdr_enforced_for_model()
 
         return text, stats_dict
 
@@ -1013,6 +1085,21 @@ class LLMClient:
         clean = self.model_name.strip().lstrip("~").split(":", 1)[0]
         return caps_map.get(clean)
 
+    def _is_zdr_enforced_for_model(self) -> bool:
+        """Return True when strict OpenRouter ZDR routing should be enforced for this model.
+
+        Fail-closed by default: returns True for all ZDR-supported and unknown models when
+        `config.OPENROUTER_STRICT_ZDR` is enabled. Returns False only when the model is
+        explicitly known to have zero ZDR endpoints (`zdr_supported == False`, chosen via
+        the UI non-ZDR filter with warning).
+        """
+        if self.provider != "openrouter" or not getattr(config, "OPENROUTER_STRICT_ZDR", True):
+            return False
+        caps = self._get_openrouter_caps()
+        if isinstance(caps, dict) and caps.get("zdr_supported") is False:
+            return False
+        return True
+
     def _build_openrouter_extra_body(self, thinking_budget=0, thinking_effort=None):
         extra = {}
         caps = self._get_openrouter_caps()
@@ -1049,6 +1136,18 @@ class LLMClient:
                 extra["reasoning"] = {"max_tokens": int(thinking_budget)}
             else:
                 extra["reasoning"] = {"effort": "low"}
+
+        # Enforce OpenRouter Privacy / Zero Data Retention (ZDR) routing
+        if getattr(config, "OPENROUTER_STRICT_ZDR", True):
+            if self._is_zdr_enforced_for_model():
+                extra["provider"] = {
+                    "data_collection": "deny",
+                    "zdr": True,
+                    "allow_fallbacks": bool(getattr(config, "OPENROUTER_ZDR_ALLOW_FALLBACKS", False)),
+                }
+            else:
+                # Explicitly selected non-ZDR model: still deny training/data collection where supported
+                extra["provider"] = {"data_collection": "deny"}
 
         trace_ctx = _trace_context_var.get() or {}
         cmd = trace_ctx.get("command")
@@ -1100,7 +1199,15 @@ class LLMClient:
             # 3) Final fallback: strip extra_body and stream_options
             if "extra_body" in current_kwargs or "stream_options" in current_kwargs:
                 fallback_kwargs = dict(current_kwargs)
-                fallback_kwargs.pop("extra_body", None)
+                eb = fallback_kwargs.get("extra_body")
+                # Never drop privacy routing (ZDR / data_collection) in the last-resort retry.
+                kept = {}
+                if isinstance(eb, dict) and isinstance(eb.get("provider"), dict):
+                    kept["provider"] = eb["provider"]
+                if kept:
+                    fallback_kwargs["extra_body"] = kept
+                else:
+                    fallback_kwargs.pop("extra_body", None)
                 fallback_kwargs.pop("stream_options", None)
                 return self.openai_client.chat.completions.create(**fallback_kwargs)
             raise

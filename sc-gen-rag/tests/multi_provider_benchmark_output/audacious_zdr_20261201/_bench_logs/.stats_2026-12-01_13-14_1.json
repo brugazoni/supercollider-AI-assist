@@ -1,0 +1,272 @@
+{
+  "total_cost": 0.533008,
+  "total_prompt_cost": 0.25536800000000004,
+  "total_completion_cost": 0.27764,
+  "total_time": 108.22,
+  "total_energy": 0.061074476483637695,
+  "total_gwp": 0.024040704521533174,
+  "total_adpe": 3.7591595917737206e-08,
+  "total_pe": 0.5988469873077691,
+  "total_wcf": 0.22914779756520914,
+  "providers": {
+    "openrouter/anthropic/claude-opus-5.5": {
+      "calls": 4,
+      "cost": 0.533008,
+      "prompt_cost": 0.25536800000000004,
+      "completion_cost": 0.27764,
+      "time": 108.22,
+      "in_tokens": 63842,
+      "out_tokens": 13882,
+      "reasoning_tokens": 0,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "energy_kwh": 0.061074476483637695,
+      "gwp_kg": 0.024040704521533174,
+      "adpe_kg": 3.7591595917737206e-08,
+      "pe_mj": 0.5988469873077691,
+      "wcf_l": 0.22914779756520914,
+      "context_limit": 1000000,
+      "cost_fb": false,
+      "context_fb": false,
+      "eco_fb": false,
+      "cost_sources": [
+        "openrouter_api"
+      ],
+      "eco_sources": [
+        "ecologits"
+      ],
+      "eco_models": [
+        "anthropic/claude-opus-5-5"
+      ],
+      "upstream_providers": [
+        "Amazon Bedrock"
+      ]
+    }
+  },
+  "generations": [
+    {
+      "timestamp": "2026-12-01 13:14:27",
+      "command": "append",
+      "model": "openrouter/anthropic/claude-opus-5.5",
+      "in_tokens": 16830,
+      "out_tokens": 3097,
+      "reasoning_tokens": 0,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "time_s": 25.27,
+      "cost": 0.12926,
+      "cost_fb": false,
+      "context_limit": 1000000,
+      "context_fb": false,
+      "energy_kwh": 0.013651579504264832,
+      "gwp_kg": 0.0053792924635753464,
+      "adpe_kg": 8.717982823163188e-09,
+      "pe_mj": 0.1339276139527697,
+      "wcf_l": 0.05121693884917972,
+      "eco_fb": false,
+      "ttft_s": 2.186,
+      "prompt_cost": 0.06732,
+      "completion_cost": 0.06194,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "anthropic/claude-opus-5-5",
+      "eco_warnings": [
+        "model-arch-not-released",
+        "model-arch-multimodal"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.009257695571663657,
+          "max": 0.018045463436866006
+        },
+        "gwp_kg": {
+          "min": 0.0036902834798834545,
+          "max": 0.007068301447267238
+        },
+        "adpe_kg": {
+          "min": 8.284965561605342e-09,
+          "max": 9.151000084721033e-09
+        },
+        "pe_mj": {
+          "min": 0.09135790886015646,
+          "max": 0.1764973190453829
+        },
+        "wcf_l": {
+          "min": 0.030100157129655695,
+          "max": 0.07233372056870375
+        }
+      },
+      "openrouter_id": "gen-1796141641-48n0dF2hakVGuItD9mMb",
+      "upstream_provider": "Amazon Bedrock"
+    },
+    {
+      "timestamp": "2026-12-01 13:14:52",
+      "command": "cross_append_compose_lean",
+      "model": "openrouter/anthropic/claude-opus-5.5",
+      "in_tokens": 16024,
+      "out_tokens": 3050,
+      "reasoning_tokens": 0,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "time_s": 24.31,
+      "cost": 0.125096,
+      "cost_fb": false,
+      "context_limit": 1000000,
+      "context_fb": false,
+      "energy_kwh": 0.013431002764667055,
+      "gwp_kg": 0.0052895005841386905,
+      "adpe_kg": 8.416061954946234e-09,
+      "pe_mj": 0.13172727822222496,
+      "wcf_l": 0.05039091501290602,
+      "eco_fb": false,
+      "ttft_s": 1.324,
+      "prompt_cost": 0.064096,
+      "completion_cost": 0.061,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "anthropic/claude-opus-5-5",
+      "eco_warnings": [
+        "model-arch-not-released",
+        "model-arch-multimodal"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.009104100776297693,
+          "max": 0.017757904753036416
+        },
+        "gwp_kg": {
+          "min": 0.0036262394598095076,
+          "max": 0.006952761708467873
+        },
+        "adpe_kg": {
+          "min": 7.989645763992433e-09,
+          "max": 8.842478145900035e-09
+        },
+        "pe_mj": {
+          "min": 0.08980652099810724,
+          "max": 0.17364803544634266
+        },
+        "wcf_l": {
+          "min": 0.02960076422577108,
+          "max": 0.07118106580004095
+        }
+      },
+      "openrouter_id": "gen-1796141667-799Ach2tMfqLi4vOT1Hp",
+      "upstream_provider": "Amazon Bedrock"
+    },
+    {
+      "timestamp": "2026-12-01 13:15:31",
+      "command": "cross_append_design_lean",
+      "model": "openrouter/anthropic/claude-opus-5.5",
+      "in_tokens": 15029,
+      "out_tokens": 5252,
+      "reasoning_tokens": 0,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "time_s": 38.82,
+      "cost": 0.165156,
+      "cost_fb": false,
+      "context_limit": 1000000,
+      "context_fb": false,
+      "energy_kwh": 0.023057065120179153,
+      "gwp_kg": 0.009065328875081137,
+      "adpe_kg": 1.3597546184855678e-08,
+      "pe_mj": 0.22594471957113488,
+      "wcf_l": 0.08651433827562502,
+      "eco_fb": false,
+      "ttft_s": 1.805,
+      "prompt_cost": 0.060116,
+      "completion_cost": 0.10504,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "anthropic/claude-opus-5-5",
+      "eco_warnings": [
+        "model-arch-not-released",
+        "model-arch-multimodal"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.01560786654390507,
+          "max": 0.030506263696453238
+        },
+        "gwp_kg": {
+          "min": 0.006201856942361379,
+          "max": 0.011928800807800895
+        },
+        "adpe_kg": {
+          "min": 1.2863427665163867e-08,
+          "max": 1.433166470454749e-08
+        },
+        "pe_mj": {
+          "min": 0.15377390408476108,
+          "max": 0.2981155350575087
+        },
+        "wcf_l": {
+          "min": 0.05074688747253907,
+          "max": 0.12228178907871098
+        }
+      },
+      "openrouter_id": "gen-1796141691-q9RqasFr4tULB19UPUZW",
+      "upstream_provider": "Amazon Bedrock"
+    },
+    {
+      "timestamp": "2026-12-01 13:15:51",
+      "command": "cross_append_generate_lean",
+      "model": "openrouter/anthropic/claude-opus-5.5",
+      "in_tokens": 15959,
+      "out_tokens": 2483,
+      "reasoning_tokens": 0,
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "time_s": 19.82,
+      "cost": 0.113496,
+      "cost_fb": false,
+      "context_limit": 1000000,
+      "context_fb": false,
+      "energy_kwh": 0.01093482909452666,
+      "gwp_kg": 0.004306582598737998,
+      "adpe_kg": 6.8600049547721115e-09,
+      "pe_mj": 0.10724737556163949,
+      "wcf_l": 0.04102560542749839,
+      "eco_fb": false,
+      "ttft_s": 1.33,
+      "prompt_cost": 0.063836,
+      "completion_cost": 0.04966,
+      "cost_source": "openrouter_api",
+      "eco_source": "ecologits",
+      "eco_model": "anthropic/claude-opus-5-5",
+      "eco_warnings": [
+        "model-arch-not-released",
+        "model-arch-multimodal"
+      ],
+      "impact_ranges": {
+        "energy_kwh": {
+          "min": 0.007412290217152256,
+          "max": 0.014457367971901062
+        },
+        "gwp_kg": {
+          "min": 0.0029525186542752775,
+          "max": 0.00566064654320072
+        },
+        "adpe_kg": {
+          "min": 6.512858748406864e-09,
+          "max": 7.207151161137359e-09
+        },
+        "pe_mj": {
+          "min": 0.07311960990208534,
+          "max": 0.14137514122119366
+        },
+        "wcf_l": {
+          "min": 0.024100068802197432,
+          "max": 0.057951142052799345
+        }
+      },
+      "openrouter_id": "gen-1796141730-rISdwUeIfnnkKZJ8Ulsq",
+      "upstream_provider": "Amazon Bedrock"
+    }
+  ],
+  "wcf_unit": "L",
+  "any_cost_fb": false,
+  "any_ctx_fb": false,
+  "any_eco_fb": false
+}

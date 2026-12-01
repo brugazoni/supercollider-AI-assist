@@ -493,7 +493,7 @@ def test_real_kb_dedicated_failsafes_per_use_case():
         assert "WARNING: brackets are unbalanced" not in fixes
 
 
-def test_logfire_service_version_never_spawns_subprocess(monkeypatch):
+def test_service_version_never_spawns_subprocess(monkeypatch):
     """Regression test: LLMClient initialization AND @traceable generate() inside the persistent daemon
     must never spawn `git rev-parse HEAD` or `git describe` via subprocess (which hangs indefinitely
     on Windows when fd 0/1/2 are marked inheritable)."""
@@ -505,7 +505,6 @@ def test_logfire_service_version_never_spawns_subprocess(monkeypatch):
 
     monkeypatch.setattr(subprocess, "check_output", forbid_subprocess)
     monkeypatch.setattr(subprocess, "Popen", forbid_subprocess)
-    monkeypatch.setattr(llm_engine, "_logfire_configured", False)
     monkeypatch.setattr(llm_engine, "_cached_service_version", None)
 
     ver = llm_engine._get_service_version()

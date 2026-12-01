@@ -17863,3 +17863,1787 @@ s.waitForBoot({
 	}).play;
 });
 )
+
+
+// Source: session_2026-11-30_09-36-42
+// MODE: compose
+// THEME: Aumente a densidade da performance.
+(
+// --- [DENSIDADE] INSTRUMENTS ---
+Ndef(\coralMicro, {
+	|freq=1200, amp=0.045, pan=0.0, atk=0.001, rel=0.08, cutoff=5000, t_trig=1|
+	var env, tone, air, sig;
+	env = EnvGen.kr(Env.perc(atk, rel), t_trig);
+	tone = SinOsc.ar(freq) * 0.55;
+	air = WhiteNoise.ar * 0.35;
+	sig = (tone + air).tanh;
+	sig = BPF.ar(sig, cutoff.clip(200, 12000), 0.4);
+	Pan2.ar(sig * env * amp, pan);
+}).play;
+
+Ndef(\granalhaBaixa, {
+	|amp=0.04, baseFreq=40, density=0.4, wobble=0.2, cutoff=300, t_trig=1|
+	var trigger, lfo, grains, floorNoise, sig, centerFreq;
+	// Gate the grain trigger with plain arithmetic (no Select) so only the trigger
+	// reaches GrainSin, and pass the required integer numChannels first.
+	trigger = Impulse.kr((density * 40).max(0.1)) * (t_trig > 0.5);
+	lfo = SinOsc.kr(0.17) * wobble;
+	centerFreq = (baseFreq * (1 + lfo)).max(20);
+	grains = GrainSin.ar(2, trigger, 0.09, centerFreq, 0, 0.45);
+	floorNoise = LPF.ar(WhiteNoise.ar, cutoff.clip(40, 1200)) * 0.18;
+	sig = (grains + floorNoise) * amp;
+	Pan2.ar(sig, 0);
+}).play;
+
+Ndef(\bateriaSopro, {
+	|amp=0.08, freq=90, decay=0.15, pan=0.0, cutoff=1200, t_trig=1|
+	var env, body, breath, sig;
+	env = EnvGen.kr(Env.perc(0.006, decay), t_trig);
+	body = SinOsc.ar(freq * (1 + (SinOsc.kr(0.23) * 0.08))) * 0.7;
+	breath = WhiteNoise.ar * 0.3;
+	sig = (body + breath).tanh;
+	sig = BPF.ar(sig, cutoff.clip(100, 12000), 0.35);
+	Pan2.ar(sig * env * amp, pan);
+}).play;
+
+// --- [DENSIDADE] EFFECTS ---
+Ndef(\coralMicro)[10] = \filter -> { |in| FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1.0, 0.78, 0.22) };
+Ndef(\coralMicro)[11] = \filter -> { |in| CombC.ar(in, 0.18, 0.18, 1.1) };
+Ndef(\coralMicro)[12] = \filter -> { |in|
+	var shp, filt;
+	shp = (in * 1.25).tanh;
+	filt = BPF.ar(shp, 5200.clip(100, 12000), 0.25);
+	filt;
+};
+Ndef(\coralMicro).set(\wet10, 0.2, \wet11, 0, \wet12, 0);
+
+Ndef(\granalhaBaixa)[10] = \filter -> { |in| FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1.0, 0.86, 0.28) };
+Ndef(\granalhaBaixa)[11] = \filter -> { |in| CombC.ar(in, 0.2, 0.2, 1.2) };
+Ndef(\granalhaBaixa)[12] = \filter -> { |in|
+	var shp, filt;
+	shp = (in * 1.6).tanh;
+	filt = LPF.ar(shp, 2400.clip(40, 12000));
+	filt;
+};
+Ndef(\granalhaBaixa).set(\wet10, 0.25, \wet11, 0, \wet12, 0);
+
+Ndef(\bateriaSopro)[10] = \filter -> { |in| FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1.0, 0.7, 0.18) };
+Ndef(\bateriaSopro)[11] = \filter -> { |in| CombC.ar(in, 0.2, 0.2, 1.1) };
+Ndef(\bateriaSopro)[12] = \filter -> { |in|
+	var shp, filt;
+	shp = (in * 1.35).tanh;
+	filt = HPF.ar(shp, 120.clip(40, 12000));
+	filt;
+};
+Ndef(\bateriaSopro).set(\wet10, 0.15, \wet11, 0, \wet12, 0);
+
+Ndef(\fantasiaLeve)[11] = \filter -> { |in| CombC.ar(in, 0.24, 0.24, 1.15) };
+Ndef(\fantasiaLeve)[12] = \filter -> { |in|
+	var shp, filt;
+	shp = (in * 1.2).tanh;
+	filt = LPF.ar(shp, 7000.clip(40, 12000));
+	filt;
+};
+Ndef(\fantasiaLeve).set(\wet10, 0.45, \wet11, 0, \wet12, 0);
+
+Ndef(\kefirBacteria)[11] = \filter -> { |in| CombC.ar(in, 0.22, 0.2, 1.2) };
+Ndef(\kefirBacteria)[12] = \filter -> { |in|
+	var shp, filt;
+	shp = (in * 1.8).tanh;
+	filt = LPF.ar(shp, 1800.clip(40, 12000));
+	filt;
+};
+Ndef(\kefirBacteria).set(\wet10, 0.55, \wet11, 0, \wet12, 0);
+
+Ndef(\kefirLeite)[10] = \filter -> { |in| FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1.0, 0.82, 0.26) };
+Ndef(\kefirLeite)[11] = \filter -> { |in| CombC.ar(in, 0.3, 0.12, 1.15) };
+Ndef(\kefirLeite)[12] = \filter -> { |in|
+	var shp, filt;
+	shp = (in * 1.1).tanh;
+	filt = LPF.ar(shp, 4200.clip(40, 12000));
+	filt;
+};
+Ndef(\kefirLeite).set(\wet10, 0.25, \wet11, 0, \wet12, 0);
+
+Ndef(\kefirLevedura)[11] = \filter -> { |in| CombC.ar(in, 0.22, 0.22, 1.1) };
+Ndef(\kefirLevedura)[12] = \filter -> { |in|
+	var shp, filt;
+	shp = (in * 1.45).tanh;
+	filt = HPF.ar(shp, 900.clip(40, 12000));
+	filt;
+};
+Ndef(\kefirLevedura).set(\wet10, 0.4, \wet11, 0, \wet12, 0);
+
+Ndef(\murmurSombra)[11] = \filter -> { |in| CombC.ar(in, 0.26, 0.26, 1.2) };
+Ndef(\murmurSombra)[12] = \filter -> { |in|
+	var shp, filt;
+	shp = (in * 1.3).tanh;
+	filt = LPF.ar(shp, 3200.clip(40, 12000));
+	filt;
+};
+Ndef(\murmurSombra).set(\wet10, 0.8, \wet11, 0, \wet12, 0);
+
+Ndef(\respostaCoral)[11] = \filter -> { |in| CombC.ar(in, 0.22, 0.22, 1.15) };
+Ndef(\respostaCoral)[12] = \filter -> { |in|
+	var shp, filt;
+	shp = (in * 1.25).tanh;
+	filt = BPF.ar(shp, 3600.clip(100, 12000), 0.3);
+	filt;
+};
+Ndef(\respostaCoral).set(\wet10, 0.6, \wet11, 0, \wet12, 0);
+
+Ndef(\tratoMucosa)[11] = \filter -> { |in| CombC.ar(in, 0.24, 0.24, 1.1) };
+Ndef(\tratoMucosa)[12] = \filter -> { |in|
+	var shp, filt;
+	shp = (in * 1.5).tanh;
+	filt = LPF.ar(shp, 2600.clip(40, 12000));
+	filt;
+};
+Ndef(\tratoMucosa).set(\wet10, 0.35, \wet11, 0, \wet12, 0);
+
+// --- [DENSIDADE] SEQUENCES ---
+Pbindef(\fantasiaLeveSeq,
+	\dur, Pseq([0.25, 0.25, 0.125, 0.5], inf),
+	\scale, Scale.minor,
+	\root, 2,
+	\octave, Pseq([5, 5, 6, 5], inf),
+	\degree, Pseq([[0, 2, 4, 2], [0, 4, 2, 7]], inf),
+	\cutoff, Pseq([7000, 5200, 8200, 6000], inf),
+	\atk, Pseq([0.001, 0.003], inf),
+	\rel, Pseq([0.9, 0.55], inf),
+	\t_trig, 1
+).play;
+Ndef(\fantasiaLeve).quant = 1;
+Ndef(\fantasiaLeve)[1] = \set -> Pbindef(\fantasiaLeveSeq);
+
+Pbindef(\kefirLeveduraSeq,
+	\dur, Pseq([0.125, 0.125, 0.0625, 0.25], inf),
+	\freq, Pseq([1800, 2400, 3000, 2100], inf),
+	\amp, Pseq([0.08, 0.05, 0.1, 0.06], inf),
+	\pan, Pseq([-0.6, 0.6, -0.25, 0.25], inf),
+	\rel, Pseq([0.25, 0.08], inf),
+	\t_trig, 1
+).play;
+Ndef(\kefirLevedura).quant = 1;
+Ndef(\kefirLevedura)[1] = \set -> Pbindef(\kefirLeveduraSeq);
+
+Pbindef(\murmurSombraSeq,
+	\dur, Pseq([1.0, 0.75, 1.25, 0.5], inf),
+	\freq, Pseq([190, 145, 220, 165], inf),
+	\cutoff, Pseq([1100, 600, 1600, 850], inf),
+	\atk, Pseq([0.25, 0.08], inf),
+	\rel, Pseq([2.8, 4.5], inf),
+	\amp, Pseq([0.07, 0.1], inf),
+	\pan, Pseq([0.0, -0.35], inf),
+	\t_trig, 1
+).play;
+Ndef(\murmurSombra).quant = 1;
+Ndef(\murmurSombra)[1] = \set -> Pbindef(\murmurSombraSeq);
+
+Pbindef(\respostaCoralSeq,
+	\dur, Pseq([0.5, 0.25, 0.75, 0.5], inf),
+	\scale, Scale.minor,
+	\root, 0,
+	\degree, Pseq([[0, 3, 2, 4], [0, 4, 3, 2]], inf),
+	\octave, Pseq([3, 4, 3, 3], inf),
+	\cutoff, Pseq([1600, 2400, 1200, 3000], inf),
+	\atk, Pseq([0.08, 0.03], inf),
+	\rel, Pseq([2.2, 3.5], inf),
+	\t_trig, 1
+).play;
+Ndef(\respostaCoral).quant = 1;
+Ndef(\respostaCoral)[1] = \set -> Pbindef(\respostaCoralSeq);
+
+Pbindef(\tratoMucosaSeq,
+	\dur, Pseq([0.25, 0.375, 0.125, 0.5], inf),
+	\freq, Pseq([55, 72, 95, 62], inf),
+	\cutoff, Pseq([480, 900, 1400, 650], inf),
+	\amp, Pseq([0.1, 0.07, 0.05, 0.09], inf),
+	\pan, Pseq([-0.5, 0.5, -0.2, 0.2], inf),
+	\rel, Pseq([1.6, 0.7], inf),
+	\t_trig, 1
+).play;
+Ndef(\tratoMucosa).quant = 1;
+Ndef(\tratoMucosa)[1] = \set -> Pbindef(\tratoMucosaSeq);
+
+Pbindef(\coralMicroSeq,
+	\dur, Pseq([0.125, 0.0625, 0.125, 0.25], inf),
+	\freq, Pseq([1200, 1800, 2400, 1500], inf),
+	\amp, Pseq([0.045, 0.08, 0.04, 0.06], inf),
+	\pan, Pseq([-0.7, 0.7, 0.25, -0.25], inf),
+	\rel, Pseq([0.08, 0.16], inf),
+	\cutoff, Pseq([5000, 2500, 8000, 4000], inf),
+	\atk, Pseq([0.001, 0.004], inf),
+	\t_trig, 1
+).play;
+Ndef(\coralMicro).quant = 1;
+Ndef(\coralMicro)[1] = \set -> Pbindef(\coralMicroSeq);
+
+Pbindef(\bateriaSoproSeq,
+	\dur, Pseq([0.5, 0.25, 0.75, 0.25], inf),
+	\freq, Pseq([90, 160, 120, 75], inf),
+	\amp, Pseq([0.08, 0.13, 0.06, 0.1], inf),
+	\pan, Pseq([-0.4, 0.4, -0.15, 0.15], inf),
+	\decay, Pseq([0.15, 0.5, 0.25], inf),
+	\cutoff, Pseq([1200, 3500, 2200, 900], inf),
+	\t_trig, 1
+).play;
+Ndef(\bateriaSopro).quant = 1;
+Ndef(\bateriaSopro)[1] = \set -> Pbindef(\bateriaSoproSeq);
+
+// --- [DENSIDADE] PERFORMANCE TIMELINE ---
+Tdef(\densidadePerformance, {
+	"A - Trama Base: ostinato em grades sobrepostas".postln;
+	Ndef(\kefirBacteria).fadeTime = 2;
+	Ndef(\kefirBacteria).xset(\amp, 0.055, \baseFreq, 62, \grit, 0.4, \wobble, 0.9);
+	Ndef(\kefirLeite).fadeTime = 3;
+	Ndef(\kefirLeite).xset(\amp, 0.03, \cutoff, 2200, \breath, 0.4);
+	Ndef(\granalhaBaixa).fadeTime = 2;
+	Ndef(\granalhaBaixa).xset(\amp, 0.025, \baseFreq, 40, \density, 0.4, \wobble, 0.2, \cutoff, 300);
+	Pbindef(\fantasiaLeveSeq, \dur, Pseq([0.25, 0.25, 0.125, 0.75], inf));
+	Pbindef(\tratoMucosaSeq, \dur, Pseq([0.25, 0.375, 0.75, 0.25], inf));
+	Pbindef(\coralMicroSeq, \amp, 0.045);
+	Pbindef(\bateriaSoproSeq, \amp, 0.06);
+	8.wait;
+
+	"B - Acúmulo Orgânico: filamentos e microeventos".postln;
+	Pbindef(\fantasiaLeveSeq, \dur, Pseq([0.25, 0.125, 0.25, 0.125], inf));
+	Pbindef(\fantasiaLeveSeq, \rel, Pseq([0.65, 0.4], inf));
+	Pbindef(\kefirLeveduraSeq, \amp, Pseq([0.08, 0.11, 0.06], inf));
+	Pbindef(\coralMicroSeq, \dur, Pseq([0.125, 0.0625, 0.125], inf));
+	Pbindef(\coralMicroSeq, \amp, Pseq([0.045, 0.08, 0.055], inf));
+	Pbindef(\respostaCoralSeq, \octave, Pseq([3, 4, 3, 4], inf));
+	Pbindef(\murmurSombraSeq, \rel, 3.8);
+	Pbindef(\bateriaSoproSeq, \dur, Pseq([0.5, 0.25, 0.5], inf));
+	8.wait;
+
+	"C - Saturação Controlada: seis vozes sobrepostas".postln;
+	Ndef(\kefirBacteria).xset(\amp, 0.075, \grit, 0.65);
+	Ndef(\granalhaBaixa).xset(\amp, 0.055, \density, 0.8);
+	Pbindef(\fantasiaLeveSeq, \dur, 0.125);
+	Pbindef(\tratoMucosaSeq, \dur, Pseq([0.125, 0.25, 0.125, 0.375], inf));
+	Pbindef(\tratoMucosaSeq, \pan, Pseq([-0.7, 0.7, -0.3, 0.3], inf));
+	Pbindef(\kefirLeveduraSeq, \dur, 0.0625);
+	Pbindef(\kefirLeveduraSeq, \amp, 0.05);
+	Pbindef(\coralMicroSeq, \amp, 0.08);
+	Pbindef(\coralMicroSeq, \pan, Pseq([-0.8, 0.8, 0.35, -0.35], inf));
+	Pbindef(\bateriaSoproSeq, \dur, 0.25);
+	Pbindef(\bateriaSoproSeq, \amp, 0.13);
+	Pbindef(\respostaCoralSeq, \dur, 0.25);
+	Pbindef(\respostaCoralSeq, \octave, Pseq([3, 4, 3, 4], inf));
+	Ndef(\murmurSombra).xset(\rel, 4.5, \cutoff, 600, \amp, 0.1);
+	Ndef(\coralMicro).xset(\wet10, 0.2, \wet11, 0.1, \wet12, 0.08);
+	Ndef(\bateriaSopro).xset(\wet10, 0.15, \wet11, 0.15, \wet12, 0.1);
+	8.wait;
+
+	"D - Interrupção de Espectro: solo coral sobre graves".postln;
+	Ndef(\kefirBacteria).xset(\amp, 0.045, \baseFreq, 48);
+	Ndef(\granalhaBaixa).xset(\amp, 0.02, \density, 0.3);
+	Ndef(\murmurSombra).xset(\cutoff, 600, \amp, 0.08);
+	Ndef(\fantasiaLeve).xset(\freq, 1760, \amp, 0.11, \rel, 0.2);
+	Ndef(\fantasiaLeve).xset(\wet10, 0.25);
+	Pbindef(\fantasiaLeveSeq, \degree, Pseq([[0, 7, 4], [0, 11, 7]], inf));
+	Pbindef(\fantasiaLeveSeq, \dur, Pseq([0.5, 0.25, 0.75], inf));
+	Pbindef(\coralMicroSeq, \freq, Pseq([2200, 2600, 1800], inf));
+	Pbindef(\coralMicroSeq, \dur, 0.0625);
+	Pbindef(\respostaCoralSeq, \dur, 0.5);
+	Pbindef(\respostaCoralSeq, \amp, 0.15);
+	Pbindef(\tratoMucosaSeq, \amp, 0.05);
+	Pbindef(\bateriaSoproSeq, \amp, 0.05);
+	Ndef(\murmurSombra).xset(\wet10, 0.9);
+	4.wait;
+
+	"E - Camada Aberta: loop expansível sem cadência".postln;
+	Pbindef(\fantasiaLeveSeq, \dur, Pseq([0.25, 0.125, 0.25, 0.25], inf));
+	Pbindef(\fantasiaLeveSeq, \degree, Pseq([[0, 2, 4, 2], [0, 4, 2, 7]], inf));
+	Pbindef(\tratoMucosaSeq, \dur, Pseq([0.25, 0.375, 0.25], inf));
+	Pbindef(\respostaCoralSeq, \dur, Pseq([0.75, 0.5, 0.75], inf));
+	Pbindef(\coralMicroSeq, \dur, Pseq([0.125, 0.0625, 0.125], inf));
+	Pbindef(\kefirLeveduraSeq, \dur, Pseq([0.125, 0.0625, 0.25], inf));
+	Pbindef(\bateriaSoproSeq, \dur, Pseq([0.5, 0.25, 0.5], inf));
+	Ndef(\kefirBacteria).xset(\amp, 0.06);
+	Ndef(\granalhaBaixa).xset(\amp, 0.04, \density, 0.6);
+	Ndef(\fantasiaLeve).xset(\freq, 880, \amp, 0.1, \rel, 0.9);
+	Ndef(\murmurSombra).xset(\cutoff, 1100, \amp, 0.07);
+	Ndef(\fantasiaLeve).xset(\wet10, 0.45, \wet11, 0, \wet12, 0);
+	Ndef(\kefirBacteria).xset(\wet10, 0.55, \wet11, 0, \wet12, 0);
+	Ndef(\kefirLeite).xset(\wet10, 0.25, \wet11, 0, \wet12, 0);
+	Ndef(\kefirLevedura).xset(\wet10, 0.4, \wet11, 0, \wet12, 0);
+	Ndef(\murmurSombra).xset(\wet10, 0.8, \wet11, 0, \wet12, 0);
+	Ndef(\respostaCoral).xset(\wet10, 0.6, \wet11, 0, \wet12, 0);
+	Ndef(\tratoMucosa).xset(\wet10, 0.35, \wet11, 0, \wet12, 0);
+	Ndef(\coralMicro).xset(\wet10, 0.2, \wet11, 0, \wet12, 0);
+	Ndef(\granalhaBaixa).xset(\wet10, 0.25, \wet11, 0, \wet12, 0);
+	Ndef(\bateriaSopro).xset(\wet10, 0.15, \wet11, 0, \wet12, 0);
+	loop {
+		"Loop aberto:密度 pronta para novas camadas".postln;
+		8.wait;
+	};
+}).play;
+
+// --- [DENSIDADE] LIVE CODING TWEAKS ---
+Ndef(\fantasiaLeve).fadeTime = 2;
+Ndef(\fantasiaLeve).xset(\freq, 1320); // Figura aguda mais articulada.
+// Ndef(\fantasiaLeve).xset(\freq, 880); // Revert to previous state
+Ndef(\fantasiaLeve).xset(\amp, 0.14); // Primeiro plano discreto.
+// Ndef(\fantasiaLeve).xset(\amp, 0.1); // Revert to previous state
+Ndef(\fantasiaLeve).xset(\pan, 0.55); // Deslocamento lateral para a direita.
+// Ndef(\fantasiaLeve).xset(\pan, 0.0); // Revert to previous state
+Ndef(\fantasiaLeve).xset(\freq, 1760, \amp, 0.11, \rel, 0.2); // Cena aguda, seca e prioridade.
+// Ndef(\fantasiaLeve).xset(\freq, 1320, \amp, 0.14, \rel, 0.9); // Revert to previous state
+
+Ndef(\kefirBacteria).fadeTime = 2;
+Ndef(\kefirBacteria).xset(\amp, 0.075); // Fundamental do grave com mais presença.
+// Ndef(\kefirBacteria).xset(\amp, 0.055); // Revert to previous state
+Ndef(\kefirBacteria).xset(\baseFreq, 48); // Transferência da energia para o subgrave.
+// Ndef(\kefirBacteria).xset(\baseFreq, 62); // Revert to previous state
+Ndef(\kefirBacteria).xset(\grit, 0.65); // Granulação mais agressiva.
+// Ndef(\kefirBacteria).xset(\grit, 0.4); // Revert to previous state
+Ndef(\kefirBacteria).xset(\wobble, 1.6); // Irregularidade cíclica mais profunda.
+// Ndef(\kefirBacteria).xset(\wobble, 0.9); // Revert to previous state
+Ndef(\kefirBacteria).xset(\grit, 0.9, \baseFreq, 72, \amp, 0.04); // Textura seca, áspera e deslocada para o médio.
+// Ndef(\kefirBacteria).xset(\grit, 0.65, \baseFreq, 48, \amp, 0.075); // Revert to previous state
+
+Ndef(\kefirLeite).fadeTime = 3;
+Ndef(\kefirLeite).xset(\amp, 0.055); // Cola ambiente mais perceptível.
+// Ndef(\kefirLeite).xset(\amp, 0.03); // Revert to previous state
+Ndef(\kefirLeite).xset(\cutoff, 700); // Escurecimento do leito filtrado.
+// Ndef(\kefirLeite).xset(\cutoff, 2200); // Revert to previous state
+Ndef(\kefirLeite).xset(\breath, 0.85); // Respiração lenta e profunda.
+// Ndef(\kefirLeite).xset(\breath, 0.4); // Revert to previous state
+Ndef(\kefirLeite).xset(\cutoff, 4200, \breath, 0.15, \amp, 0.025); // Véu arejado e luminoso.
+// Ndef(\kefirLeite).xset(\cutoff, 700, \breath, 0.85, \amp, 0.055); // Revert to previous state
+
+Ndef(\kefirLevedura).fadeTime = 1;
+Ndef(\kefirLevedura).xset(\atk, 0.008); // Percussão mais marcada.
+// Ndef(\kefirLevedura).xset(\atk, 0.001); // Revert to previous state
+Ndef(\kefirLevedura).xset(\cutoff, 2800); // Controle de brilho mais fechado.
+// Ndef(\kefirLevedura).xset(\cutoff, 6000); // Revert to previous state
+
+Ndef(\murmurSombra).fadeTime = 3;
+Ndef(\murmurSombra).xset(\rq, 0.85); // Ressonância focal no fundo escuro.
+// Ndef(\murmurSombra).xset(\rq, 0.4); // Revert to previous state
+Ndef(\murmurSombra).xset(\freq, 240, \cutoff, 1800, \rq, 0.2, \amp, 0.06); // Murmúrio mais aberto e distante.
+// Ndef(\murmurSombra).xset(\freq, 190, \cutoff, 1100, \rq, 0.85, \amp, 0.07); // Revert to previous state
+
+Ndef(\respostaCoral).fadeTime = 2;
+Ndef(\respostaCoral).xset(\freq, 330); // Reforço vocal no registro médio.
+// Ndef(\respostaCoral).xset(\freq, 220); // Revert to previous state
+Ndef(\respostaCoral).xset(\amp, 0.15); // Separação clara do fundo.
+// Ndef(\respostaCoral).xset(\amp, 0.11); // Revert to previous state
+Ndef(\respostaCoral).xset(\pan, 0.45); // Diálogo deslocado para a direita.
+// Ndef(\respostaCoral).xset(\pan, 0.0); // Revert to previous state
+Ndef(\respostaCoral).xset(\rq, 0.7); // Timbre vocal mais ressonante.
+// Ndef(\respostaCoral).xset(\rq, 0.35); // Revert to previous state
+Ndef(\respostaCoral).xset(\freq, 440, \cutoff, 2600, \amp, 0.09, \pan, -0.25); // Resposta aguda, clara e oposta.
+// Ndef(\respostaCoral).xset(\freq, 330, \cutoff, 1600, \amp, 0.15, \pan, 0.45); // Revert to previous state
+
+Ndef(\tratoMucosa).fadeTime = 2;
+Ndef(\tratoMucosa).xset(\baseFreq, 72); // Corpo mais presente no grave médio.
+// Ndef(\tratoMucosa).xset(\baseFreq, 55); // Revert to previous state
+Ndef(\tratoMucosa).xset(\atk, 0.015); // Articulação percussiva seca.
+// Ndef(\tratoMucosa).xset(\atk, 0.05); // Revert to previous state
+Ndef(\tratoMucosa).xset(\baseFreq, 46, \cutoff, 320, \amp, 0.09, \rel, 2.4); // Versão profunda e viscosa.
+// Ndef(\tratoMucosa).xset(\baseFreq, 72, \cutoff, 480, \amp, 0.1, \rel, 1.6); // Revert to previous state
+
+Ndef(\granalhaBaixa).fadeTime = 3;
+Ndef(\granalhaBaixa).xset(\amp, 0.08); // Nuvem grave mais presente.
+// Ndef(\granalhaBaixa).xset(\amp, 0.04); // Revert to previous state
+Ndef(\granalhaBaixa).xset(\baseFreq, 70); // Deslocamento da nuvem para cima.
+// Ndef(\granalhaBaixa).xset(\baseFreq, 40); // Revert to previous state
+Ndef(\granalhaBaixa).xset(\density, 0.9); // Adensamento dos grãos.
+// Ndef(\granalhaBaixa).xset(\density, 0.4); // Revert to previous state
+Ndef(\granalhaBaixa).xset(\wobble, 0.8); // Irregularidade granular mais marcada.
+// Ndef(\granalhaBaixa).xset(\wobble, 0.2); // Revert to previous state
+Ndef(\granalhaBaixa).xset(\cutoff, 700); // Abertura controlada do grave.
+// Ndef(\granalhaBaixa).xset(\cutoff, 300); // Revert to previous state
+Ndef(\granalhaBaixa).xset(\t_trig, 0); // Pausa controlada da emissão granular.
+// Ndef(\granalhaBaixa).xset(\t_trig, 1); // Revert to previous state
+Ndef(\granalhaBaixa).xset(\amp, 0.08, \baseFreq, 70, \density, 0.9, \wobble, 0.8, \cutoff, 700); // Saturação granular grave.
+// Ndef(\granalhaBaixa).xset(\amp, 0.04, \baseFreq, 40, \density, 0.4, \wobble, 0.2, \cutoff, 300); // Revert to previous state
+
+// --- [DENSIDADE] SEQUENCE TWEAKS ---
+Pbindef(\fantasiaLeveSeq, \dur, Pseq([0.25, 0.125], inf)); // Alternância entre longa e curta.
+// Pbindef(\fantasiaLeveSeq, \dur, Pseq([0.25, 0.25, 0.125, 0.75], inf)); // Revert to base sequence
+Pbindef(\fantasiaLeveSeq, \scale, Scale.minor); // Intervalos modares sem atrito.
+// Pbindef(\fantasiaLeveSeq, \scale, Scale.minor); // Revert to previous state
+Pbindef(\fantasiaLeveSeq, \root, 4); // Transposição para outra fundamental.
+// Pbindef(\fantasiaLeveSeq, \root, 2); // Revert to previous state
+Pbindef(\fantasiaLeveSeq, \octave, Pseq([5, 6, 5, 7], inf)); // Saltos curtos de oitava.
+// Pbindef(\fantasiaLeveSeq, \octave, Pseq([5, 5, 6, 5], inf)); // Revert to previous state
+Pbindef(\fantasiaLeveSeq, \degree, Pseq([[0, 4, 2, 4], [0, 7, 2, 5]], inf)); // Graus mais espaçados e simétricos.
+// Pbindef(\fantasiaLeveSeq, \degree, Pseq([[0, 2, 4, 2], [0, 4, 2, 7]], inf)); // Revert to previous state
+Pbindef(\fantasiaLeveSeq, \cutoff, Pseq([3500, 7000, 4800, 8200], inf)); // Abertura e fechamento seletivos.
+// Pbindef(\fantasiaLeveSeq, \cutoff, Pseq([7000, 5200, 8200, 6000], inf)); // Revert to previous state
+Pbindef(\fantasiaLeveSeq, \atk, Pseq([0.006, 0.008], inf)); // Ataques mais audíveis.
+// Pbindef(\fantasiaLeveSeq, \atk, Pseq([0.001, 0.003], inf)); // Revert to previous state
+Pbindef(\fantasiaLeveSeq, \rel, 0.25); // Cauda curta para figura filiforme.
+// Pbindef(\fantasiaLeveSeq, \rel, Pseq([0.9, 0.55], inf)); // Revert to previous state
+Pbindef(\fantasiaLeveSeq, \t_trig, 0); // Retenção sem novos disparos.
+// Pbindef(\fantasiaLeveSeq, \t_trig, 1); // Revert to previous state
+
+Pbindef(\kefirLeveduraSeq, \dur, 0.0625); // Subdivisão contínua de colcheias.
+// Pbindef(\kefirLeveduraSeq, \dur, Pseq([0.125, 0.125, 0.0625, 0.25], inf)); // Revert to previous state
+Pbindef(\kefirLeveduraSeq, \freq, Pseq([2400, 3000, 1800, 3600], inf)); // Camada aguda em movimento.
+// Pbindef(\kefirLeveduraSeq, \freq, Pseq([1800, 2400, 3000, 2100], inf)); // Revert to previous state
+Pbindef(\kefirLeveduraSeq, \amp, Pseq([0.05, 0.12, 0.07], inf)); // Relevo variável sem dominar a mistura.
+// Pbindef(\kefirLeveduraSeq, \amp, Pseq([0.08, 0.05, 0.1, 0.06], inf)); // Revert to previous state
+Pbindef(\kefirLeveduraSeq, \pan, Pwhite(-0.8, 0.8, inf)); // Distribuição ampla dos ataques.
+// Pbindef(\kefirLeveduraSeq, \pan, Pseq([-0.6, 0.6, -0.25, 0.25], inf)); // Revert to previous state
+Pbindef(\kefirLeveduraSeq, \rel, 0.05); // PontosPer色谱 compactos e secos.
+// Pbindef(\kefirLeveduraSeq, \rel, Pseq([0.25, 0.08], inf)); // Revert to previous state
+Pbindef(\kefirLeveduraSeq, \t_trig, 0); // Retenção de um evento granular.
+// Pbindef(\kefirLeveduraSeq, \t_trig, 1); // Revert to previous state
+
+Pbindef(\murmurSombraSeq, \dur, 0.5); // Massa dividida em frases mais curtas.
+// Pbindef(\murmurSombraSeq, \dur, Pseq([1.0, 0.75, 1.25, 0.5], inf)); // Revert to previous state
+Pbindef(\murmurSombraSeq, \freq, Pseq([110, 190, 145, 220], inf)); // Escurecimento da fundamental.
+// Pbindef(\murmurSombraSeq, \freq, Pseq([190, 145, 220, 165], inf)); // Revert to previous state
+Pbindef(\murmurSombraSeq, \cutoff, 2000); // Abertura temporal do murmúrio.
+// Pbindef(\murmurSombraSeq, \cutoff, Pseq([1100, 600, 1600, 850], inf)); // Revert to previous state
+Pbindef(\murmurSombraSeq, \atk, 0.5); // Entradas lentas e contemplativas.
+// Pbindef(\murmurSombraSeq, \atk, Pseq([0.25, 0.08], inf)); // Revert to previous state
+Pbindef(\murmurSombraSeq, \rel, 1.2); // Cauda compacta para maior articulação.
+// Pbindef(\murmurSombraSeq, \rel, Pseq([2.8, 4.5], inf)); // Revert to previous state
+Pbindef(\murmurSombraSeq, \amp, 0.12); // Elevação do fundo escuro.
+// Pbindef(\murmurSombraSeq, \amp, Pseq([0.07, 0.1], inf)); // Revert to previous state
+Pbindef(\murmurSombraSeq, \pan, Pseq([-0.4, 0.4], inf)); // Contraste estéreo na massa.
+// Pbindef(\murmurSombraSeq, \pan, Pseq([0.0, -0.35], inf)); // Revert to previous state
+Pbindef(\murmurSombraSeq, \t_trig, 0); // Hold de sustentação.
+// Pbindef(\murmurSombraSeq, \t_trig, 1); // Revert to previous state
+
+Pbindef(\respostaCoralSeq, \dur, 0.25); // Dobramento rítmico da resposta.
+// Pbindef(\respostaCoralSeq, \dur, Pseq([0.5, 0.25, 0.75, 0.5], inf)); // Revert to previous state
+Pbindef(\respostaCoralSeq, \scale, Scale.minor); // Base modal coesa e concreta.
+// Pbindef(\respostaCoralSeq, \scale, Scale.minor); // Revert to previous state
+Pbindef(\respostaCoralSeq, \root, 2); // Transposição modal da voz.
+// Pbindef(\respostaCoralSeq, \root, 0); // Revert to previous state
+Pbindef(\respostaCoralSeq, \degree, Pseq([[0, 3, 5, 3], [0, 1, 4, 2]], inf)); // Graus alternando consonância e tensão.
+// Pbindef(\respostaCoralSeq, \degree, Pseq([[0, 3, 2, 4], [0, 4, 3, 2]], inf)); // Revert to previous state
+Pbindef(\respostaCoralSeq, \octave, Pseq([3, 4, 3, 5], inf)); // Dobramento de oitava.
+// Pbindef(\respostaCoralSeq, \octave, Pseq([3, 4, 3, 3], inf)); // Revert to previous state
+Pbindef(\respostaCoralSeq, \cutoff, 3000); // Definição vocal mais presente.
+// Pbindef(\respostaCoralSeq, \cutoff, Pseq([1600, 2400, 1200, 3000], inf)); // Revert to previous state
+Pbindef(\respostaCoralSeq, \atk, 0.02); // Resposta mais rápida.
+// Pbindef(\respostaCoralSeq, \atk, Pseq([0.08, 0.03], inf)); // Revert to previous state
+Pbindef(\respostaCoralSeq, \rel, 1.0); // Articulação mais seca.
+// Pbindef(\respostaCoralSeq, \rel, Pseq([2.2, 3.5], inf)); // Revert to previous state
+Pbindef(\respostaCoralSeq, \t_trig, 0); // Retenção da nota como drone.
+// Pbindef(\respostaCoralSeq, \t_trig, 1); // Revert to previous state
+
+Pbindef(\tratoMucosaSeq, \dur, 0.125); // Resolução rítmica da camada média.
+// Pbindef(\tratoMucosaSeq, \dur, Pseq([0.25, 0.375, 0.125, 0.5], inf)); // Revert to previous state
+Pbindef(\tratoMucosaSeq, \freq, Pseq([95, 72, 55, 120], inf)); // Corpo mais presente e mobile.
+// Pbindef(\tratoMucosaSeq, \freq, Pseq([55, 72, 95, 62], inf)); // Revert to previous state
+Pbindef(\tratoMucosaSeq, \cutoff, 1400); // Increase de articulation.
+// Pbindef(\tratoMucosaSeq, \cutoff, Pseq([480, 900, 1400, 650], inf)); // Revert to previous state
+Pbindef(\tratoMucosaSeq, \amp, 0.05); // Voz de apoio abaixo do primeiro plano.
+// Pbindef(\tratoMucosaSeq, \amp, Pseq([0.1, 0.07, 0.05, 0.09], inf)); // Revert to previous state
+Pbindef(\tratoMucosaSeq, \pan, Pwhite(-0.7, 0.7, inf)); // Alternância larga para separar ataques.
+// Pbindef(\tratoMucosaSeq, \pan, Pseq([-0.5, 0.5, -0.2, 0.2], inf)); // Revert to previous state
+Pbindef(\tratoMucosaSeq, \rel, 0.35); // Percussão curta e seca.
+// Pbindef(\tratoMucosaSeq, \rel, Pseq([1.6, 0.7], inf)); // Revert to previous state
+Pbindef(\tratoMucosaSeq, \t_trig, 0); // Retenção de um frame.
+// Pbindef(\tratoMucosaSeq, \t_trig, 1); // Revert to previous state
+
+Pbindef(\coralMicroSeq, \dur, 0.0625); // Filigrana em semicolcheias.
+// Pbindef(\coralMicroSeq, \dur, Pseq([0.125, 0.0625, 0.125, 0.25], inf)); // Revert to previous state
+Pbindef(\coralMicroSeq, \freq, Pseq([[1200, 1800], [2400, 1500]], inf)); // Alternância entre duas regiões agudas.
+// Pbindef(\coralMicroSeq, \freq, Pseq([1200, 1800, 2400, 1500], inf)); // Revert to previous state
+Pbindef(\coralMicroSeq, \amp, Pseq([0.045, 0.08, 0.06, 0.04], inf)); // Pequenos acentos na filigrana.
+// Pbindef(\coralMicroSeq, \amp, Pseq([0.045, 0.08, 0.04, 0.06], inf)); // Revert to previous state
+Pbindef(\coralMicroSeq, \pan, Pseq([-0.8, 0.8, 0.4, -0.4], inf)); // Zigue-zague amplo entre os extremos.
+// Pbindef(\coralMicroSeq, \pan, Pseq([-0.7, 0.7, 0.25, -0.25], inf)); // Revert to previous state
+Pbindef(\coralMicroSeq, \rel, 0.16); // Cauda granular expandida.
+// Pbindef(\coralMicroSeq, \rel, Pseq([0.08, 0.16], inf)); // Revert to previous state
+Pbindef(\coralMicroSeq, \cutoff, Pseq([2000, 8000, 3500, 6000], inf)); // Variação ampla de brilho.
+// Pbindef(\coralMicroSeq, \cutoff, Pseq([5000, 2500, 8000, 4000], inf)); // Revert to previous state
+Pbindef(\coralMicroSeq, \atk, 0.006); // Articulação granular mais visível.
+// Pbindef(\coralMicroSeq, \atk, Pseq([0.001, 0.004], inf)); // Revert to previous state
+Pbindef(\coralMicroSeq, \t_trig, 0); // Pausas controladas.
+// Pbindef(\coralMicroSeq, \t_trig, 1); // Revert to previous state
+
+Pbindef(\bateriaSoproSeq, \dur, 0.25); // Pulso percussivo mais ativo.
+// Pbindef(\bateriaSoproSeq, \dur, Pseq([0.5, 0.25, 0.75, 0.25], inf)); // Revert to previous state
+Pbindef(\bateriaSoproSeq, \freq, Pseq([160, 90, 220, 120], inf)); // Percussão deslocada no registro.
+// Pbindef(\bateriaSoproSeq, \freq, Pseq([90, 160, 120, 75], inf)); // Revert to previous state
+Pbindef(\bateriaSoproSeq, \amp, 0.13); // Hierarquia percussiva mais presente.
+// Pbindef(\bateriaSoproSeq, \amp, Pseq([0.08, 0.13, 0.06, 0.1], inf)); // Revert to previous state
+Pbindef(\bateriaSoproSeq, \pan, Pseq([-0.4, 0.4], inf)); // Alternância lateral dos impactos.
+// Pbindef(\bateriaSoproSeq, \pan, Pseq([-0.4, 0.4, -0.15, 0.15], inf)); // Revert to previous state
+Pbindef(\bateriaSoproSeq, \decay, 0.5); // Ressonância orgânica mais longa.
+// Pbindef(\bateriaSoproSeq, \decay, Pseq([0.15, 0.5, 0.25], inf)); // Revert to previous state
+Pbindef(\bateriaSoproSeq, \cutoff, 3500); // Som de sopro mais arejado.
+// Pbindef(\bateriaSoproSeq, \cutoff, Pseq([1200, 3500, 2200, 900], inf)); // Revert to previous state
+Pbindef(\bateriaSoproSeq, \t_trig, 0); // Retenção de um impacto.
+// Pbindef(\bateriaSoproSeq, \t_trig, 1); // Revert to previous state
+
+// --- [DENSIDADE] EFFECT TWEAKS ---
+Ndef(\fantasiaLeve).xset(\wet10, 0.35); // Menos neblina e mais definição.
+// Ndef(\fantasiaLeve).xset(\wet10, 0.45); // Revert to previous state
+Ndef(\fantasiaLeve).xset(\wet11, 0.22); // Eco curto adaptado ao pulso.
+// Ndef(\fantasiaLeve).xset(\wet11, 0); // Revert to previous state
+Ndef(\fantasiaLeve).xset(\wet12, 0.15); // Pequena distorção nos ataques.
+// Ndef(\fantasiaLeve).xset(\wet12, 0); // Revert to previous state
+Ndef(\fantasiaLeve).xset(\wet10, 0.6, \wet11, 0.3, \wet12, 0.1); // Cena etérea com eco rítmico.
+// Ndef(\fantasiaLeve).xset(\wet10, 0.35, \wet11, 0.22, \wet12, 0.15); // Revert to previous state
+Ndef(\fantasiaLeve).xset(\wet10, 0, \wet11, 0, \wet12, 0); // Retorno ao sinal completamente seco.
+// Ndef(\fantasiaLeve).xset(\wet10, 0.6, \wet11, 0.3, \wet12, 0.1); // Revert to previous state
+
+Ndef(\kefirBacteria).xset(\wet10, 0.8); // Expansão espacial do grave.
+// Ndef(\kefirBacteria).xset(\wet10, 0.55); // Revert to previous state
+Ndef(\kefirBacteria).xset(\wet11, 0.12); // Reflexões profundas discretas.
+// Ndef(\kefirBacteria).xset(\wet11, 0); // Revert to previous state
+Ndef(\kefirBacteria).xset(\wet12, 0.35); // Textura grave mais suja.
+// Ndef(\kefirBacteria).xset(\wet12, 0); // Revert to previous state
+Ndef(\kefirBacteria).xset(\wet10, 0.65, \wet11, 0.08, \wet12, 0.25); // Cena suja com cauda profunda.
+// Ndef(\kefirBacteria).xset(\wet10, 0.8, \wet11, 0.12, \wet12, 0.35); // Revert to previous state
+Ndef(\kefirBacteria).xset(\wet10, 0, \wet11, 0, \wet12, 0); // Retorno ao sinal completamente seco.
+// Ndef(\kefirBacteria).xset(\wet10, 0.65, \wet11, 0.08, \wet12, 0.25); // Revert to previous state
+
+Ndef(\kefirLeite).xset(\wet10, 0.5); // Cama espacial mais perceptível.
+// Ndef(\kefirLeite).xset(\wet10, 0.25); // Revert to previous state
+Ndef(\kefirLeite).xset(\wet11, 0.15); // Movimento lento por delay.
+// Ndef(\kefirLeite).xset(\wet11, 0); // Revert to previous state
+Ndef(\kefirLeite).xset(\wet12, 0.05); // Quase imperceptível distorção.
+// Ndef(\kefirLeite).xset(\wet12, 0); // Revert to previous state
+Ndef(\kefirLeite).xset(\wet10, 0.35, \wet11, 0, \wet12, 0); // Véu limpo emmove.
+// Ndef(\kefirLeite).xset(\wet10, 0.5, \wet11, 0.15, \wet12, 0.05); // Revert to previous state
+Ndef(\kefirLeite).xset(\wet10, 0, \wet11, 0, \wet12, 0); // Retorno ao sinal completamente seco.
+// Ndef(\kefirLeite).xset(\wet10, 0.35, \wet11, 0, \wet12, 0); // Revert to previous state
+
+Ndef(\kefirLevedura).xset(\wet10, 0.3); // Mais definição no filamento agudo.
+// Ndef(\kefirLevedura).xset(\wet10, 0.4); // Revert to previous state
+Ndef(\kefirLevedura).xset(\wet11, 0.18); // Micro-eco sobre ataques.
+// Ndef(\kefirLevedura).xset(\wet11, 0); // Revert to previous state
+Ndef(\kefirLevedura).xset(\wet12, 0.2); // Borda granular mais áspera.
+// Ndef(\kefirLevedura).xset(\wet12, 0); // Revert to previous state
+Ndef(\kefirLevedura).xset(\wet10, 0.45, \wet11, 0.22, \wet12, 0); // Cena granular clara com eco.
+// Ndef(\kefirLevedura).xset(\wet10, 0.3, \wet11, 0.18, \wet12, 0.2); // Revert to previous state
+Ndef(\kefirLevedura).xset(\wet10, 0, \wet11, 0, \wet12, 0); // Retorno ao sinal completamente seco.
+// Ndef(\kefirLevedura).xset(\wet10, 0.45, \wet11, 0.22, \wet12, 0); // Revert to previous state
+
+Ndef(\murmurSombra).xset(\wet10, 0.9); // Maior distância espacial.
+// Ndef(\murmurSombra).xset(\wet10, 0.8); // Revert to previous state
+Ndef(\murmurSombra).xset(\wet11, 0.25); // Cauda duplicada.
+// Ndef(\murmurSombra).xset(\wet11, 0); // Revert to previous state
+Ndef(\murmurSombra).xset(\wet12, 0.1); // Escurecimento discreto.
+// Ndef(\murmurSombra).xset(\wet12, 0); // Revert to previous state
+Ndef(\murmurSombra).xset(\wet10, 0.85, \wet11, 0.18, \wet12, 0.08); // Cena profunda com reverberação dominante.
+// Ndef(\murmurSombra).xset(\wet10, 0.9, \wet11, 0.25, \wet12, 0.1); // Revert to previous state
+Ndef(\murmurSombra).xset(\wet10, 0, \wet11, 0, \wet12, 0); // Retorno ao sinal completamente seco.
+// Ndef(\murmurSombra).xset(\wet10, 0.85, \wet11, 0.18, \wet12, 0.08); // Revert to previous state
+
+Ndef(\respostaCoral).xset(\wet10, 0.85); // Resposta mais distante.
+// Ndef(\respostaCoral).xset(\wet10, 0.6); // Revert to previous state
+Ndef(\respostaCoral).xset(\wet11, 0.2); // Eco vocal.
+// Ndef(\respostaCoral).xset(\wet11, 0); // Revert to previous state
+Ndef(\respostaCoral).xset(\wet12, 0.12); // Ressonância adicional.
+// Ndef(\respostaCoral).xset(\wet12, 0); // Revert to previous state
+Ndef(\respostaCoral).xset(\wet10, 0.6, \wet11, 0.25, \wet12, 0); // Cena vocal clara com eco.
+// Ndef(\respostaCoral).xset(\wet10, 0.85, \wet11, 0.2, \wet12, 0.12); // Revert to previous state
+Ndef(\respostaCoral).xset(\wet10, 0, \wet11, 0, \wet12, 0); // Retorno ao sinal completamente seco.
+// Ndef(\respostaCoral).xset(\wet10, 0.6, \wet11, 0.25, \wet12, 0); // Revert to previous state
+
+Ndef(\tratoMucosa).xset(\wet10, 0.25); // Transient mais definido.
+// Ndef(\tratoMucosa).xset(\wet10, 0.35); // Revert to previous state
+Ndef(\tratoMucosa).xset(\wet11, 0.28); // Eco percussivo.
+// Ndef(\tratoMucosa).xset(\wet11, 0); // Revert to previous state
+Ndef(\tratoMucosa).xset(\wet12, 0.2); // Pequena aspereza.
+// Ndef(\tratoMucosa).xset(\wet12, 0); // Revert to previous state
+Ndef(\tratoMucosa).xset(\wet10, 0.4, \wet11, 0.3, \wet12, 0.12); // Cena percussiva larga e úmida.
+// Ndef(\tratoMucosa).xset(\wet10, 0.25, \wet11, 0.28, \wet12, 0.2); // Revert to previous state
+Ndef(\tratoMucosa).xset(\wet10, 0, \wet11, 0, \wet12, 0); // Retorno ao sinal completamente seco.
+// Ndef(\tratoMucosa).xset(\wet10, 0.4, \wet11, 0.3, \wet12, 0.12); // Revert to previous state
+
+Ndef(\coralMicro).xset(\wet10, 0.35); // Microeventos com cauda.
+// Ndef(\coralMicro).xset(\wet10, 0.2); // Revert to previous state
+Ndef(\coralMicro).xset(\wet11, 0.1); // Reflexões mínimas.
+// Ndef(\coralMicro).xset(\wet11, 0); // Revert to previous state
+Ndef(\coralMicro).xset(\wet12, 0.08); // Granulação de borda.
+// Ndef(\coralMicro).xset(\wet12, 0); // Revert to previous state
+Ndef(\coralMicro).xset(\wet10, 0.2, \wet11, 0.08, \wet12, 0); // Cena de filigrana limpa.
+// Ndef(\coralMicro).xset(\wet10, 0.35, \wet11, 0.1, \wet12, 0.08); // Revert to previous state
+Ndef(\coralMicro).xset(\wet10, 0, \wet11, 0, \wet12, 0); // Retorno ao sinal completamente seco.
+// Ndef(\coralMicro).xset(\wet10, 0.2, \wet11, 0.08, \wet12, 0); // Revert to previous state
+
+Ndef(\granalhaBaixa).xset(\wet10, 0.4); // Cauda nebulosa da nuvem.
+// Ndef(\granalhaBaixa).xset(\wet10, 0.25); // Revert to previous state
+Ndef(\granalhaBaixa).xset(\wet11, 0.15); // Repetição granular.
+// Ndef(\granalhaBaixa).xset(\wet11, 0); // Revert to previous state
+Ndef(\granalhaBaixa).xset(\wet12, 0.3); // Compressão agressiva da textura.
+// Ndef(\granalhaBaixa).xset(\wet12, 0); // Revert to previous state
+Ndef(\granalhaBaixa).xset(\wet10, 0.25, \wet11, 0.12, \wet12, 0.2); // Cena de nuvem suja.
+// Ndef(\granalhaBaixa).xset(\wet10, 0.4, \wet11, 0.15, \wet12, 0.3); // Revert to previous state
+Ndef(\granalhaBaixa).xset(\wet10, 0, \wet11, 0, \wet12, 0); // Retorno ao sinal completamente seco.
+// Ndef(\granalhaBaixa).xset(\wet10, 0.25, \wet11, 0.12, \wet12, 0.2); // Revert to previous state
+
+Ndef(\bateriaSopro).xset(\wet10, 0.25); // Cauda curta orgânica.
+// Ndef(\bateriaSopro).xset(\wet10, 0.15); // Revert to previous state
+Ndef(\bateriaSopro).xset(\wet11, 0.15); // Eco de percussão.
+// Ndef(\bateriaSopro).xset(\wet11, 0); // Revert to previous state
+Ndef(\bateriaSopro).xset(\wet12, 0.1); // Leve saturação.
+// Ndef(\bateriaSopro).xset(\wet12, 0); // Revert to previous state
+Ndef(\bateriaSopro).xset(\wet10, 0.15, \wet11, 0.18, \wet12, 0.05); // Cena de sopro com eco.
+// Ndef(\bateriaSopro).xset(\wet10, 0.25, \wet11, 0.15, \wet12, 0.1); // Revert to previous state
+Ndef(\bateriaSopro).xset(\wet10, 0, \wet11, 0, \wet12, 0); // Retorno ao sinal completamente seco.
+// Ndef(\bateriaSopro).xset(\wet10, 0.15, \wet11, 0.18, \wet12, 0.05); // Revert to previous state
+
+// --- [DENSIDADE] SCENES ---
+Pbindef(\fantasiaLeveSeq, \dur, 0.125);
+Pbindef(\tratoMucosaSeq, \dur, 0.375);
+Pbindef(\kefirLeveduraSeq, \amp, 0.08);
+Pbindef(\coralMicroSeq, \dur, 0.0625);
+Ndef(\fantasiaLeve).xset(\wet10, 0.35);
+Ndef(\tratoMucosa).xset(\wet10, 0.4);
+// Revert scene: Pbindef(\fantasiaLeveSeq, \dur, 0.25); Pbindef(\tratoMucosaSeq, \dur, 0.375); Pbindef(\kefirLeveduraSeq, \amp, 0.08); Pbindef(\coralMicroSeq, \dur, 0.125); Ndef(\fantasiaLeve).xset(\wet10, 0.45); Ndef(\tratoMucosa).xset(\wet10, 0.35);
+
+Ndef(\kefirBacteria).xset(\amp, 0.075, \grit, 0.65);
+Pbindef(\coralMicroSeq, \amp, 0.08);
+Pbindef(\bateriaSoproSeq, \dur, 0.25);
+Pbindef(\respostaCoralSeq, \octave, Pseq([3, 4], inf));
+Ndef(\coralMicro).xset(\wet12, 0.08);
+Ndef(\bateriaSopro).xset(\wet12, 0.1);
+// Revert scene: Ndef(\kefirBacteria).xset(\amp, 0.055, \grit, 0.4); Pbindef(\coralMicroSeq, \amp, 0.045); Pbindef(\bateriaSoproSeq, \dur, 0.5); Pbindef(\respostaCoralSeq, \octave, Pseq([3, 4, 3, 3], inf)); Ndef(\coralMicro).xset(\wet12, 0); Ndef(\bateriaSopro).xset(\wet12, 0);
+
+Ndef(\murmurSombra).xset(\cutoff, 600);
+Ndef(\fantasiaLeve).xset(\freq, 1760);
+Pbindef(\fantasiaLeveSeq, \degree, Pseq([[0, 7, 4]], inf));
+Pbindef(\coralMicroSeq, \freq, Pseq([2200, 2600], inf));
+Ndef(\murmurSombra).xset(\wet10, 0.9);
+Ndef(\fantasiaLeve).xset(\wet10, 0.25);
+// Revert scene: Ndef(\murmurSombra).xset(\cutoff, 1100); Ndef(\fantasiaLeve).xset(\freq, 880); Pbindef(\fantasiaLeveSeq, \degree, Pseq([[0, 2, 4, 2], [0, 4, 2, 7]], inf)); Pbindef(\coralMicroSeq, \freq, Pseq([1200, 1800, 2400, 1500], inf)); Ndef(\murmurSombra).xset(\wet10, 0.8); Ndef(\fantasiaLeve).xset(\wet10, 0.45);
+
+Pbindef(\tratoMucosaSeq, \dur, 0.125);
+Pbindef(\respostaCoralSeq, \dur, 0.25);
+Pbindef(\kefirLeveduraSeq, \dur, 0.0625);
+Ndef(\granalhaBaixa).xset(\density, 0.8);
+Ndef(\tratoMucosa).xset(\wet11, 0.3);
+Ndef(\kefirLevedura).xset(\wet11, 0.18);
+// Revert scene: Pbindef(\tratoMucosaSeq, \dur, 0.25); Pbindef(\respostaCoralSeq, \dur, 0.5); Pbindef(\kefirLeveduraSeq, \dur, 0.125); Ndef(\granalhaBaixa).xset(\density, 0.4); Ndef(\tratoMucosa).xset(\wet11, 0); Ndef(\kefirLevedura).xset(\wet11, 0);
+
+// --- [DENSIDADE] OPEN LOOP ---
+Pbindef(\fantasiaLeveSeq, \dur, Pseq([0.25, 0.125, 0.25, 0.25], inf));
+Pbindef(\tratoMucosaSeq, \dur, Pseq([0.25, 0.375, 0.25], inf));
+Pbindef(\respostaCoralSeq, \dur, Pseq([0.75, 0.5, 0.75], inf));
+Pbindef(\coralMicroSeq, \dur, Pseq([0.125, 0.0625, 0.125], inf));
+Ndef(\kefirBacteria).xset(\amp, 0.06);
+Ndef(\granalhaBaixa).xset(\amp, 0.04, \density, 0.6, \t_trig, 1);
+Ndef(\fantasiaLeve).xset(\freq, 880, \amp, 0.1, \rel, 0.9, \wet10, 0.45, \wet11, 0, \wet12, 0);
+Ndef(\kefirBacteria).xset(\wet10, 0.55, \wet11, 0, \wet12, 0);
+Ndef(\kefirLeite).xset(\amp, 0.03, \cutoff, 2200, \breath, 0.4, \wet10, 0.25, \wet11, 0, \wet12, 0);
+Ndef(\kefirLevedura).xset(\atk, 0.001, \cutoff, 6000, \wet10, 0.4, \wet11, 0, \wet12, 0);
+Ndef(\murmurSombra).xset(\rq, 0.4, \cutoff, 1100, \amp, 0.07, \wet10, 0.8, \wet11, 0, \wet12, 0);
+Ndef(\respostaCoral).xset(\freq, 220, \amp, 0.11, \pan, 0.0, \rq, 0.35, \wet10, 0.6, \wet11, 0, \wet12, 0);
+Ndef(\tratoMucosa).xset(\baseFreq, 55, \atk, 0.05, \wet10, 0.35, \wet11, 0, \wet12, 0);
+Ndef(\coralMicro).xset(\wet10, 0.2, \wet11, 0, \wet12, 0);
+Ndef(\granalhaBaixa).xset(\wet10, 0.25, \wet11, 0, \wet12, 0);
+Ndef(\bateriaSopro).xset(\wet10, 0.15, \wet11, 0, \wet12, 0);
+)
+
+
+// Source: session_2026-11-30_09-36-42
+// MODE: compose
+// THEME: Imediatamente depois do lançamento do estúdio. Júli Gargari.
+(
+// --- [IMEDIATAMENTE DEPOIS DO LANÇAMENTO DO ESTÚDIO] INSTRUMENTS ---
+(
+Ndef(\bateriaSopro).fadeTime = 2;
+Ndef(\coralMicro).fadeTime = 2;
+Ndef(\fantasiaLeve).fadeTime = 3;
+Ndef(\granalhaBaixa).fadeTime = 4;
+Ndef(\kefirBacteria).fadeTime = 4;
+Ndef(\kefirLeite).fadeTime = 5;
+Ndef(\kefirLevedura).fadeTime = 2;
+Ndef(\murmurSombra).fadeTime = 5;
+Ndef(\respostaCoral).fadeTime = 4;
+Ndef(\tratoMucosa).fadeTime = 4;
+
+Ndef(\granalhaBaixa).xset(\amp, 0.04, \baseFreq, 70, \density, 0.6, \wobble, 0.8, \cutoff, 700, \t_trig, 1);
+Ndef(\kefirBacteria).xset(\amp, 0.06, \baseFreq, 72, \grit, 0.65, \wobble, 1.6);
+Ndef(\kefirLeite).xset(\amp, 0.03, \cutoff, 2200, \breath, 0.4);
+Ndef(\fantasiaLeve).xset(\freq, 880, \amp, 0.1, \pan, 0.55);
+Ndef(\kefirLevedura).xset(\atk, 0.001, \cutoff, 6000);
+Ndef(\respostaCoral).xset(\freq, 220, \amp, 0.11, \pan, 0, \rq, 0.35);
+Ndef(\tratoMucosa).xset(\baseFreq, 55, \atk, 0.05);
+); // ";" separa os blocos internos dentro do parêntese de topo
+
+// --- [IMEDIATAMENTE DEPOIS DO LANÇAMENTO DO ESTÚDIO] EFFECTS ---
+(
+Ndef(\bateriaSopro).set(\wet10, 0.15, \wet11, 0, \wet12, 0);
+Ndef(\coralMicro).set(\wet10, 0.2, \wet11, 0, \wet12, 0);
+Ndef(\fantasiaLeve).set(\wet10, 0.45, \wet11, 0, \wet12, 0);
+Ndef(\granalhaBaixa).set(\wet10, 0.25, \wet11, 0, \wet12, 0);
+Ndef(\kefirBacteria).set(\wet10, 0.55, \wet11, 0, \wet12, 0);
+Ndef(\kefirLeite).set(\wet10, 0.25, \wet11, 0, \wet12, 0);
+Ndef(\kefirLevedura).set(\wet10, 0.4, \wet11, 0, \wet12, 0);
+Ndef(\murmurSombra).set(\wet10, 0.8, \wet11, 0, \wet12, 0);
+Ndef(\respostaCoral).set(\wet10, 0.6, \wet11, 0, \wet12, 0);
+Ndef(\tratoMucosa).set(\wet10, 0.35, \wet11, 0, \wet12, 0);
+); // ";" separa os blocos internos dentro do parêntese de topo
+
+// --- [IMEDIATAMENTE DEPOIS DO LANÇAMENTO DO ESTÚDIO] SEQUENCES ---
+(
+Pbindef(\respostaCoralSeq,
+	\dur, Pn(Pseq([0.75, 0.5, 0.75, 0.25, 1], inf), inf),
+	\freq, Pn(Pseq([220, 261.63, 329.63, 293.66, 246.94, 220, 196, 220], inf), inf),
+	\amp, 0.11,
+	\pan, Pn(Pseq([0, 0.12, -0.08, 0.06, 0], inf), inf),
+	\cutoff, 2600,
+	\atk, 0.08,
+	\rel, 2.2,
+	\scale, [0, 2, 4, 7, 9],
+	\root, -5,
+	\degree, Pn(Pseq([0, 2, 4, 3, 1], inf), inf),
+	\octave, 4,
+	\t_trig, 1
+);
+
+Pbindef(\murmurSombraSeq,
+	\dur, 1.5,
+	\freq, Pn(Pseq([240, 207.65, 185, 220], inf), inf),
+	\cutoff, 1100,
+	\atk, 0.25,
+	\rel, 4.5,
+	\amp, 0.07,
+	\pan, Pn(Pseq([0, -0.18, 0.22, 0], inf), inf),
+	\t_trig, 1
+);
+
+Pbindef(\bateriaSoproSeq,
+	\dur, Pn(Pseq([0.06, Rest(0.12), 0.1, Rest(0.25), 0.18, Rest(0.08), 0.07], inf), inf),
+	\freq, Pn(Pseq([90, 65, 110, 78], inf), inf),
+	\amp, 0.08,
+	\pan, Pn(Pseq([-0.45, 0.45, -0.2, 0.3], inf), inf),
+	\decay, 0.15,
+	\cutoff, 1200,
+	\t_trig, 1
+);
+
+Pbindef(\coralMicroSeq,
+	\dur, Pn(Pseq([0.125, 0.0625, 0.1875, 0.0625], inf), inf),
+	\freq, Pn(Pseq([1200, 1468, 1760, 1318], inf), inf),
+	\amp, 0.045,
+	\pan, Pn(Pseq([-0.7, 0.7, -0.35, 0.35], inf), inf),
+	\rel, 0.08,
+	\cutoff, 5000,
+	\atk, 0.001,
+	\t_trig, 1
+);
+
+Pbindef(\kefirLeveduraSeq,
+	\dur, Pn(Pseq([0.125, 0.1875, 0.125, 0.25], inf), inf),
+	\freq, Pn(Pseq([1800, 2217, 2637, 1976], inf), inf),
+	\amp, 0.12,
+	\pan, Pn(Pseq([-0.55, 0.55, -0.2, 0.3], inf), inf),
+	\rel, 0.25,
+	\t_trig, 1
+);
+
+Pbindef(\fantasiaLeveSeq,
+	\dur, 0.25,
+	\scale, [0, 3, 5, 7, 10],
+	\root, -12,
+	\octave, 5,
+	\degree, Pn(Pseq([0, 2, 4, 3, 1], inf), inf),
+	\cutoff, 7000,
+	\atk, 0.001,
+	\rel, 0.9,
+	\t_trig, 1
+);
+
+Pbindef(\tratoMucosaSeq,
+	\dur, 0.5,
+	\freq, Pn(Pseq([55, 48.999, 61.74, 55], inf), inf),
+	\cutoff, 320,
+	\amp, 0.09,
+	\pan, Pn(Pseq([0, -0.22, 0.18, 0], inf), inf),
+	\rel, 2.4,
+	\t_trig, 1
+);
+); // ";" separa os blocos internos dentro do parêntese de topo
+
+// --- [IMEDIATAMENTE DEPOIS DO LANÇAMENTO DO ESTÚDIO] PERFORMANCE COORDINATION ---
+(
+Tdef(\densidadePerformance, { |density=1|
+	var cycle;
+	0.25.wait;
+
+	// Continuação imediata: mantém o material reconhecível sem criar uma abertura.
+	Pbindef(\respostaCoralSeq,
+		\dur, Pn(Pseq([0.75, 0.5, 0.75, 0.25, 1], inf), inf),
+		\freq, Pn(Pseq([220, 261.63, 329.63, 293.66, 246.94, 220, 196, 220], inf), inf),
+		\amp, 0.11,
+		\pan, Pn(Pseq([0, 0.12, -0.08, 0.06, 0], inf), inf),
+		\cutoff, 2600,
+		\atk, 0.08,
+		\rel, 2.2
+	);
+	Pbindef(\murmurSombraSeq, \dur, 1.5, \freq, 240, \cutoff, 1100, \atk, 0.25, \rel, 4.5, \amp, 0.07);
+	Pbindef(\bateriaSoproSeq,
+		\dur, Pn(Pseq([0.06, Rest(0.12), 0.1, Rest(0.25), 0.18, Rest(0.08), 0.07], inf), inf),
+		\freq, Pn(Pseq([90, 65, 110, 78], inf), inf),
+		\amp, 0.08,
+		\decay, 0.15,
+		\cutoff, 1200
+	);
+	Ndef(\granalhaBaixa).xset(\amp, 0.04, \baseFreq, 70, \density, 0.6, \wobble, 0.8, \cutoff, 700);
+	Ndef(\kefirBacteria).xset(\amp, 0.06, \baseFreq, 72, \grit, 0.65, \wobble, 1.6);
+	Ndef(\fantasiaLeve).xset(\amp, 0.1, \pan, 0.55);
+
+	90.wait;
+
+	// Laboratório de lançamento: densidade, ressonância e delays, sem aumento geral de ganho.
+	Pbindef(\coralMicroSeq,
+		\dur, Pn(Pseq([0.0625, 0.09375, 0.0625, 0.125], inf), inf),
+		\freq, Pn(Pseq([1900, 2217, 2637, 1760], inf), inf),
+		\amp, 0.07,
+		\pan, Pn(Pseq([-0.7, 0.7, -0.4, 0.4], inf), inf),
+		\rel, 0.2,
+		\cutoff, 7600,
+		\atk, 0.01
+	);
+	Pbindef(\kefirLeveduraSeq,
+		\dur, 0.125,
+		\freq, Pn(Pseq([2500, 2816, 3136, 2349], inf), inf),
+		\amp, 0.16,
+		\pan, Pn(Pseq([-0.55, 0.55, -0.25, 0.25], inf), inf),
+		\rel, 0.12
+	);
+	Pbindef(\respostaCoralSeq,
+		\dur, 0.75,
+		\scale, [0, 2, 4, 7, 9],
+		\root, -5,
+		\degree, Pn(Pseq([0, 2, 4, 6, 3, 1], inf), inf),
+		\octave, 4,
+		\cutoff, 2200,
+		\atk, 0.2,
+		\rel, 3.5,
+		\amp, 0.12
+	);
+	Pbindef(\tratoMucosaSeq,
+		\dur, 0.5,
+		\freq, Pn(Pseq([41.2, 36.71, 43.65, 41.2], inf), inf),
+		\cutoff, 180,
+		\amp, 0.1,
+		\rel, 3.2
+	);
+	Ndef(\respostaCoral).xset(\rq, 0.7, \amp, 0.12);
+	Ndef(\tratoMucosa).xset(\baseFreq, 41, \atk, 0.14);
+	Ndef(\fantasiaLeve).xset(\freq, 1320, \amp, 0.11, \pan, 0.65);
+	Ndef(\kefirLevedura).xset(\atk, 0.012, \cutoff, 8200);
+	Ndef(\kefirLeite).xset(\amp, 0.025, \cutoff, 1800, \breath, 0.55);
+	Ndef(\respostaCoral).xset(\wet11, 0.28);
+	Ndef(\coralMicro).xset(\wet11, 0.22);
+	Ndef(\kefirLevedura).xset(\wet11, 0.25);
+	Ndef(\fantasiaLeve).xset(\wet11, 0.3);
+
+	120.wait;
+
+	// Interrupção de estúdio: contraste espectral e ataques secos, sem hausse de ganho.
+	Ndef(\granalhaBaixa).xset(\amp, 0.008, \cutoff, 120);
+	Ndef(\kefirBacteria).xset(\amp, 0.012, \baseFreq, 48, \grit, 0.9);
+	Pbindef(\tratoMucosaSeq,
+		\dur, Pn(Pseq([0.0625, Rest(0.125), 0.09375], inf), inf),
+		\freq, Pn(Pseq([38.89, 43.65, 36.71], inf), inf),
+		\cutoff, 140,
+		\amp, 0.02,
+		\rel, 1.2
+	);
+	Pbindef(\bateriaSoproSeq,
+		\dur, Pn(Pseq([0.06, Rest(0.08), 0.08, Rest(0.14), 0.04], inf), inf),
+		\freq, Pn(Pseq([65, 87.31, 58.27, 77.78], inf), inf),
+		\amp, 0.14,
+		\pan, Pn(Pseq([-0.45, 0.45, -0.3, 0.3], inf), inf),
+		\decay, 0.055,
+		\cutoff, 2200
+	);
+	Pbindef(\coralMicroSeq,
+		\dur, 0.0625,
+		\freq, Pn(Pseq([1900, 2349, 2637, 1976], inf), inf),
+		\amp, 0.07,
+		\pan, Pn(Pseq([-0.7, 0.7, -0.45, 0.45], inf), inf),
+		\rel, 0.2,
+		\cutoff, 7600,
+		\atk, 0.01
+	);
+	Pbindef(\fantasiaLeveSeq,
+		\dur, 0.25,
+		\scale, [0, 3, 5, 7, 10],
+		\root, -12,
+		\octave, 5,
+		\degree, Pn(Pseq([0, 4, 3, 5, 1, 2], inf), inf),
+		\cutoff, 9500,
+		\atk, 0.008,
+		\rel, 1.6
+	);
+	Ndef(\fantasiaLeve).xset(\freq, 1320, \amp, 0.13, \pan, 0.8);
+	Ndef(\coralMicro).xset(\wet12, 0.3);
+	Ndef(\fantasiaLeve).xset(\wet12, 0.2);
+	Ndef(\bateriaSopro).xset(\wet12, 0.25);
+	Ndef(\granalhaBaixa).xset(\wet12, 0.4);
+	Ndef(\kefirBacteria).xset(\wet12, 0.5);
+	Ndef(\tratoMucosa).xset(\wet12, 0.3);
+
+	60.wait;
+
+	// Oficina aberta: base estável, entradas ocasionais e loop sem resolução.
+	Pbindef(\respostaCoralSeq,
+		\dur, Pn(Pseq([0.75, 0.5, Rest(0.25), 0.75, 1], inf), inf),
+		\freq, Pn(Pseq([220, 261.63, 329.63, 293.66, 246.94, 220, 196, 220], inf), inf),
+		\amp, Pn(Pseq([0.11, 0.13, 0.09, 0.12, 0.11], inf), inf),
+		\pan, Pn(Pseq([0, 0.2, -0.15, 0.1, 0], inf), inf),
+		\cutoff, Pn(Pseq([2600, 1900, 2300, 1600], inf), inf),
+		\atk, Pn(Pseq([0.08, 0.2, 0.12, 0.08], inf), inf),
+		\rel, Pn(Pseq([2.2, 3.5, 2.8, 3.5], inf), inf),
+		\scale, [0, 2, 4, 7, 9],
+		\root, -5,
+		\degree, Pn(Pseq([0, 2, 4, 3, 1], inf), inf),
+		\octave, 4
+	);
+	Pbindef(\murmurSombraSeq,
+		\dur, Pn(Pseq([1.5, 2, Rest(0.5), 1.5], inf), inf),
+		\freq, Pn(Pseq([190, 207.65, 174.61, 220], inf), inf),
+		\cutoff, 700,
+		\atk, 0.6,
+		\rel, 6,
+		\amp, 0.05,
+		\pan, Pn(Pseq([0, 0.45, -0.3, 0.2], inf), inf)
+	);
+	Pbindef(\bateriaSoproSeq,
+		\dur, Pn(Pseq([0.06, Rest(0.12), 0.1, Rest(0.25), 0.18, Rest(0.08), 0.07], inf), inf),
+		\freq, Pn(Pseq([90, 65, 110, 78], inf), inf),
+		\amp, Pn(Pseq([0.08, 0.11, 0.07, 0.1], inf), inf),
+		\pan, Pn(Pseq([-0.45, 0.45, -0.2, 0.3], inf), inf),
+		\decay, 0.15,
+		\cutoff, 1200
+	);
+	Pbindef(\coralMicroSeq,
+		\dur, Pn(Pseq([Rest(0.25), 0.0625, Rest(0.125), 0.09375], inf), inf),
+		\freq, Pn(Pseq([1200, 1900, 1468, 1760], inf), inf),
+		\amp, 0.05,
+		\pan, Pn(Pseq([-0.7, 0.7, -0.35, 0.35], inf), inf),
+		\rel, 0.16,
+		\cutoff, Pn(Pseq([5000, 7600, 6200, 7000], inf), inf),
+		\atk, 0.008
+	);
+	Pbindef(\kefirLeveduraSeq,
+		\dur, Pn(Pseq([Rest(0.125), 0.125, Rest(0.25), 0.1875], inf), inf),
+		\freq, Pn(Pseq([1800, 2500, 2217, 2637], inf), inf),
+		\amp, Pn(Pseq([0.11, 0.14, 0.09, 0.12], inf), inf),
+		\pan, Pn(Pseq([-0.55, 0.55, -0.25, 0.25], inf), inf),
+		\rel, 0.18
+	);
+	Pbindef(\fantasiaLeveSeq,
+		\dur, Pn(Pseq([0.25, Rest(0.5), 0.5, 0.25], inf), inf),
+		\scale, [0, 3, 5, 7, 10],
+		\root, -12,
+		\octave, 5,
+		\degree, Pn(Pseq([0, 2, 4, 3, 1], inf), inf),
+		\cutoff, Pn(Pseq([7000, 9500, 8200, 9000], inf), inf),
+		\atk, 0.008,
+		\rel, 1.6
+	);
+	Pbindef(\tratoMucosaSeq,
+		\dur, Pn(Pseq([0.5, Rest(0.75), 0.75, Rest(0.5)], inf), inf),
+		\freq, Pn(Pseq([55, 48.999, 61.74, 55], inf), inf),
+		\cutoff, 180,
+		\amp, 0.09,
+		\pan, Pn(Pseq([0, -0.4, 0.2, -0.2], inf), inf),
+		\rel, 3.2
+	);
+
+	Ndef(\granalhaBaixa).xset(\amp, 0.04, \baseFreq, 70, \density, 0.6, \wobble, 0.8, \cutoff, 700);
+	Ndef(\kefirBacteria).xset(\amp, 0.06, \baseFreq, 72, \grit, 0.65, \wobble, 1.6);
+	Ndef(\kefirLeite).xset(\amp, 0.025, \cutoff, 1800, \breath, 0.55);
+	Ndef(\respostaCoral).xset(\freq, 220, \amp, 0.11, \pan, 0, \rq, 0.35);
+	Ndef(\fantasiaLeve).xset(\freq, 1320, \amp, 0.1, \pan, 0.55);
+	Ndef(\tratoMucosa).xset(\baseFreq, 55, \atk, 0.05);
+
+	Ndef(\bateriaSopro).set(\wet10, 0.2, \wet11, 0.12, \wet12, 0);
+	Ndef(\coralMicro).set(\wet10, 0.3, \wet11, 0.28, \wet12, 0);
+	Ndef(\fantasiaLeve).set(\wet10, 0.55, \wet11, 0.32, \wet12, 0);
+	Ndef(\granalhaBaixa).set(\wet10, 0.3, \wet11, 0.08, \wet12, 0);
+	Ndef(\kefirBacteria).set(\wet10, 0.6, \wet11, 0.18, \wet12, 0);
+	Ndef(\kefirLeite).set(\wet10, 0.3, \wet11, 0.06, \wet12, 0);
+	Ndef(\kefirLevedura).set(\wet10, 0.45, \wet11, 0.2, \wet12, 0);
+	Ndef(\murmurSombra).set(\wet10, 0.85, \wet11, 0.22, \wet12, 0);
+	Ndef(\respostaCoral).set(\wet10, 0.65, \wet11, 0.28, \wet12, 0);
+	Ndef(\tratoMucosa).set(\wet10, 0.45, \wet11, 0.18, \wet12, 0);
+
+	cycle = 0;
+	while({ true }, {
+		case
+		{ cycle.mod(4) == 0 } {
+			Pbindef(\respostaCoralSeq, \degree, Pn(Pseq([0, 2, 4, 3, 1], inf), inf));
+			Pbindef(\fantasiaLeveSeq, \degree, Pn(Pseq([0, 2, 4, 3, 1], inf), inf));
+			Pbindef(\coralMicroSeq, \cutoff, 5000);
+		}
+		{ cycle.mod(4) == 1 } {
+			Pbindef(\respostaCoralSeq, \degree, Pn(Pseq([0, 4, 3, 5, 1], inf), inf));
+			Pbindef(\fantasiaLeveSeq, \degree, Pn(Pseq([4, 3, 1, 0, 2], inf), inf));
+			Pbindef(\coralMicroSeq, \cutoff, 7600);
+		}
+		{ cycle.mod(4) == 2 } {
+			Pbindef(\respostaCoralSeq, \degree, Pn(Pseq([0, 2, 4, 6, 3], inf), inf));
+			Pbindef(\fantasiaLeveSeq, \degree, Pn(Pseq([0, 1, 3, 4, 2], inf), inf));
+			Pbindef(\coralMicroSeq, \cutoff, 6200);
+		}
+		{
+			Pbindef(\respostaCoralSeq, \degree, Pn(Pseq([0, 2, 4, 3, 1], inf), inf));
+			Pbindef(\fantasiaLeveSeq, \degree, Pn(Pseq([0, 2, 4, 3, 1], inf), inf));
+			Pbindef(\coralMicroSeq, \cutoff, 7000);
+		};
+		cycle = cycle + 1;
+		30.wait;
+	});
+}).play;
+
+Tdef(\densidadePerformance).set(\density, 1);
+); // ";" separa os blocos internos dentro do parêntese de topo
+
+// --- [IMEDIATAMENTE DEPOIS DO LANÇAMENTO DO ESTÚDIO] LIVE CODING TWEAKS ---
+
+// Instrument tweaks: granalhaBaixa
+Ndef(\granalhaBaixa).xset(\amp, 0.06); // Revela a camada granular sem alterar o centro grave.
+// Ndef(\granalhaBaixa).xset(\amp, 0.04); // Revert to initial amplitude
+Ndef(\granalhaBaixa).xset(\baseFreq, 48); // Aprofunda o piso subterrâneo.
+// Ndef(\granalhaBaixa).xset(\baseFreq, 70); // Revert to initial base frequency
+Ndef(\granalhaBaixa).xset(\density, 0.85); // Produz um pulso granular mais comprimido.
+// Ndef(\granalhaBaixa).xset(\density, 0.6); // Revert to initial density
+Ndef(\granalhaBaixa).xset(\wobble, 1.4); // Introduz oscilação instável de fita.
+// Ndef(\granalhaBaixa).xset(\wobble, 0.8); // Revert to initial wobble
+Ndef(\granalhaBaixa).xset(\cutoff, 240); // Escurece e fecha a textura grave.
+// Ndef(\granalhaBaixa).xset(\cutoff, 700); // Revert to initial cutoff
+Ndef(\granalhaBaixa).xset(\t_trig, 1); // Reinicia com segurança a camada estocástica.
+// Ndef(\granalhaBaixa).xset(\t_trig, 1); // Revert to initial trigger
+
+// Instrument tweaks: kefirBacteria
+Ndef(\kefirBacteria).xset(\amp, 0.08); // Aproxima a textura bacteriana do ouvinte.
+// Ndef(\kefirBacteria).xset(\amp, 0.06); // Revert to initial amplitude
+Ndef(\kefirBacteria).xset(\baseFreq, 58); // Reduz a gravidade orgânica.
+// Ndef(\kefirBacteria).xset(\baseFreq, 72); // Revert to initial base frequency
+Ndef(\kefirBacteria).xset(\grit, 0.9); // Aumenta a rugosidade particulada.
+// Ndef(\kefirBacteria).xset(\grit, 0.65); // Revert to initial grit
+Ndef(\kefirBacteria).xset(\wobble, 2.4); // Cria movimento instável mais amplo.
+// Ndef(\kefirBacteria).xset(\wobble, 1.6); // Revert to initial wobble
+
+// Instrument tweaks: kefirLeite
+Ndef(\kefirLeite).xset(\amp, 0.05); // Revela a camada de respiração.
+// Ndef(\kefirLeite).xset(\amp, 0.03); // Revert to initial amplitude
+Ndef(\kefirLeite).xset(\cutoff, 1200); // Abafa o vento e o torna mais，小米 muffled.
+// Ndef(\kefirLeite).xset(\cutoff, 2200); // Revert to initial cutoff
+Ndef(\kefirLeite).xset(\breath, 0.8); // Engrossa a textura de inspiração.
+// Ndef(\kefirLeite).xset(\breath, 0.4); // Revert to initial breath
+
+// Instrument tweaks: fantasiaLeve
+Ndef(\fantasiaLeve).xset(\freq, 1320); // Eleva a célula melódica.
+// Ndef(\fantasiaLeve).xset(\freq, 880); // Revert to initial frequency
+Ndef(\fantasiaLeve).xset(\amp, 0.13); // Reforça o primeiro plano agudo.
+// Ndef(\fantasiaLeve).xset(\amp, 0.1); // Revert to initial amplitude
+Ndef(\fantasiaLeve).xset(\pan, 0.8); // Move a frase para a borda direita.
+// Ndef(\fantasiaLeve).xset(\pan, 0.55); // Revert to initial pan
+
+// Instrument tweaks: kefirLevedura
+Ndef(\kefirLevedura).xset(\atk, 0.012); // Transforma o ataque em uma pequena一粒 swell.
+// Ndef(\kefirLevedura).xset(\atk, 0.001); // Revert to initial attack
+Ndef(\kefirLevedura).xset(\cutoff, 8200); // Acrescenta brilho translúcido.
+// Ndef(\kefirLevedura).xset(\cutoff, 6000); // Revert to initial cutoff
+
+// Instrument tweaks: respostaCoral
+Ndef(\respostaCoral).xset(\freq, 330); // Abre um registro vocal mais alto.
+// Ndef(\respostaCoral).xset(\freq, 220); // Revert to initial frequency
+Ndef(\respostaCoral).xset(\amp, 0.14); // Reforça a voz principal.
+// Ndef(\respostaCoral).xset(\amp, 0.11); // Revert to initial amplitude
+Ndef(\respostaCoral).xset(\pan, 0.25); // Descola discretamente a voz do centro.
+// Ndef(\respostaCoral).xset(\pan, 0); // Revert to initial pan
+Ndef(\respostaCoral).xset(\rq, 0.7); // Torna o formante vocal mais incisivo.
+// Ndef(\respostaCoral).xset(\rq, 0.35); // Revert to initial resonance
+
+// Instrument tweaks: tratoMucosa
+Ndef(\tratoMucosa).xset(\baseFreq, 41); // Aprofunda a base corporal.
+// Ndef(\tratoMucosa).xset(\baseFreq, 55); // Revert to initial base frequency
+Ndef(\tratoMucosa).xset(\atk, 0.14); // Torna o gesto mais viscoso.
+// Ndef(\tratoMucosa).xset(\atk, 0.05); // Revert to initial attack
+
+// Sequence tweaks: bateriaSoproSeq
+Pbindef(\bateriaSoproSeq, \dur, Pn(Pseq([0.06, 0.1, 0.18, 0.07, 0.25, 0.06], inf), inf)); // Cria um ciclo irregular de percussão orgânica.
+// Pbindef(\bateriaSoproSeq, \dur, Pn(Pseq([0.06, Rest(0.12), 0.1, Rest(0.25), 0.18, Rest(0.08), 0.07], inf), inf)); // Revert to base irregular durations
+Pbindef(\bateriaSoproSeq, \freq, 65); // Aprofunda o corpo percussivo.
+// Pbindef(\bateriaSoproSeq, \freq, 90); // Revert to base frequency
+Pbindef(\bateriaSoproSeq, \amp, 0.14); // Acentua os ataques orgânicos.
+// Pbindef(\bateriaSoproSeq, \amp, 0.08); // Revert to base amplitude
+Pbindef(\bateriaSoproSeq, \pan, Pn(Pseq([-0.45, 0.45], inf), inf)); // Disperse a percussão entre os lados.
+// Pbindef(\bateriaSoproSeq, \pan, Pn(Pseq([-0.45, 0.45, -0.2, 0.3], inf), inf)); // Revert to dispersed base pattern
+Pbindef(\bateriaSoproSeq, \decay, 0.055); // Produz impactos secos e fragmentados.
+// Pbindef(\bateriaSoproSeq, \decay, 0.15); // Revert to base decay
+Pbindef(\bateriaSoproSeq, \cutoff, 2200); // Expõe uma respiração mais aguda.
+// Pbindef(\bateriaSoproSeq, \cutoff, 1200); // Revert to base cutoff
+Pbindef(\bateriaSoproSeq, \t_trig, 1); // Reinicia os envelopes com segurança.
+// Pbindef(\bateriaSoproSeq, \t_trig, 1); // Revert to base trigger
+
+// Sequence tweaks: coralMicroSeq
+Pbindef(\coralMicroSeq, \dur, 0.0625); // Transforma a nuvem em granulação fina.
+// Pbindef(\coralMicroSeq, \dur, Pn(Pseq([0.125, 0.0625, 0.1875, 0.0625], inf), inf)); // Revert to base granular rhythm
+Pbindef(\coralMicroSeq, \freq, 1900); // Desloca os grãos para o agudo.
+// Pbindef(\coralMicroSeq, \freq, 1200); // Revert to base frequency
+Pbindef(\coralMicroSeq, \amp, 0.07); // Traz a granulação ao primeiro plano.
+// Pbindef(\coralMicroSeq, \amp, 0.045); // Revert to base amplitude
+Pbindef(\coralMicroSeq, \pan, Pn(Pseq([-0.7, 0.7], inf), inf)); // Espalha a microestrutura.
+// Pbindef(\coralMicroSeq, \pan, Pn(Pseq([-0.7, 0.7, -0.35, 0.35], inf), inf)); // Revert to base stereo distribution
+Pbindef(\coralMicroSeq, \rel, 0.2); // Deixa resíduos granulares mais longos.
+// Pbindef(\coralMicroSeq, \rel, 0.08); // Revert to base release
+Pbindef(\coralMicroSeq, \cutoff, 7600); // Abre o brilho dos grãos.
+// Pbindef(\coralMicroSeq, \cutoff, 5000); // Revert to base cutoff
+Pbindef(\coralMicroSeq, \atk, 0.01); // Dá corpo aos grãos.
+// Pbindef(\coralMicroSeq, \atk, 0.001); // Revert to base attack
+Pbindef(\coralMicroSeq, \t_trig, 1); // Mantém os envelopes rearmáveis.
+// Pbindef(\coralMicroSeq, \t_trig, 1); // Revert to base trigger
+
+// Sequence tweaks: fantasiaLeveSeq
+Pbindef(\fantasiaLeveSeq, \dur, 0.25); // Estabelece um pulso melódico mais articulado.
+// Pbindef(\fantasiaLeveSeq, \dur, 0.25); // Revert to base duration
+Pbindef(\fantasiaLeveSeq, \scale, [0, 3, 5, 7, 10]); // Usa uma escala pentatônica aberta.
+// Pbindef(\fantasiaLeveSeq, \scale, [0, 3, 5, 7, 10]); // Revert to base scale
+Pbindef(\fantasiaLeveSeq, \root, -12); // Transporta a melodia para uma região grave.
+// Pbindef(\fantasiaLeveSeq, \root, -12); // Revert to base root
+Pbindef(\fantasiaLeveSeq, \octave, 5); // Abre espaço para variações agudas.
+// Pbindef(\fantasiaLeveSeq, \octave, 5); // Revert to base octave
+Pbindef(\fantasiaLeveSeq, \degree, Pn(Pseq([0, 2, 4, 3, 1], inf), inf)); // Mantém uma célula melódica em desenvolvimento.
+// Pbindef(\fantasiaLeveSeq, \degree, Pn(Pseq([0, 2, 4, 3, 1], inf), inf)); // Revert to base degree cycle
+Pbindef(\fantasiaLeveSeq, \cutoff, 9500); // Intensifica o brilho da linha.
+// Pbindef(\fantasiaLeveSeq, \cutoff, 7000); // Revert to base cutoff
+Pbindef(\fantasiaLeveSeq, \atk, 0.008); // Suaviza o ataque melódico.
+// Pbindef(\fantasiaLeveSeq, \atk, 0.001); // Revert to base attack
+Pbindef(\fantasiaLeveSeq, \rel, 1.6); // Prolonga a ressonância da nota.
+// Pbindef(\fantasiaLeveSeq, \rel, 0.9); // Revert to base release
+Pbindef(\fantasiaLeveSeq, \t_trig, 1); // Mantém o rearmamento dos envelopes.
+// Pbindef(\fantasiaLeveSeq, \t_trig, 1); // Revert to base trigger
+
+// Sequence tweaks: kefirLeveduraSeq
+Pbindef(\kefirLeveduraSeq, \dur, 0.125); // Acelera as entidades fermentativas.
+// Pbindef(\kefirLeveduraSeq, \dur, Pn(Pseq([0.125, 0.1875, 0.125, 0.25], inf), inf)); // Revert to base durations
+Pbindef(\kefirLeveduraSeq, \freq, 2500); // Cria faíscas mais brilhantes.
+// Pbindef(\kefirLeveduraSeq, \freq, 1800); // Revert to base frequency
+Pbindef(\kefirLeveduraSeq, \amp, 0.16); // Eleva a energia granular sem superar a voz coral.
+// Pbindef(\kefirLeveduraSeq, \amp, 0.12); // Revert to base amplitude
+Pbindef(\kefirLeveduraSeq, \pan, Pn(Pseq([-0.55, 0.55], inf), inf)); // Distribui os pulsos fermentativos na largura estéreo.
+// Pbindef(\kefirLeveduraSeq, \pan, Pn(Pseq([-0.55, 0.55, -0.25, 0.3], inf), inf)); // Revert to base stereo distribution
+Pbindef(\kefirLeveduraSeq, \rel, 0.12); // Torna os grãos mais percussivos.
+// Pbindef(\kefirLeveduraSeq, \rel, 0.25); // Revert to base release
+Pbindef(\kefirLeveduraSeq, \t_trig, 1); // Mantém o rearmamento seguro.
+// Pbindef(\kefirLeveduraSeq, \t_trig, 1); // Revert to base trigger
+
+// Sequence tweaks: murmurSombraSeq
+Pbindef(\murmurSombraSeq, \dur, 1.5); // Prolonga as sombras harmônicas.
+// Pbindef(\murmurSombraSeq, \dur, 1.5); // Revert to base duration
+Pbindef(\murmurSombraSeq, \freq, 190); // Aprofunda o murmúrio.
+// Pbindef(\murmurSombraSeq, \freq, 240); // Revert to base frequency
+Pbindef(\murmurSombraSeq, \cutoff, 700); // Fecha o espectro da sombra.
+// Pbindef(\murmurSombraSeq, \cutoff, 1100); // Revert to base cutoff
+Pbindef(\murmurSombraSeq, \atk, 0.6); // Torna a entrada mais distante.
+// Pbindef(\murmurSombraSeq, \atk, 0.25); // Revert to base attack
+Pbindef(\murmurSombraSeq, \rel, 6); // Prolonga a cauda sem engrossar o centro.
+// Pbindef(\murmurSombraSeq, \rel, 4.5); // Revert to base release
+Pbindef(\murmurSombraSeq, \amp, 0.05); // Preserva espaço para a resposta coral.
+// Pbindef(\murmurSombraSeq, \amp, 0.07); // Revert to base amplitude
+Pbindef(\murmurSombraSeq, \pan, 0.45); // Desloca lateralmente a sombra.
+// Pbindef(\murmurSombraSeq, \pan, 0); // Revert to base pan
+Pbindef(\murmurSombraSeq, \t_trig, 1); // Mantém os envelopes rearmáveis.
+// Pbindef(\murmurSombraSeq, \t_trig, 1); // Revert to base trigger
+
+// Sequence tweaks: respostaCoralSeq
+Pbindef(\respostaCoralSeq, \dur, 0.75); // Alonga a frase vocal.
+// Pbindef(\respostaCoralSeq, \dur, Pn(Pseq([0.75, 0.5, 0.75, 0.25, 1], inf), inf)); // Revert to base phrase rhythm
+Pbindef(\respostaCoralSeq, \scale, [0, 2, 4, 7, 9]); // Introduz uma escala modal tranquila.
+// Pbindef(\respostaCoralSeq, \scale, [0, 2, 4, 7, 9]); // Revert to base scale
+Pbindef(\respostaCoralSeq, \root, -5); // Acrescenta tensão modal à resposta.
+// Pbindef(\respostaCoralSeq, \root, -5); // Revert to base root
+Pbindef(\respostaCoralSeq, \degree, Pn(Pseq([0, 2, 4, 3, 1], inf), inf)); // Cria um ciclo vocal infinito.
+// Pbindef(\respostaCoralSeq, \degree, Pn(Pseq([0, 2, 4, 3, 1], inf), inf)); // Revert to base degree cycle
+Pbindef(\respostaCoralSeq, \octave, 4); // Desloca o registro sem abandonar a fundamental.
+// Pbindef(\respostaCoralSeq, \octave, 4); // Revert to base octave
+Pbindef(\respostaCoralSeq, \cutoff, 1600); // Escurece a resposta vocal.
+// Pbindef(\respostaCoralSeq, \cutoff, 2600); // Revert to base cutoff
+Pbindef(\respostaCoralSeq, \atk, 0.2); // Suaviza as entradas da voz.
+// Pbindef(\respostaCoralSeq, \atk, 0.08); // Revert to base attack
+Pbindef(\respostaCoralSeq, \rel, 3.5); // Amplia a ressonância vocal.
+// Pbindef(\respostaCoralSeq, \rel, 2.2); // Revert to base release
+Pbindef(\respostaCoralSeq, \t_trig, 1); // Mantém os envelopes rearmáveis.
+// Pbindef(\respostaCoralSeq, \t_trig, 1); // Revert to base trigger
+
+// Sequence tweaks: tratoMucosaSeq
+Pbindef(\tratoMucosaSeq, \dur, 0.5); // Estabiliza a pulsação corporal.
+// Pbindef(\tratoMucosaSeq, \dur, 0.5); // Revert to base duration
+Pbindef(\tratoMucosaSeq, \freq, 65); // Pbindef(\tratoMucosaSeq, \freq, 65); // Abre o corpo na região grave.
+// Pbindef(\tratoMucosaSeq, \freq, 55); // Revert to base frequency
+Pbindef(\tratoMucosaSeq, \cutoff, 180); // Fecha o substrato bodily.
+// Pbindef(\tratoMucosaSeq, \cutoff, 320); // Revert to base cutoff
+Pbindef(\tratoMucosaSeq, \amp, 0.12); // Reforça a camada sem comprometer a voz.
+// Pbindef(\tratoMucosaSeq, \amp, 0.09); // Revert to base amplitude
+Pbindef(\tratoMucosaSeq, \pan, -0.4); // Move a presença para a esquerda.
+// Pbindef(\tratoMucosaSeq, \pan, 0); // Revert to base pan
+Pbindef(\tratoMucosaSeq, \rel, 3.2); // Prolonga o gesto viscoso.
+// Pbindef(\tratoMucosaSeq, \rel, 2.4); // Revert to base release
+Pbindef(\tratoMucosaSeq, \t_trig, 1); // Mantém os envelopes rearmáveis.
+// Pbindef(\tratoMucosaSeq, \t_trig, 1); // Revert to base trigger
+
+// Effect tweaks: bateriaSopro
+Ndef(\bateriaSopro).xset(\wet10, 0.35); // Cria uma pequena sala percussiva.
+// Ndef(\bateriaSopro).xset(\wet10, 0.15); // Revert to initial reverb
+Ndef(\bateriaSopro).xset(\wet11, 0.3); // Ndef(\bateriaSopro).xset(\wet11, 0); // Revert to initial delay
+Ndef(\bateriaSopro).xset(\wet12, 0.25); // Adiciona aspereza filtrada.
+// Ndef(\bateriaSopro).xset(\wet12, 0); // Revert to initial filter mix
+
+// Effect tweaks: coralMicro
+Ndef(\coralMicro).xset(\wet10, 0.4); // Ndef(\coralMicro).xset(\wet10, 0.2); // Revert to initial reverb
+Ndef(\coralMicro).xset(\wet11, 0.22); // Ndef(\coralMicro).xset(\wet11, 0); // Revert to initial delay
+Ndef(\coralMicro).xset(\wet12, 0.3); // Ndef(\coralMicro).xset(\wet12, 0); // Revert to initial filter mix
+
+// Effect tweaks: fantasiaLeve
+Ndef(\fantasiaLeve).xset(\wet10, 0.65); // Abre espaço em torno da melodia.
+// Ndef(\fantasiaLeve).xset(\wet10, 0.45); // Revert to initial reverb
+Ndef(\fantasiaLeve).xset(\wet11, 0.4); // Cria um ecoalongado.
+// Ndef(\fantasiaLeve).xset(\wet11, 0); // Revert to initial delay
+Ndef(\fantasiaLeve).xset(\wet12, 0.2); // Ndef(\fantasiaLeve).xset(\wet12, 0); // Revert to initial filter mix
+
+// Effect tweaks: granalhaBaixa
+Ndef(\granalhaBaixa).xset(\wet10, 0.5); // Ndef(\granalhaBaixa).xset(\wet10, 0.25); // Revert to initial reverb
+Ndef(\granalhaBaixa).xset(\wet11, 0.18); // Ndef(\granalhaBaixa).xset(\wet11, 0); // Revert to initial delay
+Ndef(\granalhaBaixa).xset(\wet12, 0.4); // Ndef(\granalhaBaixa).xset(\wet12, 0); // Revert to initial filter mix
+
+// Effect tweaks: kefirBacteria
+Ndef(\kefirBacteria).xset(\wet10, 0.7); // Ndef(\kefirBacteria).xset(\wet10, 0.55); // Revert to initial reverb
+Ndef(\kefirBacteria).xset(\wet11, 0.28); // Ndef(\kefirBacteria).xset(\wet11, 0); // Revert to initial delay
+Ndef(\kefirBacteria).xset(\wet12, 0.5); // Ndef(\kefirBacteria).xset(\wet12, 0); // Revert to initial filter mix
+
+// Effect tweaks: kefirLeite
+Ndef(\kefirLeite).xset(\wet10, 0.45); // Ndef(\kefirLeite).xset(\wet10, 0.25); // Revert to initial reverb
+Ndef(\kefirLeite).xset(\wet11, 0.15); // Ndef(\kefirLeite).xset(\wet11, 0); // Revert to initial delay
+Ndef(\kefirLeite).xset(\wet12, 0.2); // Ndef(\kefirLeite).xset(\wet12, 0); // Revert to initial filter mix
+
+// Effect tweaks: kefirLevedura
+Ndef(\kefirLevedura).xset(\wet10, 0.55); // Ndef(\kefirLevedura).xset(\wet10, 0.4); // Revert to initial reverb
+Ndef(\kefirLevedura).xset(\wet11, 0.25); // Ndef(\kefirLevedura).xset(\wet11, 0); // Revert to initial delay
+Ndef(\kefirLevedura).xset(\wet12, 0.35); // Ndef(\kefirLevedura).xset(\wet12, 0); // Revert to initial filter mix
+
+// Effect tweaks: murmurSombra
+Ndef(\murmurSombra).xset(\wet10, 0.9); // Ndef(\murmurSombra).xset(\wet10, 0.8); // Revert to initial reverb
+Ndef(\murmurSombra).xset(\wet11, 0.35); // Ndef(\murmurSombra).xset(\wet11, 0); // Revert to initial delay
+Ndef(\murmurSombra).xset(\wet12, 0.45); // Ndef(\murmurSombra).xset(\wet12, 0); // Revert to initial filter mix
+
+// Effect tweaks: respostaCoral
+Ndef(\respostaCoral).xset(\wet10, 0.75); // Ndef(\respostaCoral).xset(\wet10, 0.6); // Revert to initial reverb
+Ndef(\respostaCoral).xset(\wet11, 0.3); // Ndef(\respostaCoral).xset(\wet11, 0); // Revert to initial delay
+Ndef(\respostaCoral).xset(\wet12, 0.4); // Ndef(\respostaCoral).xset(\wet12, 0); // Revert to initial filter mix
+
+// Effect tweaks: tratoMucosa
+Ndef(\tratoMucosa).xset(\wet10, 0.6); // Ndef(\tratoMucosa).xset(\wet10, 0.35); // Revert to initial reverb
+Ndef(\tratoMucosa).xset(\wet11, 0.26); // Ndef(\tratoMucosa).xset(\wet11, 0); // Revert to initial delay
+Ndef(\tratoMucosa).xset(\wet12, 0.3); // Ndef(\tratoMucosa).xset(\wet12, 0); // Revert to initial filter mix
+
+// Combined effect scenes
+Ndef(\respostaCoral).xset(\wet10, 0.65, \wet11, 0.25, \wet12, 0); Ndef(\murmurSombra).xset(\wet10, 0.8, \wet11, 0.15, \wet12, 0); Ndef(\granalhaBaixa).xset(\amp, 0.035); // Cena "Estúdio aberto": vozes em reverberação média, delays curtos e graves leves.
+// Ndef(\respostaCoral).xset(\wet10, 0.6, \wet11, 0, \wet12, 0); Ndef(\murmurSombra).xset(\wet10, 0.8, \wet11, 0, \wet12, 0); Ndef(\granalhaBaixa).xset(\amp, 0.04); // Revert to "Estúdio aberto"
+Ndef(\coralMicro).xset(\amp, 0.07); Ndef(\kefirLevedura).xset(\amp, 0.16); Ndef(\fantasiaLeve).xset(\amp, 0.13); Ndef(\granalhaBaixa).xset(\amp, 0.008); Ndef(\tratoMucosa).xset(\amp, 0.02); Ndef(\coralMicro).xset(\wet11, 0.35); // Cena "Microfólio ampliado": funde camadas agudas e corta os corpos graves.
+// Ndef(\coralMicro).xset(\amp, 0.045); Ndef(\kefirLevedura).xset(\amp, 0.12); Ndef(\fantasiaLeve).xset(\amp, 0.1); Ndef(\granalhaBaixa).xset(\amp, 0.04); Ndef(\tratoMucosa).xset(\amp, 0.09); Ndef(\coralMicro).xset(\wet11, 0); // Revert to "Microfólio ampliado"
+Ndef(\murmurSombra).xset(\wet10, 0.9); Ndef(\respostaCoral).xset(\wet10, 0.75); Ndef(\murmurSombra).xset(\wet11, 0.2); Ndef(\respostaCoral).xset(\wet11, 0.18); // Cena "Câmara escura": expande as vozes e fecha seu espaço.
+// Ndef(\murmurSombra).xset(\wet10, 0.8, \wet11, 0); Ndef(\respostaCoral).xset(\wet10, 0.6, \wet11, 0); // Revert to "Câmara escura"
+Ndef(\bateriaSopro).xset(\wet10, 0.1, \wet11, 0, \wet12, 0.25); Ndef(\coralMicro).xset(\wet12, 0.35, \wet11, 0.12); // Cena "Choque orgânico": percussão seca contra granulação filtrada.
+// Ndef(\bateriaSopro).xset(\wet10, 0.15, \wet11, 0, \wet12, 0); Ndef(\coralMicro).xset(\wet12, 0, \wet11, 0); // Revert to "Choque orgânico"
+Ndef(\bateriaSopro).set(\wet10, 0, \wet11, 0, \wet12, 0); Ndef(\coralMicro).set(\wet10, 0, \wet11, 0, \wet12, 0); Ndef(\fantasiaLeve).set(\wet10, 0, \wet11, 0, \wet12, 0); Ndef(\granalhaBaixa).set(\wet10, 0, \wet11, 0, \wet12, 0); Ndef(\kefirBacteria).set(\wet10, 0, \wet11, 0, \wet12, 0); Ndef(\kefirLeite).set(\wet10, 0, \wet11, 0, \wet12, 0); Ndef(\kefirLevedura).set(\wet10, 0, \wet11, 0, \wet12, 0); Ndef(\murmurSombra).set(\wet10, 0, \wet11, 0, \wet12, 0); Ndef(\respostaCoral).set(\wet10, 0, \wet11, 0, \wet12, 0); Ndef(\tratoMucosa).set(\wet10, 0, \wet11, 0, \wet12, 0); // Reset seco total, sem interromper qualquer fonte.
+)
+
+
+// Source: session_2026-12-01_07-27-16
+// MODE: compose
+// THEME: Encerrando nossas reflexões sobre os nomes, digamos que a mal hábito é de péssimas consequências chamar cada um.
+(
+s.waitForBoot({
+    var masterScore;
+
+    // --------------------------------------------------------------------
+    // GLOBAL CONFIGURATION
+    // --------------------------------------------------------------------
+    ~enableRecording = false; // Fallback state
+
+    // --------------------------------------------------------------------
+    // PRE-SETUP: BUS ROUTING & RECORDING BUFFERS
+    // --------------------------------------------------------------------
+    ~synthBus = Bus.audio(s, 2);
+
+    ~recFolder = "~/Desktop/SC_Multitrack_Recording/".standardizePath;
+    File.mkdir(~recFolder);
+
+    ~recBuses = (
+        ponto: Bus.audio(s, 2),
+        fm: Bus.audio(s, 2),
+        bell: Bus.audio(s, 2),
+        drone: Bus.audio(s, 2),
+        spectralVoid: Bus.audio(s, 2),
+        master: 0
+    );
+
+    ~recBufs = ();
+    ~recBuses.keysValuesDo { |name, bus|
+        ~recBufs[name] = Buffer.alloc(s, 65536, 2);
+    };
+
+    SynthDef(\diskRecorder, { |bus, bufnum|
+        var sig = In.ar(bus, 2);
+        DiskOut.ar(bufnum, sig);
+    }).add;
+
+    s.sync;
+
+    // --------------------------------------------------------------------
+    // 0. SAFETY FIRST: PERSISTENT MASTER LIMITER
+    // --------------------------------------------------------------------
+    SynthDef(\safetyLimiter, {
+        var sig = In.ar(0, 2);
+        sig = Limiter.ar(sig, level: 0.85, dur: 0.01);
+        ReplaceOut.ar(0, sig);
+    }).add;
+
+    s.sync;
+
+    ServerTree.add({ Synth.tail(RootNode(s), \safetyLimiter) });
+    if(s.serverRunning) { Synth.tail(RootNode(s), \safetyLimiter) };
+
+    // --------------------------------------------------------------------
+    // 1. SYNTHDEFS (Discrete Voices)
+    // --------------------------------------------------------------------
+    SynthDef(\habito_ponto, { |out=0, recOut=0, freq=1200, amp=0.18, pan=0, rel=0.04|
+        var env, sig, finalSig;
+        env = EnvGen.ar(Env.perc(0.001, rel, 1, -6), doneAction: 2);
+        sig = BPF.ar(PinkNoise.ar, freq.clip(200, 16000), 0.12) * 4.5;
+        sig = sig + (SinOsc.ar(freq * 1.5) * 0.25 * env);
+        finalSig = Pan2.ar(sig * env * amp, pan.clip(-1, 1));
+        Out.ar(out, finalSig);
+        Out.ar(recOut, finalSig);
+    }).add;
+
+    SynthDef(\habito_fm, { |out=0, recOut=0, freq=220, carMul=1, modMul=2.41, modIndex=3.5, amp=0.18, pan=0, atk=0.005, rel=0.28|
+        var env, mod, car, finalSig;
+        env = EnvGen.ar(Env.perc(atk, rel, 1, -4), doneAction: 2);
+        mod = SinOsc.ar(freq * modMul) * (freq * modIndex * env);
+        car = SinOsc.ar(freq * carMul + mod);
+        car = BPF.ar(car, (freq * 2.2).clip(100, 14000), 0.5) * 1.8;
+        finalSig = Pan2.ar(car * env * amp, pan.clip(-1, 1));
+        Out.ar(out, finalSig);
+        Out.ar(recOut, finalSig);
+    }).add;
+
+    SynthDef(\habito_bell, { |out=0, recOut=0, freq=440, amp=0.16, pan=0, rel=2.2|
+        var env, sig, modes, finalSig;
+        env = EnvGen.ar(Env.perc(0.003, rel, 1, -4), doneAction: 2);
+        modes = [1.0, 1.414, 2.76, 3.14, 4.22];
+        sig = Mix.fill(modes.size, { |i|
+            var mFreq = (freq * modes[i]).clip(60, 16000);
+            var mDec = rel / (modes[i].sqrt);
+            Ringz.ar(Impulse.ar(0), mFreq, mDec) * (0.25 / (i + 1));
+        });
+        sig = LeakDC.ar(sig);
+        finalSig = Pan2.ar(sig * amp, pan.clip(-1, 1));
+        Out.ar(out, finalSig);
+        Out.ar(recOut, finalSig);
+    }).add;
+
+    s.sync;
+
+    // --------------------------------------------------------------------
+    // 2. NDEFS & EFFECTS ARCHITECTURE
+    // --------------------------------------------------------------------
+    Ndef(\habito_drone, { |amp=0, cutoff=280, subFreq=48.99, wobble=0.18|
+        var lfo, sub, hum, body, sig;
+        lfo = SinOsc.kr(wobble).range(0.8, 1.25);
+        sub = SinOsc.ar([subFreq, subFreq * 1.008]) * 0.45;
+        hum = Saw.ar([subFreq * 1.5, subFreq * 1.505]) * 0.15;
+        body = LPF.ar(sub + hum, (cutoff * lfo).clip(60, 3000));
+        sig = LeakDC.ar(body) * amp;
+        sig;
+    });
+    Ndef(\habito_drone).play(~recBuses.drone);
+
+    Ndef(\habito_spectralVoid, { |amp=0, centerFreq=1800, rq=0.25, drift=0.08|
+        var noise, sweep, band1, band2, sig;
+        sweep = SinOsc.kr(drift).range(0.7, 1.4);
+        noise = PinkNoise.ar(0.35) + BrownNoise.ar(0.2);
+        band1 = BPF.ar(noise, (centerFreq * sweep).clip(200, 12000), rq.clip(0.05, 0.8)) * 3.5;
+        band2 = BPF.ar(noise, (centerFreq * 1.73 * sweep).clip(300, 14000), rq.clip(0.05, 0.8)) * 2.8;
+        sig = [band1, band2] * amp;
+        sig;
+    });
+    Ndef(\habito_spectralVoid).play(~recBuses.spectralVoid);
+
+    Ndef(\habito_spaceBus, {
+        var synths = In.ar(~synthBus, 2);
+        var drone = Ndef.ar(\habito_drone, 2);
+        var voidSig = Ndef.ar(\habito_spectralVoid, 2);
+        synths + drone + voidSig;
+    });
+
+    // JITLib automatically manages \wet10 and crossfading for \filter slots
+    Ndef(\habito_spaceBus)[10] = \filter -> { |in|
+        FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), mix: 1, room: 0.88, damp: 0.35);
+    };
+    Ndef(\habito_spaceBus).set(\wet10, 0.25);
+
+    Ndef(\habito_spaceBus).play(0);
+    s.sync;
+
+    // --------------------------------------------------------------------
+    // RECORDING CONTROL FUNCTIONS
+    // --------------------------------------------------------------------
+    ~startRecording = {
+        var timestamp = Date.getDate.stamp;
+        var path;
+
+        ~recSynths = ();
+
+        "--- MULTITRACK RECORDING INITIALIZED ---".postln;
+        "Saving to: %".format(~recFolder).postln;
+
+        ~recBuses.keysValuesDo { |name, bus|
+            path = ~recFolder ++ timestamp ++ "_habito_" ++ name ++ ".wav";
+            ~recBufs[name].write(path, "wav", "int24", 0, 0, true);
+        };
+
+        ~recBuses.keysValuesDo { |name, bus|
+            ~recSynths[name] = Synth.tail(RootNode(s), \diskRecorder, [\bus, bus.asControlInput, \bufnum, ~recBufs[name]]);
+        };
+
+        CmdPeriod.doOnce({ ~stopRecording.value });
+    };
+
+    ~stopRecording = {
+        if(~recSynths.notNil) {
+            "--- CLOSING AUDIO FILES ---".postln;
+            ~recSynths.do(_.free);
+            ~recBufs.do(_.close);
+            ~recBufs.do(_.free);
+            ~recSynths = nil;
+            "Multitrack Recording Complete.".postln;
+        };
+    };
+
+    // --------------------------------------------------------------------
+    // 3. THE SCRIPT (Tdef Score)
+    // --------------------------------------------------------------------
+    Tdef(\habito_masterScore, {
+        if(~enableRecording) {
+            ~startRecording.value;
+        } {
+            "--- PLAYBACK ONLY (RECORDING DISABLED) ---".postln;
+        };
+
+        // 0:00 - [Cue 1: Reflexões e o Surgimento do Murmúrio]
+        "0:00 - [Cue 1: Reflexões e o Murmúrio]".postln;
+        Ndef(\habito_drone).fadeTime = 6;
+        Ndef(\habito_drone).xset(\amp, 0.22, \cutoff, 240, \subFreq, 48.99);
+
+        Pbindef(\habito_pontoSeq,
+            \instrument, \habito_ponto,
+            \out, ~synthBus,
+            \recOut, ~recBuses.ponto,
+            \dur, Pseq([0.5, 0.75, 0.25, 1.0], inf),
+            \freq, Pseq([2400, 3200, 1800, 4200], inf),
+            \amp, 0.12,
+            \pan, Pwhite(-0.6, 0.6, inf),
+            \rel, 0.03
+        ).play;
+
+        // Active Wait: 24s broken into 4 micro-gestural iterations
+        4.do { |i|
+            Ndef(\habito_drone).xset(\wobble, 0.15 + (i * 0.05), \cutoff, 220 + (i * 30));
+            Pbindef(\habito_pontoSeq, \freq, Pseq([2000, 2800, 3600, 1600] + (i * 200), inf));
+            6.wait;
+        };
+
+        // 0:24 - [Cue 2: O Mal Hábito - Enunciação e Nomes]
+        "0:24 - [Cue 2: O Mal Hábito - Chamando Cada Um]".postln;
+        Ndef(\habito_spaceBus).set(\wet10, 0.35);
+
+        Pbindef(\habito_fmSeq,
+            \instrument, \habito_fm,
+            \out, ~synthBus,
+            \recOut, ~recBuses.fm,
+            \dur, Pseq([0.25, 0.25, 0.5, 0.375, 0.125], inf),
+            \freq, Pseq([146.83, 164.81, 130.81, 174.61, 196.0], inf),
+            \carMul, 1,
+            \modMul, 2.0,
+            \modIndex, 3.2,
+            \amp, 0.16,
+            \pan, Pseq([-0.4, 0.4, -0.2, 0.2, 0], inf),
+            \rel, 0.22
+        ).play;
+
+        // Active Wait: 28s broken into 7 micro-cycles mutating speech-FM formants
+        7.do { |step|
+            Pbindef(\habito_fmSeq,
+                \modIndex, rrand(2.5, 6.0),
+                \modMul, [1.5, 2.0, 2.41, 3.14].choose,
+                \pan, rrand(-0.7, 0.7)
+            );
+            Ndef(\habito_drone).xset(\cutoff, exprand(260, 480));
+            4.wait;
+        };
+
+        // 0:52 - [Cue 3: Péssimas Consequências - O Eco do Nome]
+        "0:52 - [Cue 3: Péssimas Consequências]".postln;
+        Ndef(\habito_spectralVoid).fadeTime = 5;
+        Ndef(\habito_spectralVoid).xset(\amp, 0.22, \centerFreq, 2200, \rq, 0.2);
+
+        Pbindef(\habito_bellSeq,
+            \instrument, \habito_bell,
+            \out, ~synthBus,
+            \recOut, ~recBuses.bell,
+            \dur, Pseq([1.75, 2.25, 1.5, 3.0], inf),
+            \freq, Pseq([329.63, 293.66, 220.0, 392.0], inf),
+            \amp, 0.15,
+            \pan, Pwhite(-0.7, 0.7, inf),
+            \rel, 2.8
+        ).play;
+
+        // Active Wait: 28s broken into 7 iterations of deepening spectral diffusion
+        7.do { |step|
+            Ndef(\habito_spectralVoid).xset(
+                \centerFreq, exprand(1200, 3600),
+                \drift, 0.05 + (step * 0.03)
+            );
+            Pbindef(\habito_fmSeq, \rel, rrand(0.12, 0.35), \amp, rrand(0.12, 0.18));
+            4.wait;
+        };
+
+        // 1:20 - [Cue 4: Dissolução e Sobrecarga Sutil]
+        "1:20 - [Cue 4: A Dissolução dos Nomes]".postln;
+        Pbindef(\habito_pontoSeq, \dur, 0.125, \amp, 0.09, \freq, Pexprand(3000, 7500, inf));
+        Ndef(\habito_spaceBus).set(\wet10, 0.55);
+        Ndef(\habito_drone).fadeTime = 8;
+        Ndef(\habito_drone).xset(\cutoff, 110, \amp, 0.14);
+
+        // Active Wait: 16s breaking into final anxious dispersal
+        4.do { |k|
+            Ndef(\habito_spectralVoid).xset(\amp, 0.22 - (k * 0.03));
+            Pbindef(\habito_fmSeq, \freq, Pexprand(220, 587, inf) * [0.5, 1].choose);
+            4.wait;
+        };
+
+        // 1:36 - [Cue 5: O Encerramento - Suspensão e Desfecho]
+        "1:36 - [Cue 5: Cessação e Encerramento]".postln;
+        Pbindef(\habito_fmSeq).stop;
+        Pbindef(\habito_pontoSeq).stop;
+        Ndef(\habito_spectralVoid).fadeTime = 3;
+        Ndef(\habito_spectralVoid).xset(\amp, 0);
+
+        // Allow final bell decay and reverbed drone tail to dissolve
+        4.wait;
+
+        // 1:40 - TERMINATION AND CLEANUP
+        "1:40 - [Termination: Cleaning up specific instances]".postln;
+        if(~enableRecording) {
+            ~stopRecording.value;
+        };
+
+        Pbindef(\habito_pontoSeq).stop.clear;
+        Pbindef(\habito_fmSeq).stop.clear;
+        Pbindef(\habito_bellSeq).stop.clear;
+        Ndef(\habito_drone).clear(1);
+        Ndef(\habito_spectralVoid).clear(1);
+        Ndef(\habito_spaceBus).clear(1);
+
+        // ~synthBus.free; // preserved for shared X-Append session
+        ~recBuses.keysValuesDo { |name, bus|
+            if(bus.isKindOf(Bus)) { bus.free; };
+        };
+
+        Tdef(\habito_masterScore).stop;
+        "Composition Finished.".postln;
+    });
+
+    Tdef(\habito_masterScore).play;
+});
+)
+
+
+// Source: session_2026-12-01_15-33-28
+// MODE: compose
+// THEME: A aurora polar é um fenômeno óptico luminoso observado nas regiões próximas aos polos magnéticos da Terra, provocado pelo impacto de partículas carregadas do...
+(
+// AURORA POLAR - oxygen green bells, nitrogen violet/crimson glow,
+// solar wind particle impacts and geomagnetic field-line curtains.
+// Harmony: D major pentatonic, so it sits with \arcosIlha (D3) and \mercadoMadeira (E4).
+
+if(~synthBus.isNil or: { ~synthBus.index.isNil }) { ~synthBus = Bus.audio(s, 2); };
+
+// ---------- DISCRETE VOICES ----------
+
+// Green oxygen line (557.7 nm): shimmering FM bell
+SynthDef(\auroraOxygenBell, { |out=0, freq=587.33, amp=0.20, pan=0, atk=0.4, rel=4.0, modIdx=1.2, shimmer=5|
+	var env, vib, mod, car, sig;
+	env = EnvGen.ar(Env.perc(atk, rel, 1, -3), doneAction: 2);
+	vib = SinOsc.kr(shimmer, 0, freq * 0.003);
+	mod = SinOsc.ar(freq * 2.001) * freq * modIdx * env;
+	car = SinOsc.ar(freq + vib + mod)
+		+ SinOsc.ar((freq * 3.01) + vib, 0, 0.3)
+		+ SinOsc.ar(freq * 0.5, 0, 0.4);
+	sig = car / 3.sqrt;
+	sig = LPF.ar(sig, (freq * 6).clip(40, 18000));
+	Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// Solar wind: charged particles striking the upper atmosphere
+SynthDef(\solarParticle, { |out=0, freq=4000, amp=0.20, pan=0, atk=0.001, rel=0.08, rq=0.08|
+	var env, rqc, bp, ping, sig;
+	env = EnvGen.ar(Env.perc(atk, rel, 1, -6), doneAction: 2);
+	rqc = rq.clip(0.05, 1.0);
+	bp = BPF.ar(WhiteNoise.ar, freq.clip(40, 18000), rqc) * (rqc.reciprocal.sqrt * 0.9);
+	ping = SinOsc.ar((freq * 1.5).clip(40, 18000), 0, 0.3);
+	sig = (bp + ping) / 2.sqrt;
+	Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// Nitrogen violet / crimson glow: slow detuned saw swells
+SynthDef(\nitrogenGlow, { |out=0, freq=146.83, amp=0.20, pan=0, atk=3.0, rel=5.0, sus=2.0, cutoff=1200, rq=0.3|
+	var env, sig, sweep;
+	env = EnvGen.ar(Env([0, 1, 0.8, 0], [atk, sus, rel], [2, 0, -3]), doneAction: 2);
+	sig = Mix.fill(5, { |i| Saw.ar(freq * (1 + ((i - 2) * 0.004))) }) / 5.sqrt;
+	sweep = cutoff * SinOsc.kr(0.15, Rand(0, 6.28)).range(0.5, 1.6) * ((env * 0.7) + 0.3);
+	sig = RLPF.ar(sig, sweep.clip(40, 18000), rq.clip(0.05, 1.0));
+	sig = sig + SinOsc.ar(freq * 0.5, 0, 0.3);
+	Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// ---------- CONTINUOUS TEXTURES ----------
+
+// Moving curtains of light along the field lines
+Ndef(\auroraCurtain, { |amp=0.18, bright=1200, rippleRate=0.08, spread=1|
+	var freqs, sig;
+	freqs = [73.42, 110, 146.83, 220, 293.66, 369.99, 440, 659.26];
+	sig = Mix.fill(freqs.size, { |i|
+		var f, w, p;
+		f = freqs[i];
+		w = LFNoise1.kr(rippleRate * (1 + (i * 0.3))).range(0.1, 1.0);
+		p = SinOsc.kr((rippleRate * 0.5) + (i * 0.013), i).range(-0.8, 0.8) * spread;
+		Pan2.ar(SinOsc.ar(f * LFNoise1.kr(0.2).range(0.998, 1.002)) + LFTri.ar(f * 2.002, 0, 0.2), p, w);
+	});
+	sig = sig / freqs.size.sqrt;
+	sig = RLPF.ar(sig, (bright * LFNoise1.kr(0.05).range(0.6, 1.5)).clip(40, 18000), 0.5);
+	sig = sig + CombC.ar(sig, 0.05, LFNoise1.kr(0.03).range(0.01, 0.04), 1.5, 0.3);
+	sig * amp;
+});
+
+// Geomagnetic field: low hum, hiss and rising "dawn chorus" chirps
+Ndef(\geomagField, { |amp=0.12, chirpRate=0.7, density=0.5|
+	var chirpPhase, chirp, chirpEnv, hum, hiss, sig;
+	chirpPhase = LFSaw.kr([chirpRate, chirpRate * 1.31], [0, 0.5]).range(0, 1);
+	chirp = SinOsc.ar(chirpPhase.linexp(0, 1, 1800, 4200));
+	chirpEnv = ((chirpPhase * (1 - chirpPhase) * 4).squared) * (LFNoise1.kr(0.4).range(0, 1) * density * 2).clip(0, 1);
+	hum = SinOsc.ar([36.71, 36.9], 0, 0.3) * LFNoise1.kr(0.1).range(0.5, 1.0);
+	hiss = BPF.ar(PinkNoise.ar([1, 1]), 2600, 0.6) * 0.15;
+	sig = (chirp * chirpEnv * 0.3) + hum + hiss;
+	sig * amp;
+});
+
+// ---------- SUBMIX + SAFETY LIMITER ----------
+
+Ndef(\pieceMix_aurora, { |wet=0.4, room=0.9, curtainLvl=1, fieldLvl=1|
+	var bus, tex, sig;
+	bus = In.ar(~synthBus.index, 2);
+	tex = (Ndef.ar(\auroraCurtain, 2) * curtainLvl) + (Ndef.ar(\geomagField, 2) * fieldLvl);
+	sig = bus + tex;
+	sig = FreeVerb2.ar(sig[0], sig[1], wet, room, 0.4);
+	sig;
+});
+
+Ndef(\safetyLimiter, {
+	var sig;
+	sig = Ndef.ar(\pieceMix_aurora, 2);
+	sig = Compander.ar(sig, sig, 0.35, 1.0, 0.4, 0.01, 0.15);
+	Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play(0);
+
+// ---------- SEQUENCES ----------
+
+Pbindef(\solarWindSeq,
+	\instrument, \solarParticle,
+	\out, ~synthBus.index,
+	\dur, Pwhite(0.12, 0.5, inf),
+	\freq, Pexprand(2500, 9000, inf),
+	\rq, Pwhite(0.05, 0.15, inf),
+	\rel, Pwhite(0.03, 0.12, inf),
+	\amp, Pexprand(0.03, 0.07, inf),
+	\pan, Pwhite(-1.0, 1.0, inf)
+);
+
+Pbindef(\auroraGreenSeq,
+	\instrument, \auroraOxygenBell,
+	\out, ~synthBus.index,
+	\scale, Scale.majorPentatonic,
+	\root, 2,
+	\octave, 5,
+	\degree, Pxrand([0, 1, 2, 3, 4, 5, 7], inf),
+	\dur, Pseq([1.5, 1.0, 2.0, 0.5, 1.5, 2.5], inf),
+	\atk, Pwhite(0.2, 0.8, inf),
+	\rel, Pwhite(3.0, 6.0, inf),
+	\modIdx, Pwhite(0.6, 1.6, inf),
+	\amp, Pexprand(0.07, 0.11, inf),
+	\pan, Pwhite(-0.7, 0.7, inf)
+);
+
+Pbindef(\nitrogenSeq,
+	\instrument, \nitrogenGlow,
+	\out, ~synthBus.index,
+	\midinote, Pseq([[50, 57, 62, 66], [47, 54, 59, 62], [43, 50, 57, 62]], inf),
+	\dur, Pseq([6, 6, 8], inf),
+	\atk, 2.5,
+	\sus, 1.5,
+	\rel, 4.0,
+	\cutoff, Pseq([900, 1600, 1200], inf),
+	\rq, 0.3,
+	\amp, 0.045,
+	\pan, Pwhite(-0.5, 0.5, inf)
+);
+
+// ---------- TIMELINE ----------
+
+Tdef(\masterScore, {
+	s.sync;
+	Ndef(\auroraCurtain).fadeTime = 4.0;
+	Ndef(\geomagField).fadeTime = 4.0;
+	Ndef(\pieceMix_aurora).fadeTime = 3.0;
+
+	// I. Polar night: first particles, faint green
+	Pbindef(\solarWindSeq).play;
+	4.wait;
+	Pbindef(\auroraGreenSeq).play;
+	6.wait;
+
+	// II. Substorm: curtains brighten, violet and crimson unfold
+	Pbindef(\nitrogenSeq).play;
+	Ndef(\auroraCurtain).xset(\bright, 2600, \rippleRate, 0.2);
+	Ndef(\geomagField).xset(\chirpRate, 1.2, \density, 0.9);
+	Pbindef(\solarWindSeq, \dur, Pwhite(0.04, 0.18, inf));
+	10.wait;
+	Pbindef(\auroraGreenSeq, \octave, 6, \dur, Pseq([0.5, 0.75, 1.0], inf));
+	4.wait;
+
+	// III. Fading glow: silent ripples along invisible lines
+	Ndef(\auroraCurtain).xset(\bright, 800, \rippleRate, 0.05);
+	Ndef(\geomagField).xset(\density, 0.3);
+	Ndef(\pieceMix_aurora).xset(\wet, 0.6);
+	Pbindef(\solarWindSeq).stop;
+	6.wait;
+	Pbindef(\auroraGreenSeq).stop;
+	Pbindef(\nitrogenSeq).stop;
+	4.wait;
+
+	Ndef(\auroraCurtain).clear(6);
+	Ndef(\geomagField).clear(6);
+	7.wait;
+	Ndef(\pieceMix_aurora).clear(8);
+	8.5.wait;
+	Ndef(\safetyLimiter).clear(1);
+	1.5.wait;
+}).play;
+)

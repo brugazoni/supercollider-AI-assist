@@ -1,0 +1,2515 @@
+{
+  "evaluated_at_utc": "2026-12-01 16:31:01 UTC",
+  "source_benchmark_report": "sc-gen-rag\\tests\\multi_provider_benchmark_output\\audacious_zdr_20261201\\benchmark_report_for_judge.json",
+  "judge_model": "anthropic/claude-sonnet-5.5",
+  "judge_tokens": {
+    "in": 182343,
+    "out": 15002,
+    "est_cost_usd": 0.51471
+  },
+  "models": [
+    {
+      "model_name": "Gemini 4 Carbon",
+      "model_id": "openrouter:google/gemini-4-carbon",
+      "initial_pass_rate": 100.0,
+      "mean_scores_all_rounds": {
+        "variety": 7.12,
+        "technical_depth": 5.62,
+        "compositional_audacity": 6.0,
+        "coherence_with_prompt": 7.75,
+        "compositional_arcs": 5.62,
+        "creativity": 6.67
+      },
+      "mean_scores_completed_only": {
+        "variety": 7.12,
+        "technical_depth": 5.62,
+        "compositional_audacity": 6.0,
+        "coherence_with_prompt": 7.75,
+        "compositional_arcs": 5.62,
+        "creativity": 6.67
+      },
+      "overall_mean_all": 6.46,
+      "overall_mean_completed": 6.46,
+      "portfolio_variety_score": 5.0,
+      "artistic_signature": "A texture-driven, noise-and-resonator sound world built on DynKlank inharmonic metals, filtered Brown/Pink/Dust noise, and Pluck or GrainFM shimmer. It leans toward atmospheric, organic-percussive material with a stable palette and little structural evolution.",
+      "key_strengths": [
+        "Convincing inharmonic resonator voices (DynKlank granite/bronze/chimes) combined with Dust crackle and GrainFM sparkle",
+        "Good timbral layering with a wide noise palette (Brown, Pink, White, Dust, LFNoise) and filter variety (BPF, RLPF, RHPF, Resonz)",
+        "Ambitious use of live-coding architecture (Ndef, Pbindef, Tdef, SelectX morphs, Compander) with some evocative rhythmic ideas like accelerating hoof patterns"
+      ],
+      "blind_spots": [
+        "Weak long-form temporal design: static macro-form, short or looping arcs, and little development across sections",
+        "Fragile code robustness (Ndef slot usage, bus routing, Tdef sync, MIDI boilerplate, multichannel handling) and a narrow recurring UGen set, with the same core ugens repeated across all modes"
+      ],
+      "unique_ugens_total": 33,
+      "top_ugens": [
+        [
+          "BPF",
+          4
+        ],
+        [
+          "BrownNoise",
+          4
+        ],
+        [
+          "Dust",
+          4
+        ],
+        [
+          "DynKlank",
+          4
+        ],
+        [
+          "LFNoise1",
+          4
+        ],
+        [
+          "LFNoise2",
+          4
+        ],
+        [
+          "PinkNoise",
+          4
+        ],
+        [
+          "RLPF",
+          4
+        ],
+        [
+          "SinOsc",
+          4
+        ],
+        [
+          "Decay2",
+          3
+        ],
+        [
+          "VarSaw",
+          3
+        ],
+        [
+          "WhiteNoise",
+          3
+        ]
+      ],
+      "arch_constructs": {
+        "Ndef": 3,
+        "Pbindef": 3,
+        "SynthDef": 2,
+        "Tdef": 1,
+        "Bus": 2,
+        "MIDIdef": 1,
+        "GUI": 1
+      },
+      "mean_loc": 227.5,
+      "by_mode": {
+        "append": {
+          "variety": 7.0,
+          "technical_depth": 5.5,
+          "compositional_audacity": 6.0,
+          "coherence_with_prompt": 7.5,
+          "compositional_arcs": 5.5,
+          "creativity": 6.5,
+          "overall": 6.33
+        },
+        "compose": {
+          "variety": 7.5,
+          "technical_depth": 6.0,
+          "compositional_audacity": 6.5,
+          "coherence_with_prompt": 8.5,
+          "compositional_arcs": 7.5,
+          "creativity": 7.2,
+          "overall": 7.2
+        },
+        "design": {
+          "variety": 7.0,
+          "technical_depth": 6.0,
+          "compositional_audacity": 6.0,
+          "coherence_with_prompt": 7.5,
+          "compositional_arcs": 4.5,
+          "creativity": 6.5,
+          "overall": 6.25
+        },
+        "generate": {
+          "variety": 7.0,
+          "technical_depth": 5.0,
+          "compositional_audacity": 5.5,
+          "coherence_with_prompt": 7.5,
+          "compositional_arcs": 5.0,
+          "creativity": 6.5,
+          "overall": 6.08
+        }
+      },
+      "rounds": [
+        {
+          "round_index": 1,
+          "mode": "append",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 144,
+            "comment_lines": 4,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Decay2",
+              "Dust",
+              "DynKlank",
+              "GrainFM",
+              "LFNoise0",
+              "LFNoise1",
+              "LFNoise2",
+              "PinkNoise",
+              "RLPF",
+              "Resonz",
+              "SinOsc",
+              "VarSaw",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 15,
+            "arch_constructs": [
+              "Ndef",
+              "Pbindef"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 7.0,
+            "technical_depth": 5.5,
+            "compositional_audacity": 6.0,
+            "coherence_with_prompt": 7.5,
+            "compositional_arcs": 5.5,
+            "creativity": 6.5
+          },
+          "overall_score": 6.33,
+          "standout_technique": "Accelerating hoof pattern with rising grain density and GrainFM crackle",
+          "weakness": "Looping Pbindefs with weak long-form arc; fragile Ndef set-slot usage",
+          "rationale": "The three layers (DynKlank-based scraping crystal, GrainFM hooves with an accelerating dur/dens table, and a Splay/Resonz/GVerb glacial wind) map the prompt's imagery well and use a varied palette. Technical weaknesses: the \\set -> Pbindef slots, the wet10 reverb mixing, and the t_trig-gated envelopes are questionable (t_trig is likely never retriggered properly), and the pad's env only modulates amplitude. Form is mostly static looping with only the hoof acceleration cycle as a gesture, so the dissolve into a glacial breath is only loosely realized."
+        },
+        {
+          "round_index": 2,
+          "mode": "compose",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 214,
+            "comment_lines": 22,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Compander",
+              "Decay2",
+              "Dust",
+              "DynKlank",
+              "HPF",
+              "LFNoise1",
+              "LFNoise2",
+              "LPF",
+              "LinExp",
+              "Ndef",
+              "PinkNoise",
+              "Pulse",
+              "RLPF",
+              "Resonz",
+              "Saw",
+              "SelectX",
+              "SinOsc",
+              "SyncSaw",
+              "TExpRand",
+              "TRand",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 23,
+            "arch_constructs": [
+              "SynthDef",
+              "Ndef",
+              "Pbindef",
+              "Tdef",
+              "Bus"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 7.5,
+            "technical_depth": 6.0,
+            "compositional_audacity": 6.5,
+            "coherence_with_prompt": 8.5,
+            "compositional_arcs": 7.5,
+            "creativity": 7.2
+          },
+          "overall_score": 7.2,
+          "standout_technique": "Inharmonic DynKlank granite and bronze voices with blast/strike SelectX morph",
+          "weakness": "Short 32s arc; Ndef bus routing and Tdef/s.sync fragility",
+          "rationale": "The piece maps the prompt closely: bicas as filtered noise and sine drops, wash slaps as noise plus Klank stone, steel hammers as FM plus inharmonic Klank, dynamite as a sub sweep with rumble, and bronze bells with a spiral-echo comb. The three-section Tdef arc has polyrhythmic layering (5/8 against 7-step cycles) and a clear crepuscular shift toward sea and bells. Technical risks remain: `s.sync` inside a Tdef without a fork-safe context, an `In.ar` on a bus fed by Pbindefs outside the Ndef graph, and `.wrapAt` on UGen arrays. The 32-second form is compressed, and the climax is more rhythmic than dynamically explosive."
+        },
+        {
+          "round_index": 3,
+          "mode": "design",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 388,
+            "comment_lines": 8,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Compander",
+              "Decay2",
+              "Dust",
+              "Dust2",
+              "DynKlank",
+              "Fold",
+              "LFNoise1",
+              "LFNoise2",
+              "LPF",
+              "Latch",
+              "PinkNoise",
+              "Pluck",
+              "Pulse",
+              "RHPF",
+              "RLPF",
+              "SinOsc",
+              "VarSaw",
+              "WhiteNoise",
+              "XFade2"
+            ],
+            "unique_ugen_count": 21,
+            "arch_constructs": [
+              "SynthDef",
+              "MIDIdef",
+              "GUI",
+              "Bus"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 7.0,
+            "technical_depth": 6.0,
+            "compositional_audacity": 6.0,
+            "coherence_with_prompt": 7.5,
+            "compositional_arcs": 4.5,
+            "creativity": 6.5
+          },
+          "overall_score": 6.25,
+          "standout_technique": "Pluck strings with Dust crackle plus FM heat-haze shimmer voice",
+          "weakness": "Messy MIDI device boilerplate with likely syntax/scope fragility; no temporal form",
+          "rationale": "Three distinct synthesis voices (Pluck+DynKlank cracking string, FM/VarSaw/Pulse mirage with aftertouch-driven intensity, noise/sub/comb thunder) map well onto the caatinga imagery, with a paged GUI, bus-mapped parameters, and a master FX chain with LeakDC and limiter. The MIDI device-selection block is bloated and structurally suspect (a stray if-brace and `var` declarations mid-expression), and `MIDIdef(...).func.value` is a fragile way to audition the pads. As an instrument, there is little built-in arc: form depends entirely on the performer, though the thunder trigger offers dramatic contrast."
+        },
+        {
+          "round_index": 4,
+          "mode": "generate",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 164,
+            "comment_lines": 71,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Demand",
+              "Dust",
+              "Dust2",
+              "DynKlank",
+              "GrainFM",
+              "LFNoise1",
+              "LFNoise2",
+              "LPF",
+              "PinkNoise",
+              "Pluck",
+              "Pulse",
+              "RHPF",
+              "RLPF",
+              "SinOsc",
+              "VarSaw"
+            ],
+            "unique_ugen_count": 17,
+            "arch_constructs": [
+              "Ndef",
+              "Pbindef"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": false
+          },
+          "scores": {
+            "variety": 7.0,
+            "technical_depth": 5.0,
+            "compositional_audacity": 5.5,
+            "coherence_with_prompt": 7.5,
+            "compositional_arcs": 5.0,
+            "creativity": 6.5
+          },
+          "overall_score": 6.08,
+          "standout_technique": "DynKlank chimes plus GrainFM starlight over Pluck-driven subterranean drone",
+          "weakness": "Fragile code, static macro-form, Pbindef trigger and multichannel handling questionable",
+          "rationale": "The palette is varied: VarSaw/Pulse pads, filtered pink-noise formant breaths, Pluck sub-resonances, DynKlank bells and GrainFM grains, with reverb and comb filter slots. It fits the lunar, incense and crystalline imagery well. Several patterns are fragile, though: `if(sig.isKindOf(Collection))` is evaluated at graph-build time, the `wetN` set keys and the `t_trig` handling via Pbindef are shaky, and `wrapAt` on a UGen array is dubious. Evolution relies on random Pbindef streams and manual live-coding comments rather than a composed arc, so the form stays largely static."
+        }
+      ]
+    },
+    {
+      "model_name": "Gemini 4 Neon",
+      "model_id": "openrouter:google/gemini-4-neon",
+      "initial_pass_rate": 100.0,
+      "mean_scores_all_rounds": {
+        "variety": 6.12,
+        "technical_depth": 5.38,
+        "compositional_audacity": 5.0,
+        "coherence_with_prompt": 7.0,
+        "compositional_arcs": 4.75,
+        "creativity": 5.62
+      },
+      "mean_scores_completed_only": {
+        "variety": 6.12,
+        "technical_depth": 5.38,
+        "compositional_audacity": 5.0,
+        "coherence_with_prompt": 7.0,
+        "compositional_arcs": 4.75,
+        "creativity": 5.62
+      },
+      "overall_mean_all": 5.64,
+      "overall_mean_completed": 5.64,
+      "portfolio_variety_score": 4.5,
+      "artistic_signature": "A noise-and-resonator-centered sound designer that favors filtered noise textures (BPF/RLPF over Pink/Brown/White), DynKlank/Ringz inharmonic modes, and percussive or bell-like gestures. It reaches for Ndef/Pbindef/Tdef scaffolding, but the results tend to stay as static layers rather than evolving forms.",
+      "key_strengths": [
+        "Evocative, prompt-mapped timbres: inharmonic DynKlank ice modes, FM bell with detuned stereo pair, layered noise thunder",
+        "Good familiarity with SC architecture constructs (Ndef, Pbindef, Tdef, SynthDef, Bus, MIDIdef), including a three-act Tdef score and aftertouch-driven control",
+        "Solid, reliable core palette of filtered noise and resonators with no timeouts across rounds"
+      ],
+      "blind_spots": [
+        "Weak long-term evolution and structural arcs: drones and layers stay static, forms are short and predictable, and there is little autonomous development",
+        "Narrow, repetitive UGen vocabulary (the same BPF/RLPF/noise/SinOsc recurring) and fragile scaffolding (MIDI boilerplate, Pbindef/bus setup, trigger patterns) limits variety and robustness"
+      ],
+      "unique_ugens_total": 22,
+      "top_ugens": [
+        [
+          "BPF",
+          4
+        ],
+        [
+          "LFNoise1",
+          4
+        ],
+        [
+          "PinkNoise",
+          4
+        ],
+        [
+          "RLPF",
+          4
+        ],
+        [
+          "SinOsc",
+          4
+        ],
+        [
+          "BrownNoise",
+          3
+        ],
+        [
+          "HPF",
+          3
+        ],
+        [
+          "WhiteNoise",
+          3
+        ],
+        [
+          "Dust",
+          2
+        ],
+        [
+          "DynKlank",
+          2
+        ],
+        [
+          "Compander",
+          2
+        ],
+        [
+          "Ringz",
+          2
+        ]
+      ],
+      "arch_constructs": {
+        "Ndef": 3,
+        "Pbindef": 3,
+        "SynthDef": 2,
+        "Tdef": 1,
+        "Bus": 2,
+        "MIDIdef": 1,
+        "GUI": 1
+      },
+      "mean_loc": 164.8,
+      "by_mode": {
+        "append": {
+          "variety": 6.5,
+          "technical_depth": 5.0,
+          "compositional_audacity": 5.5,
+          "coherence_with_prompt": 7.0,
+          "compositional_arcs": 4.0,
+          "creativity": 6.0,
+          "overall": 5.67
+        },
+        "compose": {
+          "variety": 7.0,
+          "technical_depth": 6.0,
+          "compositional_audacity": 6.0,
+          "coherence_with_prompt": 8.0,
+          "compositional_arcs": 7.5,
+          "creativity": 6.5,
+          "overall": 6.83
+        },
+        "design": {
+          "variety": 6.0,
+          "technical_depth": 5.5,
+          "compositional_audacity": 4.5,
+          "coherence_with_prompt": 6.5,
+          "compositional_arcs": 3.5,
+          "creativity": 5.0,
+          "overall": 5.17
+        },
+        "generate": {
+          "variety": 5.0,
+          "technical_depth": 5.0,
+          "compositional_audacity": 4.0,
+          "coherence_with_prompt": 6.5,
+          "compositional_arcs": 4.0,
+          "creativity": 5.0,
+          "overall": 4.92
+        }
+      },
+      "rounds": [
+        {
+          "round_index": 1,
+          "mode": "append",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 80,
+            "comment_lines": 3,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Dust",
+              "DynKlank",
+              "GrainSin",
+              "HPF",
+              "LFNoise1",
+              "PinkNoise",
+              "RLPF",
+              "SinOsc",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 11,
+            "arch_constructs": [
+              "Ndef",
+              "Pbindef"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 6.5,
+            "technical_depth": 5.0,
+            "compositional_audacity": 5.5,
+            "coherence_with_prompt": 7.0,
+            "compositional_arcs": 4.0,
+            "creativity": 6.0
+          },
+          "overall_score": 5.67,
+          "standout_technique": "DynKlank inharmonic ice modes combined with accelerating hoof-click rhythmic patterns",
+          "weakness": "Static layers, no long-term arc; t_trig set pattern fragile",
+          "rationale": "The three layers (harmonic glacial wind, DynKlank ice blades with Dust grains, tanh-driven hoof clicks with accelerating durations) map clearly onto the prompt's imagery. Technically there are problems: `\\set` with t_trig as a constant 1 will not retrigger reliably, FreeVerb2 is applied to a Pan2 sum inside a mix, and the Ndefs are stacked rather than composed. Form is mostly an endless stochastic loop, with only the cyclic acceleration pattern and no real dissolution into the final glacial breath, which limits the arc and the audacity."
+        },
+        {
+          "round_index": 2,
+          "mode": "compose",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 156,
+            "comment_lines": 12,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Compander",
+              "Dust",
+              "DynKlank",
+              "HPF",
+              "LFNoise1",
+              "LPF",
+              "Ndef",
+              "PinkNoise",
+              "RLPF",
+              "Ringz",
+              "Saw",
+              "SinOsc",
+              "TRand",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 16,
+            "arch_constructs": [
+              "SynthDef",
+              "Ndef",
+              "Pbindef",
+              "Tdef",
+              "Bus"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 7.0,
+            "technical_depth": 6.0,
+            "compositional_audacity": 6.0,
+            "coherence_with_prompt": 8.0,
+            "compositional_arcs": 7.5,
+            "creativity": 6.5
+          },
+          "overall_score": 6.83,
+          "standout_technique": "Three-act Tdef score with distinct, prompt-mapped percussive synth voices",
+          "weakness": "Sound-design layers are fairly conventional, and the short, abrupt form is predictable; the bus and Pbindef setup is fragile",
+          "rationale": "The piece assigns a different technique to each image in the prompt: pitch-swept body plus noise slaps for laundry, DynKlank for steel on granite, a sub sweep with brown noise for dynamite, and additive bell partials with CombC for the bronze bell. The three-section Tdef arc follows the requested narrative (awakening, polyrhythmic climax, nocturnal port) with fades and xset crossfades. Weaknesses are the fragile ~synthBus routing into an Ndef reading In.ar, which may not behave reliably. The 33-second span is short, the rhythms are fairly regular, and the timbres are safe, with a generic FreeVerb2 master."
+        },
+        {
+          "round_index": 3,
+          "mode": "design",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 305,
+            "comment_lines": 6,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Compander",
+              "HPF",
+              "LFNoise1",
+              "LFTri",
+              "PinkNoise",
+              "Pluck",
+              "Pulse",
+              "RHPF",
+              "RLPF",
+              "Ringz",
+              "SinOsc",
+              "WhiteNoise",
+              "XFade2"
+            ],
+            "unique_ugen_count": 15,
+            "arch_constructs": [
+              "SynthDef",
+              "MIDIdef",
+              "GUI",
+              "Bus"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 6.0,
+            "technical_depth": 5.5,
+            "compositional_audacity": 4.5,
+            "coherence_with_prompt": 6.5,
+            "compositional_arcs": 3.5,
+            "creativity": 5.0
+          },
+          "overall_score": 5.17,
+          "standout_technique": "Aftertouch-driven FM shimmer plus layered noise thunder trigger",
+          "weakness": "Brittle MIDI-device boilerplate; no autonomous evolution or structural arc",
+          "rationale": "The patch is a competent playable instrument: Pluck with a noise-crackle exciter for the dry string, an FM/detuned pad modulated by aftertouch for the mirage, and a three-layer thunder (crack, sub boom, brown-noise roll). Bus-mapped parameters, a paged GUI, and a master chain with LeakDC, Compander, and Limiter show solid architecture. However, the MIDI detection code is messy and likely fragile, the FX is generic FreeVerb/Comb, and nothing evolves on its own, so form and risk-taking stay modest."
+        },
+        {
+          "round_index": 4,
+          "mode": "generate",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 118,
+            "comment_lines": 49,
+            "unique_ugens": [
+              "BPF",
+              "LFNoise1",
+              "LFTri",
+              "PinkNoise",
+              "RLPF",
+              "SinOsc"
+            ],
+            "unique_ugen_count": 6,
+            "arch_constructs": [
+              "Ndef",
+              "Pbindef"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": false
+          },
+          "scores": {
+            "variety": 5.0,
+            "technical_depth": 5.0,
+            "compositional_audacity": 4.0,
+            "coherence_with_prompt": 6.5,
+            "compositional_arcs": 4.0,
+            "creativity": 5.0
+          },
+          "overall_score": 4.92,
+          "standout_technique": "FM bell with detuned stereo pair and slot-based comb echoes",
+          "weakness": "Static drone; sequencing hack likely fails, little long-term evolution",
+          "rationale": "The piece pairs a sub drone with detuned partials and band-passed pink-noise mist, plus FM chimes with FreeVerb2 and comb echoes. That maps reasonably to 'névoas alvas' and 'carrilhões', and the detuned ratios give slow micro-beating. But the palette is mostly SinOsc, FM and filtered noise. The structure is a static loop with no macro-evolution beyond random walks. The `\\set -> Pbindef` routing with t_trig and an `if` on Collection is fragile, so the chimes may not trigger as intended, which weakens technical depth."
+        }
+      ]
+    },
+    {
+      "model_name": "Kimi K3.1 Pro",
+      "model_id": "openrouter:moonshotai/kimi-k3.1-pro",
+      "initial_pass_rate": 100.0,
+      "mean_scores_all_rounds": {
+        "variety": 5.25,
+        "technical_depth": 5.25,
+        "compositional_audacity": 4.88,
+        "coherence_with_prompt": 6.62,
+        "compositional_arcs": 4.88,
+        "creativity": 5.38
+      },
+      "mean_scores_completed_only": {
+        "variety": 5.25,
+        "technical_depth": 5.25,
+        "compositional_audacity": 4.88,
+        "coherence_with_prompt": 6.62,
+        "compositional_arcs": 4.88,
+        "creativity": 5.38
+      },
+      "overall_mean_all": 5.38,
+      "overall_mean_completed": 5.38,
+      "portfolio_variety_score": 4.5,
+      "artistic_signature": "A pattern-driven, narrative-minded composer that favors noise-sourced subtractive voices (RLPF/BPF over White/Pink/Brown noise) and sine layers, with evocative imagery such as hooves on a frozen mirror and crackling heat. It reaches for live-coding constructs (Ndef/Pbindef) to organize its ideas, but the underlying sound palette stays narrow and the results are modest.",
+      "key_strengths": [
+        "Fluent with SuperCollider live-coding architecture: Ndef, Pbindef, Tdef, buses, and MIDI/GUI control are used to build multi-act structures and crossfading beds.",
+        "Strong conceptual and gestural ideas, including accelerating duration lists, a single 'heat' macro bus morphing Pluck and FM, and inharmonic bell partials with beating drift.",
+        "Competent noise-shaping and dynamics chains (Compander, HPF, BPF, RLPF, Decay2), plus a few unusual choices such as DynKlank, Pluck, and Latch."
+      ],
+      "blind_spots": [
+        "Narrow synthesis palette: only 20 unique UGens across the rounds, mostly noise plus sine or saw through filters. There is little granular, spectral, FM, or buffer-based work, and the generate round collapsed to 4 UGens with the lowest score (4.08).",
+        "Weak long-form evolution and robustness: sequences loop without global development, pieces are short and simplistic, and reverb leans on FreeVerb2. Boilerplate MIDI/GUI code is fragile, and Ndef set-pattern pitfalls recur."
+      ],
+      "unique_ugens_total": 20,
+      "top_ugens": [
+        [
+          "RLPF",
+          4
+        ],
+        [
+          "SinOsc",
+          4
+        ],
+        [
+          "BPF",
+          3
+        ],
+        [
+          "LFNoise1",
+          3
+        ],
+        [
+          "WhiteNoise",
+          3
+        ],
+        [
+          "Decay2",
+          2
+        ],
+        [
+          "PinkNoise",
+          2
+        ],
+        [
+          "BrownNoise",
+          2
+        ],
+        [
+          "Compander",
+          2
+        ],
+        [
+          "HPF",
+          2
+        ],
+        [
+          "DynKlank",
+          1
+        ],
+        [
+          "LFNoise2",
+          1
+        ]
+      ],
+      "arch_constructs": {
+        "Ndef": 3,
+        "Pbindef": 3,
+        "SynthDef": 2,
+        "Tdef": 1,
+        "Bus": 2,
+        "MIDIdef": 1,
+        "GUI": 1
+      },
+      "mean_loc": 169.0,
+      "by_mode": {
+        "append": {
+          "variety": 6.0,
+          "technical_depth": 6.0,
+          "compositional_audacity": 5.5,
+          "coherence_with_prompt": 7.0,
+          "compositional_arcs": 5.0,
+          "creativity": 6.0,
+          "overall": 5.92
+        },
+        "compose": {
+          "variety": 5.5,
+          "technical_depth": 5.5,
+          "compositional_audacity": 5.0,
+          "coherence_with_prompt": 7.0,
+          "compositional_arcs": 6.5,
+          "creativity": 5.5,
+          "overall": 5.83
+        },
+        "design": {
+          "variety": 6.0,
+          "technical_depth": 5.5,
+          "compositional_audacity": 5.5,
+          "coherence_with_prompt": 7.0,
+          "compositional_arcs": 4.0,
+          "creativity": 6.0,
+          "overall": 5.67
+        },
+        "generate": {
+          "variety": 3.5,
+          "technical_depth": 4.0,
+          "compositional_audacity": 3.5,
+          "coherence_with_prompt": 5.5,
+          "compositional_arcs": 4.0,
+          "creativity": 4.0,
+          "overall": 4.08
+        }
+      },
+      "rounds": [
+        {
+          "round_index": 1,
+          "mode": "append",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 95,
+            "comment_lines": 3,
+            "unique_ugens": [
+              "BPF",
+              "Decay2",
+              "DynKlank",
+              "LFNoise1",
+              "PinkNoise",
+              "RLPF",
+              "SinOsc",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 8,
+            "arch_constructs": [
+              "Ndef",
+              "Pbindef"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 6.0,
+            "technical_depth": 6.0,
+            "compositional_audacity": 5.5,
+            "coherence_with_prompt": 7.0,
+            "compositional_arcs": 5.0,
+            "creativity": 6.0
+          },
+          "overall_score": 5.92,
+          "standout_technique": "Accelerating Pseq duration list mimicking hooves on frozen mirror",
+          "weakness": "Looping sequences with no global evolution; Ndef set-pattern pitfalls",
+          "rationale": "Three Ndefs (noise-band scrape plus DynKlank crystal, modal hoof clicks, and a detuned additive breath through reverb) map neatly onto the three images in the prompt. The accelerating dur list is a clever gesture. However, the 12-step accelerando loops forever instead of unfolding, so there is no real arc. The \\set -> pattern with t_trig=1 and the filter-slot wet mix are fragile, and the palette stays fairly conventional."
+        },
+        {
+          "round_index": 2,
+          "mode": "compose",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 174,
+            "comment_lines": 0,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Compander",
+              "HPF",
+              "LFNoise1",
+              "LFNoise2",
+              "Ndef",
+              "PinkNoise",
+              "RLPF",
+              "SinOsc",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 11,
+            "arch_constructs": [
+              "SynthDef",
+              "Ndef",
+              "Pbindef",
+              "Tdef",
+              "Bus"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 5.5,
+            "technical_depth": 5.5,
+            "compositional_audacity": 5.0,
+            "coherence_with_prompt": 7.0,
+            "compositional_arcs": 6.5,
+            "creativity": 5.5
+          },
+          "overall_score": 5.83,
+          "standout_technique": "Pbindef-driven three-act narrative with Ndef ambient beds crossfading",
+          "weakness": "Mostly noise+sine subtractive voices; short, simplistic, FreeVerb2 reliance",
+          "rationale": "The three SynthDefs map the prompt's images fairly well (filtered-noise water jets, a wood knock mode, a pitch-dropping dynamite thump, inharmonic steel strikes, a detuned bronze partial bell). The architecture is tidy, with a shared bus, a limiter Ndef and a Tdef score that moves from morning through a polyrhythmic climax to a night epilogue. However, the palette is basic additive and noise synthesis, the roughly 30-second form is brief, and the rhythms and timbres stay safe, so the piece is competent rather than daring."
+        },
+        {
+          "round_index": 3,
+          "mode": "design",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 302,
+            "comment_lines": 2,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Compander",
+              "Decay",
+              "Decay2",
+              "Dust",
+              "HPF",
+              "LPF",
+              "Latch",
+              "Pluck",
+              "RHPF",
+              "RLPF",
+              "SinOsc",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 14,
+            "arch_constructs": [
+              "SynthDef",
+              "MIDIdef",
+              "GUI",
+              "Bus"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 6.0,
+            "technical_depth": 5.5,
+            "compositional_audacity": 5.5,
+            "coherence_with_prompt": 7.0,
+            "compositional_arcs": 4.0,
+            "creativity": 6.0
+          },
+          "overall_score": 5.67,
+          "standout_technique": "Single 'heat' bus (mod wheel/aftertouch) morphing Pluck cracks and FM shimmer",
+          "weakness": "Boilerplate MIDI detection, no real temporal form, GUI/code fragility",
+          "rationale": "The instrument maps the prompt well: a Pluck string with Dust crackle, an FM/Latch mirage whose wobble and grit follow a shared heat bus, and a BrownNoise rumble plus HPF crack for thunder. Bus-mapped parameters, a master FX with a limiter and a paged GUI show competent architecture. However, the MIDI device logic is messy, with misplaced braces that look syntactically risky. The Pluck is retriggered with Impulse.ar(0), the form depends entirely on the performer, and the thunder is a fairly simple one-shot."
+        },
+        {
+          "round_index": 4,
+          "mode": "generate",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 105,
+            "comment_lines": 39,
+            "unique_ugens": [
+              "LFNoise1",
+              "RLPF",
+              "Saw",
+              "SinOsc"
+            ],
+            "unique_ugen_count": 4,
+            "arch_constructs": [
+              "Ndef",
+              "Pbindef"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": false
+          },
+          "scores": {
+            "variety": 3.5,
+            "technical_depth": 4.0,
+            "compositional_audacity": 3.5,
+            "coherence_with_prompt": 5.5,
+            "compositional_arcs": 4.0,
+            "creativity": 4.0
+          },
+          "overall_score": 4.08,
+          "standout_technique": "Inharmonic bell partials with slow beating drift over detuned sub drones",
+          "weakness": "Only sine/saw additive voices; no real timbral variety or evolving macro form",
+          "rationale": "Two layers: a bell-like inharmonic additive voice with RLPF and GVerb, and a detuned sub drone with FreeVerb2. Both are triggered by Pbindef through \\set, which matches the misty-carillon-over-deep-resonance brief. The palette is narrow, and the sequences are static loops of random variation with no real arc. The code has fragile spots: the Balance2 `if` on a UGen array is dubious, and the 'wet10' mixing and t_trig retriggering via \\set with Pbindef are questionable. The live-coding comments are thorough but do not add sonic depth."
+        }
+      ]
+    },
+    {
+      "model_name": "Claude Opus 5.5",
+      "model_id": "openrouter:anthropic/claude-opus-5.5",
+      "initial_pass_rate": 100.0,
+      "mean_scores_all_rounds": {
+        "variety": 5.62,
+        "technical_depth": 5.12,
+        "compositional_audacity": 4.62,
+        "coherence_with_prompt": 6.62,
+        "compositional_arcs": 4.62,
+        "creativity": 5.38
+      },
+      "mean_scores_completed_only": {
+        "variety": 5.62,
+        "technical_depth": 5.12,
+        "compositional_audacity": 4.62,
+        "coherence_with_prompt": 6.62,
+        "compositional_arcs": 4.62,
+        "creativity": 5.38
+      },
+      "overall_mean_all": 5.33,
+      "overall_mean_completed": 5.33,
+      "portfolio_variety_score": 4.5,
+      "artistic_signature": "A noise-centric, texture-and-soundscape-oriented model that favors filtered Pink/White/Brown noise, Dust crackle and simple bell or pluck accents, with environmental and ritual imagery (hooves, sea, thunder, bells). Its pieces are evocative at the gesture level but tend to be static loops with schematic form.",
+      "key_strengths": [
+        "Imaginative sonic concepts with a clear standout gesture in each round, such as accelerating granular hoof clicks and the Ndef water-to-sea crossfade with Klank bells",
+        "Good command of subtractive noise sculpting (BPF/RLPF/HPF/LPF chains, Compander) and of stochastic triggers (Dust, TRand, TExpRand)",
+        "Uses live-coding architecture (Ndef, Pbindef, Tdef, buses) and occasionally reaches for richer sources such as GrainSin, Klank and Pluck"
+      ],
+      "blind_spots": [
+        "Weak long-form evolution: loops are static, with no macro arc, dissolution or developing structure, and scores declined from 6.08 to 4.5 across rounds",
+        "Narrow UGen palette, only 25 unique and reliant on the same noise and filter staples, with little FM, physical modeling, spectral or feedback processing; code robustness is also fragile (zone logic bugs, MIDI boilerplate, stereo handling)"
+      ],
+      "unique_ugens_total": 25,
+      "top_ugens": [
+        [
+          "BPF",
+          4
+        ],
+        [
+          "LFNoise1",
+          4
+        ],
+        [
+          "PinkNoise",
+          4
+        ],
+        [
+          "Dust",
+          3
+        ],
+        [
+          "HPF",
+          3
+        ],
+        [
+          "LPF",
+          3
+        ],
+        [
+          "WhiteNoise",
+          3
+        ],
+        [
+          "RLPF",
+          3
+        ],
+        [
+          "SinOsc",
+          3
+        ],
+        [
+          "LFNoise2",
+          2
+        ],
+        [
+          "BrownNoise",
+          2
+        ],
+        [
+          "Compander",
+          2
+        ]
+      ],
+      "arch_constructs": {
+        "Ndef": 3,
+        "Pbindef": 3,
+        "SynthDef": 2,
+        "Tdef": 1,
+        "Bus": 2,
+        "MIDIdef": 1,
+        "GUI": 1
+      },
+      "mean_loc": 124.0,
+      "by_mode": {
+        "append": {
+          "variety": 6.5,
+          "technical_depth": 5.5,
+          "compositional_audacity": 5.5,
+          "coherence_with_prompt": 7.5,
+          "compositional_arcs": 5.0,
+          "creativity": 6.5,
+          "overall": 6.08
+        },
+        "compose": {
+          "variety": 6.0,
+          "technical_depth": 5.5,
+          "compositional_audacity": 5.0,
+          "coherence_with_prompt": 7.0,
+          "compositional_arcs": 6.5,
+          "creativity": 5.5,
+          "overall": 5.92
+        },
+        "design": {
+          "variety": 5.5,
+          "technical_depth": 4.5,
+          "compositional_audacity": 4.5,
+          "coherence_with_prompt": 6.0,
+          "compositional_arcs": 3.5,
+          "creativity": 5.0,
+          "overall": 4.83
+        },
+        "generate": {
+          "variety": 4.5,
+          "technical_depth": 5.0,
+          "compositional_audacity": 3.5,
+          "coherence_with_prompt": 6.0,
+          "compositional_arcs": 3.5,
+          "creativity": 4.5,
+          "overall": 4.5
+        }
+      },
+      "rounds": [
+        {
+          "round_index": 1,
+          "mode": "append",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 103,
+            "comment_lines": 7,
+            "unique_ugens": [
+              "BPF",
+              "Decay",
+              "Dust",
+              "GrainSin",
+              "HPF",
+              "LFNoise1",
+              "LFNoise2",
+              "LPF",
+              "PinkNoise",
+              "Ringz",
+              "TExpRand",
+              "TRand",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 13,
+            "arch_constructs": [
+              "Ndef",
+              "Pbindef"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 6.5,
+            "technical_depth": 5.5,
+            "compositional_audacity": 5.5,
+            "coherence_with_prompt": 7.5,
+            "compositional_arcs": 5.0,
+            "creativity": 6.5
+          },
+          "overall_score": 6.08,
+          "standout_technique": "Accelerating granular hoof clicks via ramped Impulse/Dust rate into GrainSin",
+          "weakness": "Pbindef sequences loop statically; no macro arc or true dissolution",
+          "rationale": "Three Ndefs map the prompt's gestures well: Ringz-tuned scraping noise for ice blades, ramp-accelerated grain clicks for hooves, and a bandpassed harmonic noise wind. The palette is decent (granular, modal resonators, filtered noise), but the design is fragile. t_trig is set through Pbindef as a constant, so envelope retriggering is questionable. The Ndef source also returns a stereo GrainSin plus Pan2 mix, and the filter slot with wet10 is awkward. Form is a loop of random-parameter events with no real build, climax or dissolution, so the 'accelerating then dissolving into breath' narrative is only implied per event."
+        },
+        {
+          "round_index": 2,
+          "mode": "compose",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 96,
+            "comment_lines": 9,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Compander",
+              "Dust",
+              "HPF",
+              "Klank",
+              "LFNoise1",
+              "LPF",
+              "Ndef",
+              "PinkNoise",
+              "RLPF",
+              "Saw",
+              "SelectX",
+              "SinOsc",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 15,
+            "arch_constructs": [
+              "SynthDef",
+              "Ndef",
+              "Pbindef",
+              "Tdef",
+              "Bus"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 6.0,
+            "technical_depth": 5.5,
+            "compositional_audacity": 5.0,
+            "coherence_with_prompt": 7.0,
+            "compositional_arcs": 6.5,
+            "creativity": 5.5
+          },
+          "overall_score": 5.92,
+          "standout_technique": "Ndef crossfade of water to sea with Klank bronze bells",
+          "weakness": "Short, schematic form; Klank excited by single Impulse sounds thin",
+          "rationale": "The piece maps the prompt's three sections onto Pbindef layers and Ndef parameter changes. It uses inharmonic additive metal, noise-filtered water, Klank bells, and a boom/bell SelectX. The arc is clear but brief and abrupt. Details are fragile: Impulse.ar(0) is a weak exciter, the bell/boom envelopes are simplistic, and Pbindef \\bell switching is naive. The result is competent and readable but safe, with a generic FreeVerb2 finish."
+        },
+        {
+          "round_index": 3,
+          "mode": "design",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 229,
+            "comment_lines": 6,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Compander",
+              "Dust",
+              "Dust2",
+              "HPF",
+              "LFNoise1",
+              "LFNoise2",
+              "LFTri",
+              "LPF",
+              "PinkNoise",
+              "Pluck",
+              "RLPF",
+              "SinOsc",
+              "WhiteNoise",
+              "XFade2"
+            ],
+            "unique_ugen_count": 16,
+            "arch_constructs": [
+              "SynthDef",
+              "MIDIdef",
+              "GUI",
+              "Bus"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 5.5,
+            "technical_depth": 4.5,
+            "compositional_audacity": 4.5,
+            "coherence_with_prompt": 6.0,
+            "compositional_arcs": 3.5,
+            "creativity": 5.0
+          },
+          "overall_score": 4.83,
+          "standout_technique": "Pluck strings with Dust crackle and a thunder one-shot",
+          "weakness": "Buggy zone logic, fragile MIDI boilerplate, and no temporal evolution",
+          "rationale": "The three-part palette is apt: detuned Pluck pairs with Dust crackle for the dry string, LFNoise-wobbled partials with a BPF noise veil for the mirage, and a HPF crack over brown-noise rumble for the thunder. Execution is fragile. The MIDI device-selection block is messy and likely malformed, the zone split compares num against min2 and max1 so it is poorly defined, and the Pluck/Impulse.kr(0) triggering is questionable. There is no temporal form beyond what the player performs, and the mirage is simply a shimmer parameter fed by mod wheel and aftertouch. The paged GUI and the CC and aftertouch mapping are functional and fit the prompt, but the result is a competent, safe instrument rather than a bold one."
+        },
+        {
+          "round_index": 4,
+          "mode": "generate",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 68,
+            "comment_lines": 28,
+            "unique_ugens": [
+              "BPF",
+              "LFNoise1",
+              "PinkNoise",
+              "RLPF",
+              "Saw",
+              "SinOsc"
+            ],
+            "unique_ugen_count": 6,
+            "arch_constructs": [
+              "Ndef",
+              "Pbindef"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": false
+          },
+          "scores": {
+            "variety": 4.5,
+            "technical_depth": 5.0,
+            "compositional_audacity": 3.5,
+            "coherence_with_prompt": 6.0,
+            "compositional_arcs": 3.5,
+            "creativity": 4.5
+          },
+          "overall_score": 4.5,
+          "standout_technique": "Inharmonic bell partials over detuned sub drone with filtered pink-noise mist",
+          "weakness": "Static random loop with no real long-form evolution; sig stereo handling fragile",
+          "rationale": "The patch combines inharmonic additive bells, BPF pink noise mist, and a detuned sub drone, then routes them through stacked filter-slot reverbs. Its fog and bell imagery fits the prompt, and the comment-based live-tweak list is useful. But the random Pbindef triggers never build a form, and the `if(sig.isKindOf(Collection))` stereo logic is fragile. The Limiter and LeakDC are sensible, while the wet slot parameters are only plausibly mapped. Overall it is competent but safe, with little microtonal or structural risk."
+        }
+      ]
+    },
+    {
+      "model_name": "OpenAI GPT-6.1 Sol",
+      "model_id": "openrouter:openai/gpt-6.1-sol",
+      "initial_pass_rate": 100.0,
+      "mean_scores_all_rounds": {
+        "variety": 5.0,
+        "technical_depth": 5.5,
+        "compositional_audacity": 4.5,
+        "coherence_with_prompt": 6.25,
+        "compositional_arcs": 5.12,
+        "creativity": 5.25
+      },
+      "mean_scores_completed_only": {
+        "variety": 5.0,
+        "technical_depth": 5.5,
+        "compositional_audacity": 4.5,
+        "coherence_with_prompt": 6.25,
+        "compositional_arcs": 5.12,
+        "creativity": 5.25
+      },
+      "overall_mean_all": 5.27,
+      "overall_mean_completed": 5.27,
+      "portfolio_variety_score": 3.5,
+      "artistic_signature": "A restrained, noise-and-additive-sine sound world built on filtered noise colors, Ringz resonators and inharmonic bell/metal partials, favoring slow, gentle, drifting textures. It shows good conceptual instincts (Dust-triggered crystals, coprime sequencing, tension-mapped Pluck damping) but renders them with a thin, generic palette.",
+      "key_strengths": [
+        "Strong conceptual ideas for timbre and form, such as Dust-driven inharmonic Ringz crystals dissolving into harmonic breath, and steel-to-bronze morphing via cutoff",
+        "Comfortable with live-coding architecture (Ndef, Pbindef, SynthDef, Tdef, Bus), showing varied control constructs",
+        "Consistent, reliable output with no timeouts and a coherent inharmonic-bell aesthetic with slow drift and coprime-length layering"
+      ],
+      "blind_spots": [
+        "Very narrow UGen palette (16 unique across the portfolio), dominated by SinOsc and filtered noise. There is no FM, granular, buffer, or physical-modeling depth beyond a single Pluck, so timbres come out thin and generic",
+        "Weak large-scale dramaturgy and robustness: arcs are gentle or static, voices are sparse, and reliance on default reverb, fragile Pbindef t_trig, and brittle MIDI code limits scores to about 5/10"
+      ],
+      "unique_ugens_total": 16,
+      "top_ugens": [
+        [
+          "SinOsc",
+          4
+        ],
+        [
+          "BPF",
+          3
+        ],
+        [
+          "LFNoise1",
+          3
+        ],
+        [
+          "PinkNoise",
+          3
+        ],
+        [
+          "WhiteNoise",
+          3
+        ],
+        [
+          "BrownNoise",
+          3
+        ],
+        [
+          "LPF",
+          3
+        ],
+        [
+          "Dust",
+          2
+        ],
+        [
+          "LFNoise2",
+          2
+        ],
+        [
+          "Ringz",
+          2
+        ],
+        [
+          "Compander",
+          2
+        ],
+        [
+          "RLPF",
+          2
+        ]
+      ],
+      "arch_constructs": {
+        "Ndef": 3,
+        "Pbindef": 3,
+        "SynthDef": 2,
+        "Tdef": 1,
+        "Bus": 2,
+        "MIDIdef": 1,
+        "GUI": 1
+      },
+      "mean_loc": 130.0,
+      "by_mode": {
+        "append": {
+          "variety": 5.5,
+          "technical_depth": 6.0,
+          "compositional_audacity": 5.0,
+          "coherence_with_prompt": 6.5,
+          "compositional_arcs": 6.0,
+          "creativity": 5.5,
+          "overall": 5.75
+        },
+        "compose": {
+          "variety": 5.0,
+          "technical_depth": 5.5,
+          "compositional_audacity": 4.5,
+          "coherence_with_prompt": 6.5,
+          "compositional_arcs": 6.5,
+          "creativity": 5.5,
+          "overall": 5.58
+        },
+        "design": {
+          "variety": 5.5,
+          "technical_depth": 5.0,
+          "compositional_audacity": 4.5,
+          "coherence_with_prompt": 6.0,
+          "compositional_arcs": 3.5,
+          "creativity": 5.0,
+          "overall": 4.92
+        },
+        "generate": {
+          "variety": 4.0,
+          "technical_depth": 5.5,
+          "compositional_audacity": 4.0,
+          "coherence_with_prompt": 6.0,
+          "compositional_arcs": 4.5,
+          "creativity": 5.0,
+          "overall": 4.83
+        }
+      },
+      "rounds": [
+        {
+          "round_index": 1,
+          "mode": "append",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 45,
+            "comment_lines": 0,
+            "unique_ugens": [
+              "BPF",
+              "Decay2",
+              "Dust",
+              "LFNoise1",
+              "LFNoise2",
+              "PinkNoise",
+              "Ringz",
+              "SinOsc",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 9,
+            "arch_constructs": [
+              "Ndef",
+              "Pbindef"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 5.5,
+            "technical_depth": 6.0,
+            "compositional_audacity": 5.0,
+            "coherence_with_prompt": 6.5,
+            "compositional_arcs": 6.0,
+            "creativity": 5.5
+          },
+          "overall_score": 5.75,
+          "standout_technique": "Dust-driven Ringz inharmonic crystal accelerating into harmonic breath dissolve",
+          "weakness": "Single-voice texture; t_trig set via Pbindef is fragile and the arc stays gentle",
+          "rationale": "The Dust density ramp (3 to 65 Hz) feeding inharmonic Ringz partials suits the accelerating hooves on a frozen mirror, and the crossfade into a harmonic breath realizes the 'dissolve into glacial sound' gesture. The Ndef/Pbindef set and filter slot architecture is sound, with clipped frequencies, LeakDC and a Limiter. The palette is narrow (noise, Ringz, BPF, sines, FreeVerb2), the dynamics stay modest, and there is little of the hippopotamus, the centuries or the wind's eternal drone beyond the one envelope-driven arc, which keeps it competent rather than bold."
+        },
+        {
+          "round_index": 2,
+          "mode": "compose",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 115,
+            "comment_lines": 7,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Compander",
+              "Dust",
+              "LFNoise1",
+              "LFNoise2",
+              "LPF",
+              "Ndef",
+              "PinkNoise",
+              "RLPF",
+              "Ringz",
+              "SinOsc",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 13,
+            "arch_constructs": [
+              "SynthDef",
+              "Ndef",
+              "Pbindef",
+              "Tdef",
+              "Bus"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 5.0,
+            "technical_depth": 5.5,
+            "compositional_audacity": 4.5,
+            "coherence_with_prompt": 6.5,
+            "compositional_arcs": 6.5,
+            "creativity": 5.5
+          },
+          "overall_score": 5.58,
+          "standout_technique": "Shared inharmonic steel-to-bronze SynthDef darkened via cutoff for transition",
+          "weakness": "Simple additive/noise voices; timbres thin and generic",
+          "rationale": "The piece is clean and functional. It has a clear three-part arc: water and wood, then a polyrhythmic layering of hammers and charges, then dusk bells with a cutoff-darkened bronze and wetter reverb. The DSP is basic (sine partials, filtered noise, FreeVerb2) with no modal resonators, physical modeling, or real polyrhythmic or microtonal risk. The bell and sea epilogue is sparse, and the dynamite lacks punch. Technically it is tidy, with a limiter, LeakDC, and Ndef fades, though the bus routing is slightly fragile."
+        },
+        {
+          "round_index": 3,
+          "mode": "design",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 270,
+            "comment_lines": 2,
+            "unique_ugens": [
+              "BrownNoise",
+              "Compander",
+              "HPF",
+              "LPF",
+              "Pluck",
+              "RLPF",
+              "SinOsc",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 8,
+            "arch_constructs": [
+              "SynthDef",
+              "MIDIdef",
+              "GUI",
+              "Bus"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 5.5,
+            "technical_depth": 5.0,
+            "compositional_audacity": 4.5,
+            "coherence_with_prompt": 6.0,
+            "compositional_arcs": 3.5,
+            "creativity": 5.0
+          },
+          "overall_score": 4.92,
+          "standout_technique": "Pluck-based dry string with tension-mapped damping and noise crack",
+          "weakness": "Fragile MIDI selection code, mismatched bracing, static no-arc instrument",
+          "rationale": "The instrument maps the prompt sensibly: a Pluck string with a tension-controlled coefficient and a HPF noise crack, a detuned FM shimmer layer driven by mod wheel and aftertouch, and a BrownNoise/sine thunder on note 36. The architecture of bus-mapped controls, a master FX synth, and paged GUI is reasonable. However, the MIDI device-detection block is mangled, with a misplaced `?? {}` chain inside an if, `var` declarations mid-block, and `~cc[\\min1]` never mapped. The fixed 7/14 page split is also dubious. Being a playable instrument it has no inherent arc, and the timbres are fairly conventional, with a generic CombC/FreeVerb2 master."
+        },
+        {
+          "round_index": 4,
+          "mode": "generate",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 90,
+            "comment_lines": 32,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "HPF",
+              "LFNoise1",
+              "LPF",
+              "PinkNoise",
+              "SinOsc"
+            ],
+            "unique_ugen_count": 7,
+            "arch_constructs": [
+              "Ndef",
+              "Pbindef"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": false
+          },
+          "scores": {
+            "variety": 4.0,
+            "technical_depth": 5.5,
+            "compositional_audacity": 4.0,
+            "coherence_with_prompt": 6.0,
+            "compositional_arcs": 4.5,
+            "creativity": 5.0
+          },
+          "overall_score": 4.83,
+          "standout_technique": "Slow-drifting inharmonic bell partials with coprime-length sequencing over a sub-bass drone",
+          "weakness": "Only additive sines and filtered noise; sparse, static, generic FreeVerb2 reliance",
+          "rationale": "Two Ndefs carry inharmonic sine bells and a sub drone, with coprime duration cycles (7/11/5/13/9 vs 19/23/17/29) that create slow phasing and micro-detuned collisions. Gain staging is sound (LeakDC, Limiter, lagged parameters, wet-mix slots), but the palette is thin and mostly additive sines with filtered noise. It suits the misty, fluid mood, yet the form is a static, gently shifting loop with no real climax, and the live-coding tweaks are mostly reverts rather than compositional development."
+        }
+      ]
+    },
+    {
+      "model_name": "Claude Sonnet 5.5",
+      "model_id": "openrouter:anthropic/claude-sonnet-5.5",
+      "initial_pass_rate": 100.0,
+      "mean_scores_all_rounds": {
+        "variety": 5.38,
+        "technical_depth": 4.62,
+        "compositional_audacity": 4.62,
+        "coherence_with_prompt": 6.38,
+        "compositional_arcs": 4.88,
+        "creativity": 5.12
+      },
+      "mean_scores_completed_only": {
+        "variety": 5.38,
+        "technical_depth": 4.62,
+        "compositional_audacity": 4.62,
+        "coherence_with_prompt": 6.38,
+        "compositional_arcs": 4.88,
+        "creativity": 5.12
+      },
+      "overall_mean_all": 5.17,
+      "overall_mean_completed": 5.17,
+      "portfolio_variety_score": 4.5,
+      "artistic_signature": "A noise-and-resonator-centered sound designer who favors textural, narrative-driven pieces: filtered noise beds, modal/Klank bell and ice timbres, and Ndef/Pbindef/Tdef live-coding scaffolding. It is ambitious in architecture and imagery, but the execution is often fragile and the sound palette stays narrow.",
+      "key_strengths": [
+        "Strong live-coding architecture vocabulary: Ndef, Pbindef, Tdef, SynthDef, buses, MIDI and GUI hooks. It shows structural ambition, including a Tdef-driven three-section arc with Pbindef morphing and Ndef crossfades.",
+        "Evocative modal and resonant synthesis, including DynKlank ice-blade modes, Klank, Ringz, Pluck strings with Dust crackle, and detuned inharmonic additive bells with stereo beating.",
+        "Good imaginative concepts and gestural ideas, such as accelerating rest-punctuated hoof clicks and aftertouch-driven mirage shimmer."
+      ],
+      "blind_spots": [
+        "Narrow, repetitive core palette (SinOsc, BPF, LFNoise1, PinkNoise, WhiteNoise) with only 21 unique UGens across the portfolio. Few spectral, granular, FM or delay/reverb-based techniques appear, and the generate round shrank to just 6 UGens.",
+        "Reliability and form problems: Pbindef-driven triggers inside Ndef \\set slots don't retrigger envelopes, MIDI/GUI code is messy, SynthDefs are reused across different sound sources, and climaxes and evolving form are sparse. Scores stayed mediocre (4.5–5.8)."
+      ],
+      "unique_ugens_total": 21,
+      "top_ugens": [
+        [
+          "BPF",
+          4
+        ],
+        [
+          "LFNoise1",
+          4
+        ],
+        [
+          "PinkNoise",
+          4
+        ],
+        [
+          "SinOsc",
+          4
+        ],
+        [
+          "WhiteNoise",
+          3
+        ],
+        [
+          "LPF",
+          3
+        ],
+        [
+          "Decay2",
+          2
+        ],
+        [
+          "HPF",
+          2
+        ],
+        [
+          "LFNoise2",
+          2
+        ],
+        [
+          "RLPF",
+          2
+        ],
+        [
+          "BrownNoise",
+          2
+        ],
+        [
+          "Compander",
+          2
+        ]
+      ],
+      "arch_constructs": {
+        "Ndef": 3,
+        "Pbindef": 3,
+        "SynthDef": 2,
+        "Tdef": 1,
+        "Bus": 2,
+        "MIDIdef": 1,
+        "GUI": 1
+      },
+      "mean_loc": 155.2,
+      "by_mode": {
+        "append": {
+          "variety": 5.5,
+          "technical_depth": 4.5,
+          "compositional_audacity": 5.0,
+          "coherence_with_prompt": 7.0,
+          "compositional_arcs": 5.5,
+          "creativity": 5.5,
+          "overall": 5.5
+        },
+        "compose": {
+          "variety": 6.0,
+          "technical_depth": 5.5,
+          "compositional_audacity": 5.0,
+          "coherence_with_prompt": 6.5,
+          "compositional_arcs": 6.5,
+          "creativity": 5.5,
+          "overall": 5.83
+        },
+        "design": {
+          "variety": 5.5,
+          "technical_depth": 4.5,
+          "compositional_audacity": 4.5,
+          "coherence_with_prompt": 6.0,
+          "compositional_arcs": 3.5,
+          "creativity": 5.0,
+          "overall": 4.83
+        },
+        "generate": {
+          "variety": 4.5,
+          "technical_depth": 4.0,
+          "compositional_audacity": 4.0,
+          "coherence_with_prompt": 6.0,
+          "compositional_arcs": 4.0,
+          "creativity": 4.5,
+          "overall": 4.5
+        }
+      },
+      "rounds": [
+        {
+          "round_index": 1,
+          "mode": "append",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 98,
+            "comment_lines": 5,
+            "unique_ugens": [
+              "BPF",
+              "Decay2",
+              "DynKlank",
+              "HPF",
+              "LFNoise1",
+              "LFNoise2",
+              "PinkNoise",
+              "RLPF",
+              "Ringz",
+              "SinOsc",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 11,
+            "arch_constructs": [
+              "Ndef",
+              "Pbindef"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 5.5,
+            "technical_depth": 4.5,
+            "compositional_audacity": 5.0,
+            "coherence_with_prompt": 7.0,
+            "compositional_arcs": 5.5,
+            "creativity": 5.5
+          },
+          "overall_score": 5.5,
+          "standout_technique": "Accelerating Rest-punctuated hoof-click pattern with DynKlank ice-blade modes",
+          "weakness": "Fragile Ndef patterns: t_trig set via Pbindef won't retrigger reliably",
+          "rationale": "Three Ndefs (harmonic filtered-noise wind, DynKlank inharmonic ice scrapes, click/Ringz hooves) map the imagery well, and the accelerating-then-dissolving duration pattern evokes galloping hooves on a frozen mirror. However, the `\\set` role with a constant t_trig=1 won't produce true gate triggers, so the envelopes are likely stuck or inconsistent, and the `wet10` handling and the generic FreeVerb2 on every layer are clichéd. Long-form evolution is limited to looping patterns, with no macro arc or climax."
+        },
+        {
+          "round_index": 2,
+          "mode": "compose",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 151,
+            "comment_lines": 10,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Compander",
+              "HPF",
+              "Klank",
+              "LFNoise1",
+              "LPF",
+              "Ndef",
+              "PinkNoise",
+              "SinOsc",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 11,
+            "arch_constructs": [
+              "SynthDef",
+              "Ndef",
+              "Pbindef",
+              "Tdef",
+              "Bus"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 6.0,
+            "technical_depth": 5.5,
+            "compositional_audacity": 5.0,
+            "coherence_with_prompt": 6.5,
+            "compositional_arcs": 6.5,
+            "creativity": 5.5
+          },
+          "overall_score": 5.83,
+          "standout_technique": "Tdef-driven three-section arc with Pbindef morphing and Ndef texture crossfades",
+          "weakness": "Sparse climax; one marrão SynthDef reused for dynamite and wood",
+          "rationale": "The piece builds a clear three-part narrative. Bica pluck and noise textures give way to a polyrhythmic stone-quarry section (3-against-5 patterns), then to inharmonic bronze bell partials over a sea drone. The DSP is competent but simple: additive bells, Klank hits and filtered noise. The shared bus routing, GVerb and limiters work, but they are fragile, since the Ndef reads ~synthBus via In.ar and the Ndef.ar calls are questionable. The dynamite is not convincingly explosive, and the climax stays modest in intensity and density. Overall it is faithful and orderly but cautious."
+        },
+        {
+          "round_index": 3,
+          "mode": "design",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 234,
+            "comment_lines": 7,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Compander",
+              "Dust2",
+              "LFNoise1",
+              "LFNoise2",
+              "LPF",
+              "PinkNoise",
+              "Pluck",
+              "Pulse",
+              "RHPF",
+              "RLPF",
+              "SinOsc",
+              "WhiteNoise",
+              "XFade2"
+            ],
+            "unique_ugen_count": 15,
+            "arch_constructs": [
+              "SynthDef",
+              "MIDIdef",
+              "GUI",
+              "Bus"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 5.5,
+            "technical_depth": 4.5,
+            "compositional_audacity": 4.5,
+            "coherence_with_prompt": 6.0,
+            "compositional_arcs": 3.5,
+            "creativity": 5.0
+          },
+          "overall_score": 4.83,
+          "standout_technique": "Aftertouch-driven mirage shimmer with Pluck string plus Dust crackle",
+          "weakness": "Messy MIDI boilerplate, not truly paginated GUI, little evolving form",
+          "rationale": "The Pluck + Pulse + Dust2 crackle string, the detuned shimmering mirage with LFNoise wobble, and the brown-noise/sine-sweep thunder map reasonably well to the caatinga imagery, with bus-mapped CC/aftertouch control. However, the MIDI device detection is bloated and likely buggy (a malformed nested if/?? block; the `~cc` dictionary is later used as a function holder; `defer` with `var` declarations inside). The GUI is a single page rather than paginated, and the piece has no temporal arc beyond what the performer plays. The final FreeVerb2/Compander/Limiter chain is generic."
+        },
+        {
+          "round_index": 4,
+          "mode": "generate",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 138,
+            "comment_lines": 70,
+            "unique_ugens": [
+              "BPF",
+              "Decay2",
+              "LFNoise1",
+              "LPF",
+              "PinkNoise",
+              "SinOsc"
+            ],
+            "unique_ugen_count": 6,
+            "arch_constructs": [
+              "Ndef",
+              "Pbindef"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": false
+          },
+          "scores": {
+            "variety": 4.5,
+            "technical_depth": 4.0,
+            "compositional_audacity": 4.0,
+            "coherence_with_prompt": 6.0,
+            "compositional_arcs": 4.0,
+            "creativity": 4.5
+          },
+          "overall_score": 4.5,
+          "standout_technique": "Inharmonic detuned additive bells with stereo beating over sub drones",
+          "weakness": "Pbindef inside \\set slot never retriggers envelopes reliably; limited palette",
+          "rationale": "The piece pairs detuned sub-sine drones and band-passed pink noise mist with inharmonic additive bells in stereo, which is a reasonable fit for the misty, translucent imagery. The execution is fragile: the t_trig set via Pbindef never resets to 0, so the envelopes will not retrigger as intended, and the `\\set` slot is used without a proper Ndef-clocked pattern. The bell exciter is a dummy, and the GVerb and FreeVerb2 filters rely on wet10 handling. Evolution comes only from random walks, so there is little arc or risk, and the tuning stays mostly conventional despite the micro-detuning."
+        }
+      ]
+    },
+    {
+      "model_name": "Qwen 3.8 2.4T",
+      "model_id": "openrouter:qwen/qwen3.8-2.4t-a95b",
+      "initial_pass_rate": 50.0,
+      "mean_scores_all_rounds": {
+        "variety": 3.5,
+        "technical_depth": 3.25,
+        "compositional_audacity": 3.12,
+        "coherence_with_prompt": 4.62,
+        "compositional_arcs": 3.75,
+        "creativity": 3.62
+      },
+      "mean_scores_completed_only": {
+        "variety": 4.67,
+        "technical_depth": 4.33,
+        "compositional_audacity": 4.17,
+        "coherence_with_prompt": 6.17,
+        "compositional_arcs": 5.0,
+        "creativity": 4.83
+      },
+      "overall_mean_all": 3.64,
+      "overall_mean_completed": 4.86,
+      "portfolio_variety_score": 3.0,
+      "artistic_signature": "A literal, texture-driven personality built on filtered noise, Ringz resonators, and simple sine/bell partials, with programmatic imagery such as galloping hoof-crackle and bronze bells. It likes live-coding scaffolding (Ndef/Pbindef/Tdef), but the wiring is fragile and the sound sources stay basic.",
+      "key_strengths": [
+        "Evocative, concrete sonic concepts, e.g. accelerating hoof-crackle rhythms and inharmonic bronze bell partials with comb echo",
+        "Familiarity with SuperCollider's live-coding architecture (Ndef, Pbindef, Tdef, Bus), including sectioned Tdef arcs for form",
+        "Good use of detuned sine beating and inharmonic FM for tonal color against noise-based percussive textures"
+      ],
+      "blind_spots": [
+        "Narrow UGen palette (13 unique across rounds) with no granular, buffer, spectral, or physical-modeling techniques. Sources stay simple noise and sine, and outputs are static loops with short timelines.",
+        "Poor reliability: a design-mode timeout produced no code, there was a compile failure, and the Ndef/Pbindef routing and t_trig-via-\\set patterns are fragile and often break."
+      ],
+      "unique_ugens_total": 13,
+      "top_ugens": [
+        [
+          "BPF",
+          3
+        ],
+        [
+          "LFNoise1",
+          3
+        ],
+        [
+          "LPF",
+          3
+        ],
+        [
+          "SinOsc",
+          3
+        ],
+        [
+          "WhiteNoise",
+          3
+        ],
+        [
+          "BrownNoise",
+          2
+        ],
+        [
+          "Decay2",
+          2
+        ],
+        [
+          "PinkNoise",
+          2
+        ],
+        [
+          "Ringz",
+          2
+        ],
+        [
+          "Dust",
+          1
+        ],
+        [
+          "Compander",
+          1
+        ],
+        [
+          "HPF",
+          1
+        ]
+      ],
+      "arch_constructs": {
+        "Ndef": 3,
+        "Pbindef": 3,
+        "SynthDef": 1,
+        "Tdef": 1,
+        "Bus": 1,
+        "GUI": 1
+      },
+      "mean_loc": 90.5,
+      "by_mode": {
+        "append": {
+          "variety": 4.5,
+          "technical_depth": 4.0,
+          "compositional_audacity": 4.5,
+          "coherence_with_prompt": 6.0,
+          "compositional_arcs": 5.0,
+          "creativity": 4.5,
+          "overall": 4.75
+        },
+        "compose": {
+          "variety": 5.5,
+          "technical_depth": 5.0,
+          "compositional_audacity": 4.5,
+          "coherence_with_prompt": 7.0,
+          "compositional_arcs": 6.5,
+          "creativity": 5.5,
+          "overall": 5.67
+        },
+        "design": {
+          "variety": 0.0,
+          "technical_depth": 0.0,
+          "compositional_audacity": 0.0,
+          "coherence_with_prompt": 0.0,
+          "compositional_arcs": 0.0,
+          "creativity": 0.0,
+          "overall": 0.0
+        },
+        "generate": {
+          "variety": 4.0,
+          "technical_depth": 4.0,
+          "compositional_audacity": 3.5,
+          "coherence_with_prompt": 5.5,
+          "compositional_arcs": 3.5,
+          "creativity": 4.5,
+          "overall": 4.17
+        }
+      },
+      "rounds": [
+        {
+          "round_index": 1,
+          "mode": "append",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 105,
+            "comment_lines": 4,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Decay2",
+              "Dust",
+              "LFNoise1",
+              "LPF",
+              "PinkNoise",
+              "Ringz",
+              "SinOsc",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 10,
+            "arch_constructs": [
+              "Ndef",
+              "Pbindef"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 4.5,
+            "technical_depth": 4.0,
+            "compositional_audacity": 4.5,
+            "coherence_with_prompt": 6.0,
+            "compositional_arcs": 5.0,
+            "creativity": 4.5
+          },
+          "overall_score": 4.75,
+          "standout_technique": "Accelerating hoof-crackle duration sequence with rest, evoking galloping on ice",
+          "weakness": "Pbindef via \\set slot with t_trig is fragile; sources are simple noise/sine",
+          "rationale": "The accelerating dur list for the hoof crackles (1.2 down to 0.03, then a rest) is a good gestural idea, and Ringz-on-Dust crystal resonances with BPF noise scrapes suit the ice imagery. However, the \\set -> Pbindef routing with a t_trig of 1 is unreliable: it is a constant, so it will not retrigger the envelopes. The 'granular' layer is just BPF noise and clicks, and the glacial and sky layers are basic additive sines and filtered noise. The slow drones add atmosphere, but there is no real macro-arc, so the piece is a loosely layered loop with little development or risk."
+        },
+        {
+          "round_index": 2,
+          "mode": "compose",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 191,
+            "comment_lines": 17,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Compander",
+              "Decay2",
+              "HPF",
+              "LFNoise1",
+              "LPF",
+              "Ndef",
+              "PinkNoise",
+              "Ringz",
+              "SinOsc",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 12,
+            "arch_constructs": [
+              "SynthDef",
+              "Ndef",
+              "Pbindef",
+              "Tdef",
+              "Bus"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 5.5,
+            "technical_depth": 5.0,
+            "compositional_audacity": 4.5,
+            "coherence_with_prompt": 7.0,
+            "compositional_arcs": 6.5,
+            "creativity": 5.5
+          },
+          "overall_score": 5.67,
+          "standout_technique": "Inharmonic bronze bell partials with comb echo and sectioned Tdef arc",
+          "weakness": "Short 35s timeline, simple additive synths, shaky Ndef routing",
+          "rationale": "The piece maps the prompt's three sections onto a clear Tdef-driven arc. It uses sensible synth choices: filtered-noise water, a sub boom with a noise crack, inharmonic bell partials, and Ringz steel clinks. The polyrhythm is modest and the dynamite events are sparse. Technically it is fragile: the master Ndef reads a bus and other Ndefs through Ndef.ar, the Pbindefs sit inside a Tdef, the bus is never freed, and everything funnels through a generic FreeVerb2. The textures are simple LFNoise-modulated noise and sines. The result is evocative and functional but conservative."
+        },
+        {
+          "round_index": 3,
+          "mode": "design",
+          "timed_out": true,
+          "initial_valid": false,
+          "final_valid": false,
+          "telemetry": {
+            "loc": 11,
+            "comment_lines": 1,
+            "unique_ugens": [],
+            "unique_ugen_count": 0,
+            "arch_constructs": [
+              "GUI"
+            ],
+            "has_limiter": false,
+            "has_leak_dc": false,
+            "has_dynamics_shaping": false
+          },
+          "scores": {
+            "variety": 0.0,
+            "technical_depth": 0.0,
+            "compositional_audacity": 0.0,
+            "coherence_with_prompt": 0.0,
+            "compositional_arcs": 0.0,
+            "creativity": 0.0
+          },
+          "overall_score": 0.0,
+          "standout_technique": "N/A (API Timeout >120s)",
+          "weakness": "Generation timed out before producing code",
+          "rationale": "Round exceeded the 120s API timeout and produced no evaluable SuperCollider code."
+        },
+        {
+          "round_index": 4,
+          "mode": "generate",
+          "timed_out": false,
+          "initial_valid": false,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 55,
+            "comment_lines": 3,
+            "unique_ugens": [
+              "BPF",
+              "LFNoise1",
+              "LPF",
+              "SinOsc",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 5,
+            "arch_constructs": [
+              "Ndef",
+              "Pbindef"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": false
+          },
+          "scores": {
+            "variety": 4.0,
+            "technical_depth": 4.0,
+            "compositional_audacity": 3.5,
+            "coherence_with_prompt": 5.5,
+            "compositional_arcs": 3.5,
+            "creativity": 4.5
+          },
+          "overall_score": 4.17,
+          "standout_technique": "Slightly detuned sine drones beating under inharmonic FM bell sequence",
+          "weakness": "Static loops, fragile Ndef/Pbindef wiring, and an initial compile failure",
+          "rationale": "The drone layer, built from detuned sines (55/55.35 Hz, 82.41/82.9 Hz) with slow LFOs, gives a plausible subterranean micro-beating bed. The FM bell uses a 3.51 ratio plus a 2.76 partial, which is reasonable for the translucent carillon. Weaknesses are the thin palette (sines, noise, comb, FreeVerb) and the fixed cyclic Pbind, which gives no real evolution or climax. The `if(sig.isKindOf(Collection))` constructs are awkward, and routing the Pbindef through `\\set ->` with a `t_trig` key is likely fragile, so the 'mutating collisions' in the prompt are only weakly realized."
+        }
+      ]
+    },
+    {
+      "model_name": "OpenAI GPT-6.2 Sol",
+      "model_id": "openrouter:openai/gpt-6.2-sol",
+      "initial_pass_rate": 25.0,
+      "mean_scores_all_rounds": {
+        "variety": 2.62,
+        "technical_depth": 2.25,
+        "compositional_audacity": 2.62,
+        "coherence_with_prompt": 3.25,
+        "compositional_arcs": 2.75,
+        "creativity": 2.88
+      },
+      "mean_scores_completed_only": {
+        "variety": 5.25,
+        "technical_depth": 4.5,
+        "compositional_audacity": 5.25,
+        "coherence_with_prompt": 6.5,
+        "compositional_arcs": 5.5,
+        "creativity": 5.75
+      },
+      "overall_mean_all": 2.73,
+      "overall_mean_completed": 5.46,
+      "portfolio_variety_score": 3.0,
+      "artistic_signature": "Texture-oriented, noise-heavy sound design built on filtered noise beds, inharmonic bronze-like detuning, and expressive MIDI-driven FM shimmer. It is ambitious in structure (multi-section arcs, Ndef layers) but works with a narrow UGen palette and often overreaches on architecture.",
+      "key_strengths": [
+        "Strong conceptual framing: a three-section arc with inharmonic bronze detuning and layered wash, surf and crowd textures",
+        "Expressive performance mapping, with aftertouch and velocity driving FM heat shimmer and drifting pan",
+        "Comfortable with higher-level constructs (Ndef, Pbindef, Tdef, MIDIdef, Bus) and noise-based timbral layering with filters and Compander"
+      ],
+      "blind_spots": [
+        "Reliability: 2 of 4 rounds timed out with no code, and the compose round failed to compile (s.sync in Tdef, a non-ASCII Pbindef key, play on SystemClock)",
+        "Narrow synthesis vocabulary, with only 16 unique UGens and heavy reliance on noise sources and basic filters. There is little granular, physical-modeling, spectral or feedback work, and the reverb is a thin comb stack. Code hygiene is also weak, with duplicated MIDI-detection blocks."
+      ],
+      "unique_ugens_total": 16,
+      "top_ugens": [
+        [
+          "BPF",
+          2
+        ],
+        [
+          "BrownNoise",
+          2
+        ],
+        [
+          "Compander",
+          2
+        ],
+        [
+          "LPF",
+          2
+        ],
+        [
+          "SinOsc",
+          2
+        ],
+        [
+          "WhiteNoise",
+          2
+        ],
+        [
+          "Decay",
+          1
+        ],
+        [
+          "Decay2",
+          1
+        ],
+        [
+          "Dust",
+          1
+        ],
+        [
+          "LFNoise1",
+          1
+        ],
+        [
+          "Ndef",
+          1
+        ],
+        [
+          "PinkNoise",
+          1
+        ]
+      ],
+      "arch_constructs": {
+        "SynthDef": 2,
+        "Ndef": 1,
+        "Pbindef": 1,
+        "Tdef": 1,
+        "Bus": 2,
+        "MIDIdef": 1,
+        "GUI": 1
+      },
+      "mean_loc": 97.8,
+      "by_mode": {
+        "append": {
+          "variety": 0.0,
+          "technical_depth": 0.0,
+          "compositional_audacity": 0.0,
+          "coherence_with_prompt": 0.0,
+          "compositional_arcs": 0.0,
+          "creativity": 0.0,
+          "overall": 0.0
+        },
+        "compose": {
+          "variety": 5.0,
+          "technical_depth": 3.5,
+          "compositional_audacity": 5.5,
+          "coherence_with_prompt": 7.0,
+          "compositional_arcs": 7.0,
+          "creativity": 6.0,
+          "overall": 5.67
+        },
+        "design": {
+          "variety": 5.5,
+          "technical_depth": 5.5,
+          "compositional_audacity": 5.0,
+          "coherence_with_prompt": 6.0,
+          "compositional_arcs": 4.0,
+          "creativity": 5.5,
+          "overall": 5.25
+        },
+        "generate": {
+          "variety": 0.0,
+          "technical_depth": 0.0,
+          "compositional_audacity": 0.0,
+          "coherence_with_prompt": 0.0,
+          "compositional_arcs": 0.0,
+          "creativity": 0.0,
+          "overall": 0.0
+        }
+      },
+      "rounds": [
+        {
+          "round_index": 1,
+          "mode": "append",
+          "timed_out": true,
+          "initial_valid": false,
+          "final_valid": false,
+          "telemetry": {
+            "loc": 1,
+            "comment_lines": 1,
+            "unique_ugens": [],
+            "unique_ugen_count": 0,
+            "arch_constructs": [],
+            "has_limiter": false,
+            "has_leak_dc": false,
+            "has_dynamics_shaping": false
+          },
+          "scores": {
+            "variety": 0.0,
+            "technical_depth": 0.0,
+            "compositional_audacity": 0.0,
+            "coherence_with_prompt": 0.0,
+            "compositional_arcs": 0.0,
+            "creativity": 0.0
+          },
+          "overall_score": 0.0,
+          "standout_technique": "N/A (API Timeout >120s)",
+          "weakness": "Generation timed out before producing code",
+          "rationale": "Round exceeded the 120s API timeout and produced no evaluable SuperCollider code."
+        },
+        {
+          "round_index": 2,
+          "mode": "compose",
+          "timed_out": false,
+          "initial_valid": false,
+          "final_valid": false,
+          "telemetry": {
+            "loc": 120,
+            "comment_lines": 4,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Compander",
+              "Decay",
+              "Decay2",
+              "Dust",
+              "LFNoise1",
+              "LPF",
+              "Ndef",
+              "PinkNoise",
+              "SinOsc",
+              "TRand",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 13,
+            "arch_constructs": [
+              "SynthDef",
+              "Ndef",
+              "Pbindef",
+              "Tdef",
+              "Bus"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 5.0,
+            "technical_depth": 3.5,
+            "compositional_audacity": 5.5,
+            "coherence_with_prompt": 7.0,
+            "compositional_arcs": 7.0,
+            "creativity": 6.0
+          },
+          "overall_score": 5.67,
+          "standout_technique": "Three-section arc with bronze inharmonic detuning and Ndef-driven wash, surf, and crowd layers",
+          "weakness": "Compilation fails: Tdef uses s.sync, a non-ASCII Pbindef key, and play on SystemClock",
+          "rationale": "The piece has a clear three-part arc, from pitched water drops and wood strikes through a quarry polyrhythm to bronze bells over surf. Synths are simple additive and noise designs, and the Ndef layering with a limiter is sensible. The code is invalid on both compilation checks. s.sync inside a SystemClock Tdef, the accented symbol \\corticoMarrõesSeq, and the Pbindef play calls are fragile, so it likely would not run, and this lowers the technical score substantially."
+        },
+        {
+          "round_index": 3,
+          "mode": "design",
+          "timed_out": false,
+          "initial_valid": true,
+          "final_valid": true,
+          "telemetry": {
+            "loc": 269,
+            "comment_lines": 2,
+            "unique_ugens": [
+              "BPF",
+              "BrownNoise",
+              "Compander",
+              "HPF",
+              "LFNoise2",
+              "LPF",
+              "Pluck",
+              "SinOsc",
+              "WhiteNoise"
+            ],
+            "unique_ugen_count": 9,
+            "arch_constructs": [
+              "SynthDef",
+              "MIDIdef",
+              "GUI",
+              "Bus"
+            ],
+            "has_limiter": true,
+            "has_leak_dc": true,
+            "has_dynamics_shaping": true
+          },
+          "scores": {
+            "variety": 5.5,
+            "technical_depth": 5.5,
+            "compositional_audacity": 5.0,
+            "coherence_with_prompt": 6.0,
+            "compositional_arcs": 4.0,
+            "creativity": 5.5
+          },
+          "overall_score": 5.25,
+          "standout_technique": "Aftertouch and velocity-driven FM heat shimmer with drifting pan",
+          "weakness": "Messy duplicated MIDI-detection block; reverb is a thin comb stack",
+          "rationale": "The design-mode architecture is functional: it has a paged GUI, a control-bus-mapped CC layer, a master FX with a limiter, and a note-slot system with polytouch. The MIDI device selection is bloated, with redundant and structurally odd detect chains. The sound design maps the prompt reasonably: a Pluck-plus-noise-grit dry string, FM miragem whose drift, glints and pan wobble scale with heat, and a crack-plus-brown-noise-boom thunder. These are serviceable but modest, with little timbral risk and no inherent temporal arc, since form is left to the performer."
+        },
+        {
+          "round_index": 4,
+          "mode": "generate",
+          "timed_out": true,
+          "initial_valid": false,
+          "final_valid": false,
+          "telemetry": {
+            "loc": 1,
+            "comment_lines": 1,
+            "unique_ugens": [],
+            "unique_ugen_count": 0,
+            "arch_constructs": [],
+            "has_limiter": false,
+            "has_leak_dc": false,
+            "has_dynamics_shaping": false
+          },
+          "scores": {
+            "variety": 0.0,
+            "technical_depth": 0.0,
+            "compositional_audacity": 0.0,
+            "coherence_with_prompt": 0.0,
+            "compositional_arcs": 0.0,
+            "creativity": 0.0
+          },
+          "overall_score": 0.0,
+          "standout_technique": "N/A (API Timeout >120s)",
+          "weakness": "Generation timed out before producing code",
+          "rationale": "Round exceeded the 120s API timeout and produced no evaluable SuperCollider code."
+        }
+      ]
+    }
+  ]
+}

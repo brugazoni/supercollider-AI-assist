@@ -14,6 +14,7 @@ Why GTCRN (`gtcrn_simple.onnx`)?
 
 from __future__ import annotations
 
+import collections
 import logging
 import math
 import os
@@ -47,11 +48,11 @@ NOISE_REDUCTION_PROFILES: Dict[str, Dict[str, Any]] = {
         "wet_mix": 1.0,
         "gate_enabled": True,
         "gate_open_db": -38.0,
-        "gate_close_db": -44.0,
+        "gate_close_db": -48.0,
         "gate_floor_gain": 0.03,  # -30 dB soft floor suppresses residual PA tonal bleed
         "gate_attack_ms": 8.0,
-        "gate_release_ms": 240.0,
-        "silero_sensitivity": 0.35,  # threshold = 0.65 (stricter against music/crowd)
+        "gate_release_ms": 360.0,
+        "silero_sensitivity": 0.42,  # threshold = 0.58 (keeps quiet trailing syllables intact while rejecting music/crowd)
         "silero_deactivity_detection": True,
         "webrtc_sensitivity": 3,
     },
@@ -199,6 +200,15 @@ class LiveSpeechDenoiser:
         self._gate_gain: float = 1.0
         self._gate_is_open: bool = False
 
+        # Deep-silence fast-path state (resilience for continuous-on STT with hardware mic switch):
+        # After ~0.64s (20 chunks) below -68 dBFS, reset recurrent caches once and emit exact
+        # digital zeros without running ONNX inference (zero CPU waste, zero RNN cache drift).
+        self._deep_silence_threshold_db: float = -68.0
+        self._deep_silence_holdoff_chunks: int = 20
+        self._silent_chunks: int = 0
+        self._in_deep_silence: bool = False
+        self._deep_silence_skipped_chunks: int = 0
+
         # Telemetry
         self._chunks_processed: int = 0
         self._frames_processed: int = 0
@@ -287,6 +297,8 @@ class LiveSpeechDenoiser:
                 self._hpf_zi = sosfilt_zi(self._hpf_sos) * 0.0
             self._gate_gain = 1.0
             self._gate_is_open = False
+            self._silent_chunks = 0
+            self._in_deep_silence = False
 
     def set_mode(self, mode: str) -> Dict[str, Any]:
         """Switch noise reduction mode live without tearing down the audio stream."""
@@ -368,6 +380,31 @@ class LiveSpeechDenoiser:
                 self._last_out_rms_db = self._last_in_rms_db
                 self._chunks_processed += 1
                 return arr.copy()
+
+            # Deep-silence fast-path for hardware-switched mics left open on silence for long stretches:
+            # Once input stays below -68 dBFS past the holdoff (letting OLA + gate release decay to 0),
+            # reset recurrent caches once and emit pure digital zeros without running ONNX inference.
+            if self._last_in_rms_db < self._deep_silence_threshold_db:
+                self._silent_chunks += 1
+                if self._silent_chunks >= self._deep_silence_holdoff_chunks:
+                    if not self._in_deep_silence:
+                        self._in_ring.fill(0.0)
+                        self._in_pending = np.zeros(0, dtype=np.float32)
+                        self._ola_tail.fill(0.0)
+                        self._dry_delay.fill(0.0)
+                        self._reset_gtcrn_caches()
+                        if self._hpf_sos is not None:
+                            self._hpf_zi = sosfilt_zi(self._hpf_sos) * 0.0
+                        self._gate_is_open = False
+                        self._gate_gain = float(self._profile.get("gate_floor_gain", 1.0))
+                        self._in_deep_silence = True
+                    self._last_out_rms_db = -120.0
+                    self._chunks_processed += 1
+                    self._deep_silence_skipped_chunks += 1
+                    return np.zeros(n, dtype=np.float32)
+            else:
+                self._silent_chunks = 0
+                self._in_deep_silence = False
 
             # Stage 1: Stateful 4th-order High-Pass Filter (strips PA sub-bass & stage rumble)
             if self._hpf_sos is not None:
@@ -478,6 +515,8 @@ class LiveSpeechDenoiser:
                 "rtf": round(rtf, 4),
                 "last_in_rms_db": round(self._last_in_rms_db, 1),
                 "last_out_rms_db": round(self._last_out_rms_db, 1),
+                "in_deep_silence": self._in_deep_silence,
+                "deep_silence_skipped_chunks": self._deep_silence_skipped_chunks,
             }
 
 
@@ -534,6 +573,42 @@ def is_whisper_hallucination(text: Optional[str]) -> bool:
     return False
 
 
+def measure_audio_active_ms(
+    audio_f32: Any,
+    sample_rate: int = SAMPLE_RATE,
+    frame_ms: float = 20.0,
+    rms_db_threshold: float = -52.0,
+) -> Optional[float]:
+    """Compute active voiced duration (ms) directly from a float32 audio buffer.
+
+    Operating on RealtimeSTT's full `audio_copy` (which includes the 1.0 s
+    `pre_recording_buffer`) avoids cross-thread `is_recording` lag and pre-roll
+    blindness that caused short 1-2 word utterances to be misclassified as clicks.
+    """
+    if audio_f32 is None:
+        return None
+    try:
+        arr = np.asarray(audio_f32, dtype=np.float32).ravel()
+    except Exception:
+        return None
+    if arr.size == 0 or sample_rate <= 0:
+        return 0.0
+    frame_samples = max(1, int(round(sample_rate * (frame_ms / 1000.0))))
+    rms_lin_thresh = float(10.0 ** (rms_db_threshold / 20.0))
+    n_frames = arr.size // frame_samples
+    active_samples = 0
+    if n_frames > 0:
+        frames = arr[: n_frames * frame_samples].reshape(n_frames, frame_samples)
+        rms = np.sqrt(np.mean(frames * frames, axis=1))
+        active_samples += int(np.count_nonzero(rms >= rms_lin_thresh)) * frame_samples
+    rem = arr[n_frames * frame_samples :]
+    if rem.size > 0:
+        rem_rms = float(np.sqrt(np.mean(rem * rem)))
+        if rem_rms >= rms_lin_thresh:
+            active_samples += int(rem.size)
+    return (active_samples / float(sample_rate)) * 1000.0
+
+
 class DenoisedMicFeeder:
     """Captures PyAudio microphone audio, denoises it in real time, and feeds RealtimeSTT.
 
@@ -541,6 +616,13 @@ class DenoisedMicFeeder:
     and Whisper (realtime + final) receive neural-denoised 16 kHz speech, without spawning an
     extra multiprocessing mic worker.
     """
+
+    # Reopen PyAudio stream if this many consecutive non-overflow read errors occur.
+    MAX_CONSECUTIVE_READ_ERRORS = 10
+    # Conservative voiced-energy floor & minimum duration to distinguish real speech
+    # (even short 1-syllable commands) from a physical mic-switch click/pop (~10-40 ms).
+    ACTIVE_SPEECH_RMS_DB = -54.0
+    MIN_VOICED_UTTERANCE_MS = 60.0
 
     def __init__(
         self,
@@ -564,6 +646,23 @@ class DenoisedMicFeeder:
         self._thread: Optional[threading.Thread] = None
         self._device_sample_rate: int = SAMPLE_RATE
         self._running = False
+        self._active_ms_lock = threading.Lock()
+        self._current_utterance_active_ms: float = 0.0
+        self._last_utterance_active_ms: float = 0.0
+        self._utterance_seen_any_chunks: bool = False
+        self._preroll_chunks: collections.deque = collections.deque(maxlen=32)  # ~1.0 s pre-roll
+        self._stream_recoveries: int = 0
+
+    def consume_last_utterance_active_ms(self) -> Optional[float]:
+        """Return active voiced duration (ms) of the utterance that just finished, or None if untracked."""
+        with self._active_ms_lock:
+            if not self._utterance_seen_any_chunks:
+                return None
+            val = max(self._last_utterance_active_ms, self._current_utterance_active_ms)
+            self._last_utterance_active_ms = 0.0
+            self._current_utterance_active_ms = 0.0
+            self._utterance_seen_any_chunks = False
+            return val
 
     def start(self) -> None:
         if self._running:
@@ -629,6 +728,9 @@ class DenoisedMicFeeder:
         pa = None
         stream = None
         was_paused = False
+        was_rec = False
+        consecutive_read_errors = 0
+        reopen_backoff = 0.25
         try:
             pa = pyaudio.PyAudio()
             stream, dev_frames = self._open_stream(pa)
@@ -640,10 +742,48 @@ class DenoisedMicFeeder:
             while not self._stop_event.is_set():
                 try:
                     raw = stream.read(dev_frames, exception_on_overflow=False)
+                    consecutive_read_errors = 0
+                    reopen_backoff = 0.25
                 except OSError as exc:
                     if getattr(exc, "errno", None) == pyaudio.paInputOverflowed:
                         continue
-                    logger.warning("DenoisedMicFeeder stream read error: %s", exc)
+                    consecutive_read_errors += 1
+                    logger.warning(
+                        "DenoisedMicFeeder stream read error (%d/%d): %s",
+                        consecutive_read_errors,
+                        self.MAX_CONSECUTIVE_READ_ERRORS,
+                        exc,
+                    )
+                    if consecutive_read_errors >= self.MAX_CONSECUTIVE_READ_ERRORS:
+                        # Self-heal transient Windows WASAPI/USB audio driver hiccups during long idle stretches
+                        try:
+                            stream.stop_stream()
+                            stream.close()
+                        except Exception:
+                            pass
+                        stream = None
+                        time.sleep(reopen_backoff)
+                        reopen_backoff = min(reopen_backoff * 2.0, 2.0)
+                        if self._stop_event.is_set():
+                            break
+                        try:
+                            stream, dev_frames = self._open_stream(pa)
+                            dev_sr = self._device_sample_rate
+                            gcd_val = math.gcd(SAMPLE_RATE, dev_sr)
+                            up = SAMPLE_RATE // gcd_val
+                            down = dev_sr // gcd_val
+                            self._denoiser.reset()
+                            consecutive_read_errors = 0
+                            self._stream_recoveries += 1
+                            logger.warning(
+                                "DenoisedMicFeeder recovered PyAudio stream (recovery #%d, sr=%d)",
+                                self._stream_recoveries,
+                                dev_sr,
+                            )
+                        except Exception as reopen_exc:
+                            logger.warning("DenoisedMicFeeder stream reopen failed: %s", reopen_exc)
+                            time.sleep(reopen_backoff)
+                        continue
                     time.sleep(0.05)
                     continue
 
@@ -652,9 +792,37 @@ class DenoisedMicFeeder:
 
                 muted = bool(self._is_muted_fn()) if self._is_muted_fn else False
                 voice_rec = bool(self._is_voice_rec_fn()) if self._is_voice_rec_fn else False
+                try:
+                    is_rec = bool(getattr(self._recorder, "is_recording", False))
+                except Exception:
+                    is_rec = False
 
-                # When muted and not recording multitrack voice, pause feeding to avoid VAD/Whisper work
+                # Snapshot active speech duration on recording state transitions,
+                # seeding from the ~1.0 s pre-roll ring buffer so short utterances
+                # captured before `is_recording` flips True are never under-counted.
+                if is_rec and not was_rec:
+                    preroll_active = sum(ms for ms, active in self._preroll_chunks if active)
+                    self._preroll_chunks.clear()
+                    with self._active_ms_lock:
+                        self._current_utterance_active_ms = float(preroll_active)
+                        self._utterance_seen_any_chunks = True
+                elif not is_rec and was_rec:
+                    with self._active_ms_lock:
+                        self._last_utterance_active_ms = self._current_utterance_active_ms
+                was_rec = is_rec
+
+                # When muted and not recording multitrack voice, pause feeding to avoid VAD/Whisper work.
+                # BUT if an utterance is still open, feed digital silence so the recorder's
+                # post-speech silence countdown completes and on_final fires (otherwise it hangs).
                 if muted and not voice_rec:
+                    if is_rec:
+                        n_16k = max(1, int(round(dev_frames * SAMPLE_RATE / float(dev_sr))))
+                        try:
+                            self._recorder.feed_audio(b"\x00" * (2 * n_16k), original_sample_rate=SAMPLE_RATE)
+                        except Exception as exc:
+                            logger.debug("DenoisedMicFeeder silence feed stopped: %s", exc)
+                            break
+                        continue
                     was_paused = True
                     continue
 
@@ -671,8 +839,37 @@ class DenoisedMicFeeder:
                         .astype(np.int16)
                         .tobytes()
                     )
+                    chunk_ms = (pcm_16k.size / float(SAMPLE_RATE)) * 1000.0
                 else:
                     clean_bytes = self._denoiser.process_pcm16(raw)
+                    chunk_ms = ((len(raw) // 2) / float(SAMPLE_RATE)) * 1000.0
+
+                # Track active voiced energy during recording (and idle pre-roll) to reject
+                # brief hardware mic-switch clicks without dropping soft speech in concert mode.
+                out_rms_db = getattr(self._denoiser, "_last_out_rms_db", None)
+                in_rms_db = getattr(self._denoiser, "_last_in_rms_db", None)
+                eff_rms_db = out_rms_db
+                if in_rms_db is not None:
+                    eff_rms_db = max(out_rms_db, in_rms_db) if out_rms_db is not None else in_rms_db
+                chunk_is_active = eff_rms_db is not None and eff_rms_db >= self.ACTIVE_SPEECH_RMS_DB
+                if is_rec:
+                    if chunk_is_active:
+                        with self._active_ms_lock:
+                            self._current_utterance_active_ms += chunk_ms
+                            self._utterance_seen_any_chunks = True
+                else:
+                    self._preroll_chunks.append((chunk_ms, chunk_is_active))
+
+                # Queue backpressure guard during idle deep silence: never let RealtimeSTT's
+                # audio_queue grow unbounded if Whisper is briefly busy while mic switch is off.
+                if not is_rec and getattr(self._denoiser, "_in_deep_silence", False):
+                    aq = getattr(self._recorder, "audio_queue", None)
+                    if aq is not None:
+                        try:
+                            if aq.qsize() > 64:
+                                continue
+                        except Exception:
+                            pass
 
                 if clean_bytes and not self._stop_event.is_set():
                     try:

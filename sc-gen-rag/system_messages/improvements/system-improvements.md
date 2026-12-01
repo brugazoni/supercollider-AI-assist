@@ -31,7 +31,12 @@ Strictly obey these high-signal SuperCollider (`sclang` / `scsynth`) rules. Ever
 - **`.wait` Requires a Routine / `Tdef`**: Never call `1.wait;` at top level outside a `Tdef`, `Routine`, or `Task`.
 - **Dynamic Argument Lists**: When calling `.set` or `.xset` with a dynamic array of key/value pairs, use `.performList(\xset, pairsArray)`.
 
-## 5. DSP Stability, Buffers & Multichannel Expansion
+## 5. DSP Stability, Gain Staging & Multichannel Expansion
+- **Consistent Loudness & Gain Staging (CRITICAL)**: Normalize raw voice signals BEFORE applying `env * amp` so different synthesis methods match in perceived loudness (~ `-16` to `-12 dBFS` per layer, never whisper-quiet or clipping):
+  - Divide additive/detuned/chorus oscillator sums by `n.sqrt` (or use `Splay.ar`).
+  - Compensate narrow-band/resonant UGens (`BPF`, `Resonz`, `Formlet`, `Klank`, `DynKlank`, `Pluck`, `Ringz`) with makeup gain (e.g., `* (1 / rq.sqrt).clip(1, 6)` or gentle `(sig * gain).tanh`) so metallic/percussive voices are as audible as subtractive saws.
+  - Keep nominal layer `amp` in `0.16..0.24` (after normalization) and wrap final outputs in `Limiter.ar(LeakDC.ar(sig), 0.78, 0.01)`.
+  - For **Design synthesizers**, ALWAYS include a calibrated master dynamics stage on `~masterBus` (`LeakDC.ar` -> `Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15)` -> `(sig * 1.15).tanh` -> `Limiter.ar(sig, 0.80, 0.01)`) so single notes are clearly audible while polyphonic chords stay controlled without clipping.
 - **Safe Filter Cutoffs & Resonance**: Always clamp dynamic filter frequencies with `.clip(20, 18000)` and resonance `rq` with `.clip(0.05, 1.0)` to prevent filter blow-ups and NaNs.
 - **`Demand` Rate Matching**: `Demand.kr(trig, reset, dugen)` requires triggers at `.kr` (e.g., `Impulse.kr`), and `Demand.ar` requires `.ar` triggers. Wrap repeatable `Dseq` lists with `inf` repeats (`Dseq([1, 2, 3], inf)`).
 - **`LocalBuf` Initialization**: Clear `LocalBuf` instances with `ClearBuf(LocalBuf(frames, channels))` before `RecordBuf`/`BufWr` or feedback loops to avoid reading uninitialized memory garbage.
@@ -47,4 +52,10 @@ Strictly obey these high-signal SuperCollider (`sclang` / `scsynth`) rules. Ever
 <!-- LEARNED_FIXES_START -->
 - **Ndef Array Args via Pbindef**: Wrap array arguments in an extra array (`[[f1, f2]]`) inside `Pbindef` when setting multi-element `Ndef`/`SynthDef` controls so `Pbindef` does not multicast across multiple synths.
 - **Explicit Stereo Bus Sizing**: Always specify channel count explicitly in `In.ar(bus, 2)` and `Bus.audio(s, 2)` so submixes and FX buses maintain stereo width.
+- **GrainSin Channel Trap**: Pass a positive integer `numChannels` as `GrainSin.ar`’s first argument; never use a signal-rate `Select` there.
+- **Nested Block Trap**: Close each nested SuperCollider parenthesized block with `);` before starting the next block.
+- **Unicode Lexing Trap**: Replace non-ASCII characters in SuperCollider code identifiers and source text with ASCII before interpreting.
+- **Malformed MIDI Guard**: Use `if(condition) { ... }` for initialization and assign the selected source with `~saladaFerment.device = ...`; don’t call `.if` on the config Event.
+- **Duplicate NamedControl Defaults**: Ensure each SynthDef control name has only one default value; avoid redeclaring the same control with conflicting defaults.
+- **Boolean Negation Typo**: Use `.not` instead of `.no` when negating a Boolean in SuperCollider.
 <!-- LEARNED_FIXES_END -->

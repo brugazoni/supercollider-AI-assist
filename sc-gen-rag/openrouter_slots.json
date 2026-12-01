@@ -1,5 +1,5 @@
 {
-    "active_x_preset": "Audacious",
+    "active_x_preset": "Audacious Lean V2",
     "better_model": "openai/gpt-6.1-sol",
     "fast_model": "openai/gpt-6-luna",
     "x_append_modes": {
@@ -10,17 +10,17 @@
         },
         "compose": {
             "active_slot": 1,
-            "better_model": "google/gemini-4-carbon",
+            "better_model": "anthropic/claude-opus-5.5",
             "fast_model": "google/gemini-3.8-flash"
         },
         "design": {
             "active_slot": 1,
-            "better_model": "openai/gpt-6.1-sol",
+            "better_model": "moonshotai/kimi-k3.1-pro",
             "fast_model": "google/gemini-3.8-flash"
         },
         "generate": {
             "active_slot": 1,
-            "better_model": "google/gemini-4-carbon",
+            "better_model": "openai/gpt-6.1-sol",
             "fast_model": "minimax/minimax-m3.1-flash"
         }
     },
@@ -194,7 +194,7 @@
             "use_kb": false
         },
         {
-            "description": "Peak musical audacity & UGen variety (~$1.46/25 prompts): GPT-6.1 Sol (Append/Design) & Gemini 4 Carbon (Compose/Generate)",
+            "description": "Live-calibrated Audacious: GPT-6.1 Sol (Append/Compose/Design, best quality at ~33s p50) & Claude Sonnet 5.5 (Generate, ~16s p50, 100% 1st-pass); Gemini 4 Carbon removed from live path (p95 >100s)",
             "lean_prompt": false,
             "modes": {
                 "append": {
@@ -204,7 +204,7 @@
                 },
                 "compose": {
                     "active_slot": 1,
-                    "better_model": "google/gemini-4-carbon",
+                    "better_model": "openai/gpt-6.1-sol",
                     "fast_model": "google/gemini-3.8-flash"
                 },
                 "design": {
@@ -214,7 +214,7 @@
                 },
                 "generate": {
                     "active_slot": 1,
-                    "better_model": "google/gemini-4-carbon",
+                    "better_model": "anthropic/claude-sonnet-5.5",
                     "fast_model": "minimax/minimax-m3.1-flash"
                 }
             },
@@ -222,7 +222,7 @@
             "use_kb": true
         },
         {
-            "description": "Lean-prompt Audacious mix: single-step lean prompts with flagship models and KB",
+            "description": "Live-calibrated Audacious: GPT-6.1 Sol (Append/Compose/Design, best quality at ~33s p50) & Claude Sonnet 5.5 (Generate, ~16s p50, 100% 1st-pass); Gemini 4 Carbon removed from live path (p95 >100s)",
             "lean_prompt": true,
             "modes": {
                 "append": {
@@ -232,7 +232,7 @@
                 },
                 "compose": {
                     "active_slot": 1,
-                    "better_model": "google/gemini-4-carbon",
+                    "better_model": "openai/gpt-6.1-sol",
                     "fast_model": "google/gemini-3.8-flash"
                 },
                 "design": {
@@ -242,11 +242,39 @@
                 },
                 "generate": {
                     "active_slot": 1,
-                    "better_model": "google/gemini-4-carbon",
+                    "better_model": "anthropic/claude-sonnet-5.5",
                     "fast_model": "minimax/minimax-m3.1-flash"
                 }
             },
             "name": "Audacious (Lean)",
+            "use_kb": true
+        },
+        {
+            "description": "Speed+Quality ZDR Audacious Lean V2 (~28s avg, <= GPT-6.1 Sol in every mode): GPT-6.1 Sol (Append 5.75/19s & Generate 4.83/42s), Claude Opus 5.5 (Compose 5.92/24s), Kimi K3.1 Pro (Design 5.67/28s, 28 ZDR EPs)",
+            "lean_prompt": true,
+            "modes": {
+                "append": {
+                    "active_slot": 1,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "z-ai/glm-5.3-flash"
+                },
+                "compose": {
+                    "active_slot": 1,
+                    "better_model": "anthropic/claude-opus-5.5",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "design": {
+                    "active_slot": 1,
+                    "better_model": "moonshotai/kimi-k3.1-pro",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "generate": {
+                    "active_slot": 1,
+                    "better_model": "openai/gpt-6.1-sol",
+                    "fast_model": "minimax/minimax-m3.1-flash"
+                }
+            },
+            "name": "Audacious Lean V2",
             "use_kb": true
         },
         {

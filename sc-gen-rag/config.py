@@ -143,6 +143,7 @@ PRICING_PER_1M_TOKENS = {
     # OpenRouter vendor-prefixed defaults (overridden dynamically when /api/v1/models is fetched)
     "google/gemini-3.8-flash": {"in": 0.75, "out": 3.75},
     "google/gemini-4-hydrogen": {"in": 1.50, "out": 7.50},
+    "google/gemini-4-neon": {"in": 3.00, "out": 15.00},
     "google/gemini-4-carbon": {"in": 2.00, "out": 10.00},
     "google/gemini-3.5-flash": {"in": 1.50, "out": 9.00},
     "google/gemini-2.5-pro": {"in": 1.25, "out": 10.00},
@@ -182,6 +183,7 @@ CONTEXT_WINDOW_SIZES = {
     # OpenRouter vendor-prefixed defaults
     "google/gemini-3.8-flash": 1048576,
     "google/gemini-4-hydrogen": 1048576,
+    "google/gemini-4-neon": 1048576,
     "google/gemini-4-carbon": 1048576,
     "google/gemini-3.5-flash": 1048576,
     "anthropic/claude-haiku-5.5": 1000000,

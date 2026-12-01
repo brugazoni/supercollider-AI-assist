@@ -1132,14 +1132,14 @@ void AiAssistWidget::loadOpenRouterDefaults() {
     QFile f(filePath);
     if (!f.exists() || !f.open(QIODevice::ReadOnly | QIODevice::Text)) {
         initDefaultXAppendPresets();
-        applyXAppendPreset(QStringLiteral("Balanced (Lean)"), /*logChange=*/false, /*saveDefaults=*/false);
+        applyXAppendPreset(QStringLiteral("Audacious (Lean)"), /*logChange=*/false, /*saveDefaults=*/false);
         return;
     }
 
     QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
     if (!doc.isObject()) {
         initDefaultXAppendPresets();
-        applyXAppendPreset(QStringLiteral("Balanced (Lean)"), /*logChange=*/false, /*saveDefaults=*/false);
+        applyXAppendPreset(QStringLiteral("Audacious (Lean)"), /*logChange=*/false, /*saveDefaults=*/false);
         return;
     }
     QJsonObject obj = doc.object();
@@ -1204,10 +1204,17 @@ void AiAssistWidget::loadOpenRouterDefaults() {
     }
 
     mActiveXPresetName = obj["active_x_preset"].toString().trimmed();
+    if (mActiveXPresetName.isEmpty()) {
+        mActiveXPresetName = QStringLiteral("Audacious (Lean)");
+    }
     if (!hasModes && !mActiveXPresetName.isEmpty()) {
         applyXAppendPreset(mActiveXPresetName, /*logChange=*/false, /*saveDefaults=*/false);
-    } else {
+    } else if (mXLeanPromptCheck && mXUseKbCheck) {
         syncXPresetComboToCurrentModes();
+    } else {
+        // Checkboxes aren't created yet during early constructor boot; preserve mActiveXPresetName
+        // so the X-Append tab restores its Lean/KB flags once constructed.
+        refreshXPresetCombo();
     }
 }
 
@@ -1620,6 +1627,12 @@ void AiAssistWidget::connectDocumentSignals() {
                         const QString dev = QString::fromStdString(root[1].as<std::string>());
                         const QString uid = QString::fromStdString(root[2].as<std::string>());
                         const int rebound = root[3].as<int>();
+                        static QString sLastMidiBoundSig;
+                        const QString midiSig = QStringLiteral("%1|%2|%3|%4").arg(mode, dev, uid).arg(rebound);
+                        if (rebound == 0 && midiSig == sLastMidiBoundSig) {
+                            return;
+                        }
+                        sLastMidiBoundSig = midiSig;
                         if (mXAutoAppendLog) {
                             mXAutoAppendLog->append(
                                 QString("<span style='color:#d35400;'>[DESIGN MIDI BOUND]</span> %1 (mode=%2, uid=%3, %4 MIDIdef(s))")
@@ -6598,6 +6611,15 @@ QList<AiAssistWidget::XAppendPreset> AiAssistWidget::builtInXAppendPresets() {
             QStringLiteral("minimax/minimax-m3.1-flash"), QStringLiteral("anthropic/claude-sonnet-5.5"), 1
         ),
         makePreset(
+            QStringLiteral("Audacious Lean V2"),
+            QStringLiteral("Speed+Quality ZDR Audacious Lean V2 (~28s avg, <= GPT-6.1 Sol in every mode): GPT-6.1 Sol (Append 5.75/19s & Generate 4.83/42s), Claude Opus 5.5 (Compose 5.92/24s), Kimi K3.1 Pro (Design 5.67/28s, 28 ZDR EPs)"),
+            true, true,
+            QStringLiteral("z-ai/glm-5.3-flash"),         QStringLiteral("openai/gpt-6.1-sol"),        1,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("anthropic/claude-opus-5.5"), 1,
+            QStringLiteral("google/gemini-3.8-flash"),    QStringLiteral("moonshotai/kimi-k3.1-pro"),  1,
+            QStringLiteral("minimax/minimax-m3.1-flash"), QStringLiteral("openai/gpt-6.1-sol"),        1
+        ),
+        makePreset(
             QStringLiteral("Speed / Live"),
             QStringLiteral("Fastest response & 100% 1st-pass (~10s/prompt, ~$0.33/25 prompts): MiniMax M3.1 Flash (Append/Generate), GLM-5.3 Flash (Compose), Claude Sonnet 5.5 (Design)"),
             false, true,
@@ -6621,7 +6643,7 @@ QList<AiAssistWidget::XAppendPreset> AiAssistWidget::builtInXAppendPresets() {
 void AiAssistWidget::initDefaultXAppendPresets() {
     mXAppendPresets = builtInXAppendPresets();
     if (mActiveXPresetName.isEmpty()) {
-        mActiveXPresetName = QStringLiteral("Balanced (Lean)");
+        mActiveXPresetName = QStringLiteral("Audacious (Lean)");
     }
 }
 
@@ -6809,7 +6831,7 @@ void AiAssistWidget::onXCheckboxPresetSync() {
     if (targetName.isEmpty()) {
         for (const XAppendPreset& p : mXAppendPresets) {
             if (p.leanPrompt == wantLean && p.useKb == wantKb
-                && baseNameOf(p.name).compare(QStringLiteral("Balanced"), Qt::CaseInsensitive) == 0) {
+                && baseNameOf(p.name).compare(QStringLiteral("Audacious"), Qt::CaseInsensitive) == 0) {
                 targetName = p.name;
                 break;
             }
@@ -6863,7 +6885,7 @@ void AiAssistWidget::onXPresetNewClicked() {
                 }
                 if (!replaced) mXAppendPresets.append(def);
             }
-            applyXAppendPreset(QStringLiteral("Balanced"), /*logChange=*/true, /*saveDefaults=*/true);
+            applyXAppendPreset(QStringLiteral("Audacious (Lean)"), /*logChange=*/true, /*saveDefaults=*/true);
             return;
         }
         if (rc != QDialog::Accepted) return;
@@ -6972,7 +6994,7 @@ void AiAssistWidget::onXPresetEditClicked() {
                 }
                 if (!replaced) mXAppendPresets.append(def);
             }
-            applyXAppendPreset(QStringLiteral("Balanced"), /*logChange=*/true, /*saveDefaults=*/true);
+            applyXAppendPreset(QStringLiteral("Audacious (Lean)"), /*logChange=*/true, /*saveDefaults=*/true);
             return;
         }
         if (rc != QDialog::Accepted) return;
@@ -7863,6 +7885,7 @@ void AiAssistWidget::validateAndCommitOrFixXAppend(const QString& candidateCode,
                 updateCancelButtonState();
                 flashFailedBlockRedAndRemove(failedDoc, failedStart, failedLen, [this, fixData, candidateCode, mode, okTag, fallbackCode, nextAttempt, maxFixAttempts, applyFallbackNow, fixModel]() {
                     mXFallbackInFlight = false;
+                    processXInstantRagQueue();
                     Document* previewDoc = Main::instance()->documentManager()->activeDocument();
                     const int previewIdx = (previewDoc && promptNavBar()) ? promptNavBar()->nextInteractionIndex(previewDoc) : 1;
                     const QString previewHeader = PromptNavBar::formatHeaderComment(mode, previewIdx, mXCurrentPrompt, fixModel);
@@ -8347,7 +8370,7 @@ void AiAssistWidget::onXTestRagClicked(const QString& mode) {
 void AiAssistWidget::processXInstantRagQueue() {
     if (mXInstantRagQueue.isEmpty())
         return;
-    if (mXInstantRagInFlight || mValidationBusy || mXFallbackInFlight)
+    if (mXInstantRagInFlight || mXFallbackInFlight)
         return;
     if (!mDaemonReady || !mDaemonProcess || mDaemonProcess->state() != QProcess::Running)
         return;
@@ -8499,7 +8522,7 @@ void AiAssistWidget::runInstantRagTrigger(const QString& mode, qint64 triggeredA
                             processXAppendQueue();
                             processRagVerifyQueue();
                         }, promptLabel);
-                });
+                }, true /* highPriority */);
         });
 }
 
@@ -9766,17 +9789,42 @@ void AiAssistWidget::runRagFailsafeCode(const QString& code, const QString& mode
             const QString headerLine = PromptNavBar::formatHeaderComment(mode, navIdx, effectivePrompt, failsafeModel);
             QTextCursor cursor(doc->textDocument());
             QString docText = doc->textDocument()->toPlainText();
-            int historyIdx = docText.lastIndexOf("//History.end;");
             int codeStartPos = 0;
             QString insertedBlock = headerLine + "\n// [FAILSAFE APPLIED]\n" + code.trimmed();
-            if (historyIdx != -1) {
-                cursor.setPosition(historyIdx);
-                codeStartPos = historyIdx;
-                cursor.insertText(insertedBlock + "\n\n");
+
+            // If another LLM block is currently streaming or awaiting validation in this document,
+            // insert the Instant RAG block cleanly BEFORE that in-flight block and shift its
+            // tracked character offsets so neither block interferes with or overwrites the other.
+            int activeBlockStart = -1;
+            if (mStreamTarget == StreamTarget::Code && mStreamHasInserted && mStreamDoc == doc && mStreamOuterStartPos >= 0) {
+                activeBlockStart = mStreamOuterStartPos;
+            } else if (mXStreamDoc == doc && mXStreamOuterStart >= 0 && mXStreamOuterLen > 0) {
+                activeBlockStart = mXStreamOuterStart;
+            }
+
+            if (activeBlockStart >= 0 && activeBlockStart <= docText.length()) {
+                QString prefix;
+                if (activeBlockStart > 0 && !docText.left(activeBlockStart).endsWith(QStringLiteral("\n\n"))) {
+                    prefix = docText.left(activeBlockStart).endsWith(QLatin1Char('\n'))
+                        ? QStringLiteral("\n")
+                        : QStringLiteral("\n\n");
+                }
+                const QString chunk = prefix + insertedBlock + QStringLiteral("\n\n");
+                cursor.setPosition(activeBlockStart);
+                codeStartPos = activeBlockStart + prefix.length();
+                cursor.insertText(chunk);
+                shiftActiveStreamOffsets(doc, activeBlockStart, chunk.length());
             } else {
-                cursor.movePosition(QTextCursor::End);
-                codeStartPos = cursor.position() + 2;
-                cursor.insertText("\n\n" + insertedBlock);
+                int historyIdx = docText.lastIndexOf("//History.end;");
+                if (historyIdx != -1) {
+                    cursor.setPosition(historyIdx);
+                    codeStartPos = historyIdx;
+                    cursor.insertText(insertedBlock + "\n\n");
+                } else {
+                    cursor.movePosition(QTextCursor::End);
+                    codeStartPos = cursor.position() + 2;
+                    cursor.insertText("\n\n" + insertedBlock);
+                }
             }
             registerPromptNavBlock(doc, mode, effectivePrompt, codeStartPos, insertedBlock, failsafeModel);
         }
@@ -9808,6 +9856,7 @@ void AiAssistWidget::runRagFailsafeCode(const QString& code, const QString& mode
             mXFallbackInFlight = false;
             updateCancelButtonState();
             if (onDone) onDone();
+            processXInstantRagQueue();
         };
 
         if (mDaemonProcess && mDaemonReady) {
@@ -9863,6 +9912,8 @@ void AiAssistWidget::startValidationServer() {
                 cb(!hasErr, hasErr ? mValidationOutputBuffer : QString());
             }
             updateCancelButtonState();
+            processValidationQueue();
+            processXInstantRagQueue();
             processXAppendQueue();
             processRagVerifyQueue();
         });
@@ -9922,6 +9973,8 @@ void AiAssistWidget::startValidationServer() {
             cb(false, tr("Validation sclang process exited unexpectedly (code %1)").arg(exitCode));
         }
         updateCancelButtonState();
+        processValidationQueue();
+        processXInstantRagQueue();
         processXAppendQueue();
         processRagVerifyQueue();
     });
@@ -9939,6 +9992,7 @@ void AiAssistWidget::stopValidationServer() {
     if (mValidationTimeoutTimer)
         mValidationTimeoutTimer->stop();
     mValidationCallback = nullptr;
+    mValidationQueue.clear();
     mValidationBusy = false;
     mValidationReady = false;
 
@@ -10077,17 +10131,64 @@ void AiAssistWidget::handleValidationServerOutput(const QString& chunk) {
         cb(isValid, finalErrorText);
     }
     updateCancelButtonState();
+    processValidationQueue();
     processXInstantRagQueue();
     processXAppendQueue();
     processRagVerifyQueue();
 }
 
+void AiAssistWidget::shiftActiveStreamOffsets(Document* doc, int insertPos, int deltaLen) {
+    if (!doc || deltaLen == 0)
+        return;
+    if (mStreamDoc == doc && mStreamHasInserted && mStreamOuterStartPos >= insertPos) {
+        mStreamOuterStartPos += deltaLen;
+        mStreamStartPos += deltaLen;
+        mStreamEndPos += deltaLen;
+        mStreamOuterEndPos += deltaLen;
+    }
+    if (mXStreamDoc == doc && mXStreamOuterStart >= insertPos) {
+        mXStreamOuterStart += deltaLen;
+        mXStreamBlockStart += deltaLen;
+    }
+}
+
+void AiAssistWidget::processValidationQueue() {
+    if (mValidationBusy || mValidationQueue.isEmpty())
+        return;
+    ValidationRequest next = mValidationQueue.takeFirst();
+    if (next.isRagBatch) {
+        validateRagExecutableBlocksOnServer(next.execBlocks, next.consolidatedBlock, next.mode, std::move(next.callback));
+    } else {
+        validateCodeOnParallelServer(next.code, next.mode, std::move(next.callback), next.highPriority);
+    }
+}
+
 void AiAssistWidget::validateCodeOnParallelServer(const QString& code, const QString& mode,
-                                                  std::function<void(bool valid, const QString& errorMsg)> callback) {
+                                                  std::function<void(bool valid, const QString& errorMsg)> callback,
+                                                  bool highPriority) {
     // If validation process is not ready yet, fall back to allowing execution so main post-window check catches errors
     if (!mValidationProcess || mValidationProcess->state() != QProcess::Running || !mValidationReady) {
         qWarning() << "[ValServer] Parallel validation server not ready; proceeding to main evaluation.";
         callback(true, QString());
+        return;
+    }
+
+    // Never clobber an in-flight validation callback or temp file; serialize via priority queue
+    if (mValidationBusy) {
+        ValidationRequest req;
+        req.code = code;
+        req.mode = mode;
+        req.isRagBatch = false;
+        req.highPriority = highPriority;
+        req.callback = std::move(callback);
+        if (highPriority) {
+            int insertIdx = 0;
+            while (insertIdx < mValidationQueue.size() && mValidationQueue[insertIdx].highPriority)
+                ++insertIdx;
+            mValidationQueue.insert(insertIdx, std::move(req));
+        } else {
+            mValidationQueue.append(std::move(req));
+        }
         return;
     }
 
@@ -10300,6 +10401,18 @@ void AiAssistWidget::validateRagExecutableBlocksOnServer(
     if (!mValidationProcess || mValidationProcess->state() != QProcess::Running || !mValidationReady) {
         // Validation server unavailable right now; Python shutdown scval batch verifier will handle it
         callback(true, QString());
+        return;
+    }
+
+    if (mValidationBusy) {
+        ValidationRequest req;
+        req.execBlocks = execBlocks;
+        req.consolidatedBlock = consolidatedBlock;
+        req.mode = mode;
+        req.isRagBatch = true;
+        req.highPriority = false;
+        req.callback = std::move(callback);
+        mValidationQueue.append(std::move(req));
         return;
     }
 

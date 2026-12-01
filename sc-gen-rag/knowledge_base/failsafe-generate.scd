@@ -2966,3 +2966,503 @@ Ndef(\cantoArcano)[1] = \set -> Pbindef(\cantoArcanoSeq);
 // Pbindef(\ritoCenarioSeq).stop; Ndef(\ritoCenario).fadeTime = 4; Ndef(\ritoCenario).clear(4); // Rollback
 // Pbindef(\cantoArcanoSeq).stop; Ndef(\cantoArcano).fadeTime = 4; Ndef(\cantoArcano).clear(4); // Rollback
 )
+
+
+// Source: session_2026-12-01_07-15-12
+// MODE: generate
+// THEME: O receptivo traz sublime sucesso, propiciado através da perseverança de uma égua. Se o homem superior empreender algo e tentar dirigir, ele se desviará.
+(
+// --- [RECEPTIVO] INSTRUMENTS ---
+Ndef(\freezerDrone).fadeTime = 2;
+Ndef(\frostGlimmer).fadeTime = 1;
+Ndef(\impossivel).fadeTime = 2;
+Ndef(\robotArm).fadeTime = 1;
+Ndef(\sinfoniaAbraco).fadeTime = 3;
+Ndef(\vials).fadeTime = 1;
+)
+
+(
+// --- [RECEPTIVO] EFFECTS ---
+// Delay slot for the water voice
+Ndef(\impossivel)[11] = \filter -> { |in|
+	CombC.ar(in, 0.3, 0.09, 1.2)
+};
+Ndef(\impossivel).set(\wet11, 0);
+
+// Longer shadow of the directing gesture
+Ndef(\robotArm)[11] = \filter -> { |in|
+	CombC.ar(in, 0.375, 0.07, 1.1)
+};
+Ndef(\robotArm).set(\wet11, 0);
+
+// Soft saturation for the mechanical gesture
+Ndef(\robotArm)[12] = \filter -> { |in|
+	(in * 2.2).tanh
+};
+Ndef(\robotArm).set(\wet12, 0);
+
+// Saturated crystalline fragments
+Ndef(\vials)[12] = \filter -> { |in|
+	(in * 1.8).tanh
+};
+Ndef(\vials).set(\wet12, 0);
+
+// Low wetness parallel filter for the water voice
+Ndef(\impossivel)[12] = \filter -> { |in|
+	RLPF.ar(in, 1800, 0.3)
+};
+Ndef(\impossivel).set(\wet12, 0);
+
+Ndef(\freezerDrone).set(\wet10, 0.5);
+Ndef(\frostGlimmer).set(\wet10, 0.55);
+Ndef(\impossivel).set(\wet10, 0.6);
+Ndef(\robotArm).set(\wet10, 0.3);
+Ndef(\sinfoniaAbraco).set(\wet10, 0.4);
+Ndef(\vials).set(\wet10, 0.4);
+)
+
+(
+// --- [RECEPTIVO] SEQUENCES ---
+Pbindef(\frostSeq,
+	\dur, Pwhite(0.06, 0.25),
+	\freq, Pwhite(2800, 5200),
+	\amp, Pwhite(0.06, 0.22),
+	\pan, Pwhite(-0.9, 0.9),
+	\rel, Pwhite(0.1, 0.8),
+	\t_trig, 1
+);
+
+Pbindef(\impossivelSeq,
+	\dur, Pwhite(0.25, 0.75),
+	\freq, Pwhite(95, 140),
+	\target, Pseq([1, 1.2, 0.95, 1.1], inf),
+	\cutoff, Pwhite(500, 1600),
+	\atk, Pwhite(0.05, 0.6),
+	\rel, Pwhite(1.5, 5.0),
+	\amp, Pwhite(0.08, 0.26),
+	\pan, Pwhite(-0.4, 0.4),
+	\t_trig, 1
+);
+
+Pbindef(\robotArmSeq,
+	\dur, Pwhite(0.08, 0.35),
+	\freq, Pwhite(150, 240),
+	\cutoff, Pwhite(800, 2800),
+	\amp, Pwhite(0.06, 0.24),
+	\pan, Pwhite(-0.7, 0.7),
+	\rel, Pwhite(0.05, 0.4),
+	\t_trig, 1
+);
+
+Pbindef(\sinfoniaAbracoSeq,
+	\dur, Pwhite(0.75, 2.0),
+	\freq, Pseq([138.59, 146.83, 164.81], inf),
+	\abraco, Pwhite(0.3, 0.9),
+	\cutoff, Pwhite(700, 2200),
+	\atk, Pwhite(0.4, 2.0),
+	\rel, Pwhite(4.0, 9.0),
+	\amp, Pwhite(0.12, 0.24),
+	\pan, Pwhite(-0.6, 0.6),
+	\t_trig, 1
+);
+
+Pbindef(\vialsSeq,
+	\dur, Pwhite(0.03, 0.12),
+	\freq, Pwhite(1800, 3600),
+	\amp, Pwhite(0.04, 0.18),
+	\pan, Pwhite(-1.0, 1.0),
+	\rel, Pwhite(0.15, 0.6),
+	\t_trig, 1
+);
+
+Ndef(\frostGlimmer)[1] = \set -> Pbindef(\frostSeq);
+Ndef(\impossivel)[1] = \set -> Pbindef(\impossivelSeq);
+Ndef(\robotArm)[1] = \set -> Pbindef(\robotArmSeq);
+Ndef(\sinfoniaAbraco)[1] = \set -> Pbindef(\sinfoniaAbracoSeq);
+Ndef(\vials)[1] = \set -> Pbindef(\vialsSeq);
+)
+
+(
+// --- [RECEPTIVO] LIVE CODING TWEAKS ---
+// Instrument tweaks
+Ndef(\freezerDrone).xset(\amp, 0.24); // Bring the receptive subfloor forward
+// Ndef(\freezerDrone).xset(\amp, 0.18); // Revert to initial subfloor presence
+
+Ndef(\freezerDrone).xset(\amp, 0.12); // Withdraw the drone and expose the water voice
+// Ndef(\freezerDrone).xset(\amp, 0.24); // Revert to the lifted subfloor
+
+Ndef(\freezerDrone).xset(\baseFreq, 49); // Deepen the pressure beneath the field
+// Ndef(\freezerDrone).xset(\baseFreq, 52); // Revert to the original fundamental
+
+Ndef(\freezerDrone).xset(\cutoff, 260); // Close the drone into a darker subterranean mass
+// Ndef(\freezerDrone).xset(\cutoff, 420); // Revert to the initial closed cutoff
+
+Ndef(\freezerDrone).xset(\cutoff, 720); // Reveal hidden upper harmonics in the field
+// Ndef(\freezerDrone).xset(\cutoff, 260); // Revert to the darker cutoff
+
+Ndef(\freezerDrone).xset(\wobble, 0.8); // Introduce organic instability into the persistent drone
+// Ndef(\freezerDrone).xset(\wobble, 0.4); // Revert to the subtle original wobble
+
+Ndef(\freezerDrone).xset(\wobble, 0.15); // Crystallize the drone into a nearly static receptor
+// Ndef(\freezerDrone).xset(\wobble, 0.8); // Revert to the unstable wobble
+
+// Sequence tweaks
+Pbindef(\frostSeq, \dur, 0.25); // Turn the ice into a regular constellation
+// Pbindef(\frostSeq, \dur, Pwhite(0.06, 0.25)); // Revert to varied particle spacing
+
+Pbindef(\frostSeq, \dur, 0.03); // Scatter isolated sparks through the receptive space
+// Pbindef(\frostSeq, \dur, 0.25); // Revert to the regular constellation
+
+Pbindef(\frostSeq, \freq, Pseq([3600, 4700, 3900, 6000], inf)); // Form a mobile high-frequency constellation
+// Pbindef(\frostSeq, \freq, Pwhite(2800, 5200)); // Revert to continuous random sparkle
+
+Pbindef(\frostSeq, \amp, Pseq([0.02, 0.14, 0.07, 0.18], inf)); // Let the ice breathe in irregular flashes
+// Pbindef(\frostSeq, \amp, Pwhite(0.06, 0.22)); // Revert to varied but evenly distributed brightness
+
+Pbindef(\frostSeq, \pan, Pseq([-0.5, 0, 0.5], inf)); // Move the particles through a shallow lateral arc
+// Pbindef(\frostSeq, \pan, Pwhite(-0.9, 0.9)); // Revert to fully scattered stereo
+
+Pbindef(\frostSeq, \rel, Pwhite(0.1, 0.8)); // Let crystalline tails overlap across the field
+// Pbindef(\frostSeq, \rel, Pwhite(0.1, 0.8)); // Revert to the baseline varied release
+
+Pbindef(\frostSeq, \rel, 0.5); // Give every glint a consistent crystalline decay
+// Pbindef(\frostSeq, \rel, Pwhite(0.1, 0.8)); // Revert to varied crystal decays
+
+Pbindef(\frostSeq, \t_trig, 1); // Preserve the reliable articulation trigger
+// Pbindef(\frostSeq, \t_trig, 1); // Revert to the stable trigger
+
+Pbindef(\impossivelSeq, \dur, 0.5); // Leave room around the water voice for it to persist
+// Pbindef(\impossivelSeq, \dur, Pwhite(0.25, 0.75)); // Revert to varied durations
+
+Pbindef(\impossivelSeq, \dur, 0.125); // Compress the water figure into urgent repetition
+// Pbindef(\impossivelSeq, \dur, 0.5); // Revert to the spacious water pulse
+
+Pbindef(\impossivelSeq, \freq, Pn(Pgeom(110, 1.04, 12), inf)); // Make the water voice climb in a cyclic arc
+// Pbindef(\impossivelSeq, \freq, Pwhite(95, 140)); // Revert to the near-axis water range
+
+Pbindef(\impossivelSeq, \target, Pn(Pgeom(1, 1.06, 8), inf)); // Let the voice repeatedly move away from resolution
+// Pbindef(\impossivelSeq, \target, Pseq([1, 1.2, 0.95, 1.1], inf)); // Revert to alternating approach and deviation
+
+Pbindef(\impossivelSeq, \cutoff, Pwhite(500, 1600)); // Let the voice breathe through changing darkness and light
+// Pbindef(\impossivelSeq, \cutoff, Pwhite(500, 1600)); // Revert to the baseline vocal cutoffs
+
+Pbindef(\impossivelSeq, \cutoff, Pseq([700, 1400, 850, 600], inf)); // Shape the water voice in distinct tonal blocks
+// Pbindef(\impossivelSeq, \cutoff, Pwhite(500, 1600)); // Revert to continuously varied filtering
+
+Pbindef(\impossivelSeq, \atk, Pwhite(0.05, 0.6)); // Mix urgent entries with patient, emerging phrases
+// Pbindef(\impossivelSeq, \atk, Pwhite(0.05, 0.6)); // Revert to the baseline mixed articulation
+
+Pbindef(\impossivelSeq, \atk, 0.2); // Give the water a more uniform, direct onset
+// Pbindef(\impossivelSeq, \atk, Pwhite(0.05, 0.6)); // Revert to varied entries
+
+Pbindef(\impossivelSeq, \rel, Pwhite(1.5, 5.0)); // Allow the water to survive across the surrounding sounds
+// Pbindef(\impossivelSeq, \rel, Pwhite(1.5, 5.0)); // Revert to the baseline long persistence
+
+Pbindef(\impossivelSeq, \rel, 2.5); // Stabilize the water voice into a clearer recurring figure
+// Pbindef(\impossivelSeq, \rel, Pwhite(1.5, 5.0)); // Revert to varied persistence
+
+Pbindef(\impossivelSeq, \amp, Pwhite(0.08, 0.26)); // Vary the narrative prominence without losing the water
+// Pbindef(\impossivelSeq, \amp, Pwhite(0.08, 0.26)); // Revert to the baseline varied presence
+
+Pbindef(\impossivelSeq, \amp, 0.18); // Hold the water as the unmistakable principal voice
+// Pbindef(\impossivelSeq, \amp, Pwhite(0.08, 0.26)); // Revert to variable water prominence
+
+Pbindef(\impossivelSeq, \pan, Pseq([0, -0.3, 0.3, 0], inf)); // Let the voice lean and return without wandering too far
+// Pbindef(\impossivelSeq, \pan, Pwhite(-0.4, 0.4)); // Revert to small random displacements
+
+Pbindef(\impossivelSeq, \t_trig, 1); // Keep the water figure consistently retriggered
+// Pbindef(\impossivelSeq, \t_trig, 1); // Revert to the stable trigger
+
+Pbindef(\robotArmSeq, \dur, 0.25); // Mark the directing gesture with a clear, steady command
+// Pbindef(\robotArmSeq, \dur, Pwhite(0.08, 0.35)); // Revert to irregular mechanical timing
+
+Pbindef(\robotArmSeq, \dur, Pwhite(0.08, 0.35)); // Break the command into hesitant, uneven attempts
+// Pbindef(\robotArmSeq, \dur, 0.25); // Revert to the regular command pulse
+
+Pbindef(\robotArmSeq, \freq, Pwhite(150, 240)); // Keep the gesture recognizable while letting it wander
+// Pbindef(\robotArmSeq, \freq, Pwhite(150, 240)); // Revert to the baseline recognizable range
+
+Pbindef(\robotArmSeq, \freq, Pn(Pgeom(180, 1.05, 8), inf)); // Let the mechanical command gradually leave its axis
+// Pbindef(\robotArmSeq, \freq, Pwhite(150, 240)); // Revert to the centered gesture range
+
+Pbindef(\robotArmSeq, \cutoff, Pseq([1200, 2400, 900, 3200], inf)); // Expose and conceal the mechanism in blocks
+// Pbindef(\robotArmSeq, \cutoff, Pwhite(800, 2800)); // Revert to continuously varying brightness
+
+Pbindef(\robotArmSeq, \amp, Pwhite(0.06, 0.24)); // Alternate insistence with hesitation
+// Pbindef(\robotArmSeq, \amp, Pwhite(0.06, 0.24)); // Revert to the baseline variable articulation
+
+Pbindef(\robotArmSeq, \amp, 0.16); // Consolidate the gesture into a firm recurring pulse
+// Pbindef(\robotArmSeq, \amp, Pwhite(0.06, 0.24)); // Revert to variable gesture emphasis
+
+Pbindef(\robotArmSeq, \pan, Pseq([0, 0.5, -0.5, 0], inf)); // Rotate the command through a wide lateral path
+// Pbindef(\robotArmSeq, \pan, Pwhite(-0.7, 0.7)); // Revert to freely scattered gesture positions
+
+Pbindef(\robotArmSeq, \rel, Pwhite(0.05, 0.4)); // Separate the commands into distinct attempts
+// Pbindef(\robotArmSeq, \rel, Pwhite(0.05, 0.4)); // Revert to the baseline varied release
+
+Pbindef(\robotArmSeq, \rel, 0.2); // Leave a consistent mechanical echo after each command
+// Pbindef(\robotArmSeq, \rel, Pwhite(0.05, 0.4)); // Revert to varied gesture persistence
+
+Pbindef(\robotArmSeq, \t_trig, 1); // Preserve consistent triggering for the mechanical sequence
+// Pbindef(\robotArmSeq, \t_trig, 1); // Revert to the stable trigger
+
+Pbindef(\sinfoniaAbracoSeq, \dur, 2.0); // Sustain the embrace in broad overlapping gestures
+// Pbindef(\sinfoniaAbracoSeq, \dur, Pwhite(0.75, 2.0)); // Revert to varied phrase lengths
+
+Pbindef(\sinfoniaAbracoSeq, \dur, 0.75); // Compress the harmony into a more urgent succession
+// Pbindef(\sinfoniaAbracoSeq, \dur, 2.0); // Revert to the broad embrace
+
+Pbindef(\sinfoniaAbracoSeq, \freq, Pseq([138.59, 146.83, 164.81], inf)); // Give the receptive harmony a gentle progression
+// Pbindef(\sinfoniaAbracoSeq, \freq, Pn(Pgeom(138.59, 1.02, 12), inf)); // Revert to the slow harmonic arch
+
+Pbindef(\sinfoniaAbracoSeq, \freq, Pn(Pgeom(138.59, 1.02, 12), inf)); // Stretch the harmony into a patient ascending arc
+// Pbindef(\sinfoniaAbracoSeq, \freq, Pseq([138.59, 146.83, 164.81], inf)); // Revert to the three-step progression
+
+Pbindef(\sinfoniaAbracoSeq, \abraco, Pwhite(0.3, 0.9)); // Vary the width and generosity of the embrace
+// Pbindef(\sinfoniaAbracoSeq, \abraco, Pwhite(0.3, 0.9)); // Revert to the baseline embrace variation
+
+Pbindef(\sinfoniaAbracoSeq, \abraco, 0.6); // Hold a steady, enclosing harmonic presence
+// Pbindef(\sinfoniaAbracoSeq, \abraco, Pwhite(0.3, 0.9)); // Revert to varied embrace
+
+Pbindef(\sinfoniaAbracoSeq, \cutoff, Pseq([1000, 1800, 1200, 700], inf)); // Let the harmonic field alternate between light and shadow
+// Pbindef(\sinfoniaAbracoSeq, \cutoff, Pwhite(700, 2200)); // Revert to continuously breathing brightness
+
+Pbindef(\sinfoniaAbracoSeq, \atk, Pwhite(0.4, 2.0)); // Vary the arrival of the enveloping harmony
+// Pbindef(\sinfoniaAbracoSeq, \atk, Pwhite(0.4, 2.0)); // Revert to the baseline varied arrival
+
+Pbindef(\sinfoniaAbracoSeq, \atk, 1.2); // Preserve the patient, unhurried entrance
+// Pbindef(\sinfoniaAbracoSeq, \atk, Pwhite(0.4, 2.0)); // Revert to varied arrivals
+
+Pbindef(\sinfoniaAbracoSeq, \rel, Pwhite(4.0, 9.0)); // Let the embrace persist beyond individual phrases
+// Pbindef(\sinfoniaAbracoSeq, \rel, Pwhite(4.0, 9.0)); // Revert to the baseline long releases
+
+Pbindef(\sinfoniaAbracoSeq, \rel, 6.0); // Keep the receptive field continuously supported
+// Pbindef(\sinfoniaAbracoSeq, \rel, Pwhite(4.0, 9.0)); // Revert to varied persistence
+
+Pbindef(\sinfoniaAbracoSeq, \amp, Pwhite(0.12, 0.24)); // Let the field breathe without overwhelming the water
+// Pbindef(\sinfoniaAbracoSeq, \amp, Pwhite(0.12, 0.24)); // Revert to the baseline varied amplitude
+
+Pbindef(\sinfoniaAbracoSeq, \amp, 0.2); // Stabilize the harmonic plane behind the narrative
+// Pbindef(\sinfoniaAbracoSeq, \amp, Pwhite(0.12, 0.24)); // Revert to varied harmonic presence
+
+Pbindef(\sinfoniaAbracoSeq, \pan, Pseq([-0.4, 0.4, 0], inf)); // Spread the embrace from side to side and back
+// Pbindef(\sinfoniaAbracoSeq, \pan, Pwhite(-0.6, 0.6)); // Revert to freely distributed harmony
+
+Pbindef(\sinfoniaAbracoSeq, \t_trig, 1); // Keep the harmonic gestures reliably articulated
+// Pbindef(\sinfoniaAbracoSeq, \t_trig, 1); // Revert to the stable trigger
+
+Pbindef(\vialsSeq, \dur, 0.125); // Give the fragments a clear, clipped rhythmic identity
+// Pbindef(\vialsSeq, \dur, Pwhite(0.03, 0.12)); // Revert to scattered fragment durations
+
+Pbindef(\vialsSeq, \dur, Pwhite(0.03, 0.12)); // Scatter the fragments as fine acoustic debris
+// Pbindef(\vialsSeq, \dur, 0.125); // Revert to the regular fragment pulse
+
+Pbindef(\vialsSeq, \freq, Pseq([2400, 3200, 2100, 4000], inf)); // Form a shifting constellation of glass and water
+// Pbindef(\vialsSeq, \freq, Pwhite(1800, 3600)); // Revert to continuous random brightness
+
+Pbindef(\vialsSeq, \amp, Pwhite(0.04, 0.18)); // Vary the fragments so they fill space without becoming foregrounded
+// Pbindef(\vialsSeq, \amp, Pwhite(0.04, 0.18)); // Revert to the baseline fragment amplitude
+
+Pbindef(\vialsSeq, \amp, 0.12); // Hold the debris at a stable, subordinate level
+// Pbindef(\vialsSeq, \amp, Pwhite(0.04, 0.18)); // Revert to varied fragment amplitude
+
+Pbindef(\vialsSeq, \pan, Pseq([0.6, -0.6, 0.2, -0.2], inf)); // Alternate the fragments from one side to the other
+// Pbindef(\vialsSeq, \pan, Pwhite(-1.0, 1.0)); // Revert to fully scattered stereo debris
+
+Pbindef(\vialsSeq, \rel, 0.08); // Leave dry, glass-like sparks with almost no tail
+// Pbindef(\vialsSeq, \rel, Pwhite(0.15, 0.6)); // Revert to extended vitreous tails
+
+Pbindef(\vialsSeq, \rel, Pwhite(0.15, 0.6)); // Let the fragments overlap as delicate liquid reflections
+// Pbindef(\vialsSeq, \rel, 0.08); // Revert to dry fragments
+
+Pbindef(\vialsSeq, \t_trig, 1); // Preserve the reliable fragment trigger
+// Pbindef(\vialsSeq, \t_trig, 1); // Revert to the stable trigger
+
+// Effect tweaks
+Ndef(\freezerDrone).xset(\wet10, 0.35); // Reduce the drone's cavernous blur
+// Ndef(\freezerDrone).xset(\wet10, 0.5); // Revert to the baseline reverb
+
+Ndef(\freezerDrone).xset(\wet10, 0.6); // Open a larger, more atmospheric foundation
+// Ndef(\freezerDrone).xset(\wet10, 0.35); // Revert to the reduced drone reverb
+
+Ndef(\frostGlimmer).xset(\wet10, 0.45); // Keep the ice reflective but less dissolved
+// Ndef(\frostGlimmer).xset(\wet10, 0.55); // Revert to the baseline ice reverb
+
+Ndef(\frostGlimmer).xset(\wet10, 0.7); // Surround the particles with a luminous frozen halo
+// Ndef(\frostGlimmer).xset(\wet10, 0.45); // Revert to the tighter ice reverb
+
+Ndef(\impossivel).xset(\wet10, 0.35); // Bring the water voice closer and more intimate
+// Ndef(\impossivel).xset(\wet10, 0.6); // Revert to the baseline water reverb
+
+Ndef(\impossivel).xset(\wet10, 0.8); // Let the voice dissolve into the receptive space
+// Ndef(\impossivel).xset(\wet10, 0.35); // Revert to the intimate water reverb
+
+Ndef(\robotArm).xset(\wet10, 0.2); // Make the command feel dry, precise, and isolated
+// Ndef(\robotArm).xset(\wet10, 0.3); // Revert to the baseline gesture reverb
+
+Ndef(\robotArm).xset(\wet10, 0.5); // Leave a larger room around the directing gesture
+// Ndef(\robotArm).xset(\wet10, 0.2); // Revert to the dry gesture reverb
+
+Ndef(\sinfoniaAbraco).xset(\wet10, 0.4); // Keep the harmonic embrace spacious but controlled
+// Ndef(\sinfoniaAbraco).xset(\wet10, 0.4); // Revert to the baseline embrace reverb
+
+Ndef(\sinfoniaAbraco).xset(\wet10, 0.7); // Expand the field into a wide resonant canopy
+// Ndef(\sinfoniaAbraco).xset(\wet10, 0.4); // Revert to the controlled embrace reverb
+
+Ndef(\vials).xset(\wet10, 0.3); // Keep the fragments distinct from the harmonic field
+// Ndef(\vials).xset(\wet10, 0.4); // Revert to the baseline fragment reverb
+
+Ndef(\vials).xset(\wet10, 0.6); // Let the glass fragments become distant liquid echoes
+// Ndef(\vials).xset(\wet10, 0.3); // Revert to the distinct fragment reverb
+
+Ndef(\impossivel).xset(\wet11, 0.25); // Add a modest feedback shadow to the water voice
+// Ndef(\impossivel).xset(\wet11, 0); // Revert to the dry water delay
+
+Ndef(\impossivel).xset(\wet11, 0.55); // Make the water remember and repeat its unsuccessful gestures
+// Ndef(\impossivel).xset(\wet11, 0.25); // Revert to the moderate water delay
+
+Ndef(\robotArm).xset(\wet11, 0.18); // Place a faint echo after the mechanical command
+// Ndef(\robotArm).xset(\wet11, 0); // Revert to the dry gesture delay
+
+Ndef(\robotArm).xset(\wet11, 0.5); // Stretch the command into a conspicuous lateral shadow
+// Ndef(\robotArm).xset(\wet11, 0.18); // Revert to the faint gesture delay
+
+Ndef(\vials).xset(\wet11, 0.2); // Keep the fragment echoes compact and controlled
+// Ndef(\vials).xset(\wet11, 0.3); // Revert to the baseline fragment delay
+
+Ndef(\vials).xset(\wet11, 0.55); // Turn the shards into a lingering broken-glass trail
+// Ndef(\vials).xset(\wet11, 0.2); // Revert to the compact fragment echo
+
+Ndef(\robotArm).xset(\wet12, 0.15); // Add a restrained metallic edge to the command
+// Ndef(\robotArm).xset(\wet12, 0); // Revert to the clean gesture
+
+Ndef(\robotArm).xset(\wet12, 0.7); // Expose the hard mechanical break and harsh distortion
+// Ndef(\robotArm).xset(\wet12, 0.15); // Revert to the restrained metallic edge
+
+Ndef(\impossivel).xset(\wet12, 0.12); // Add a slight parallel filter bite to the water voice
+// Ndef(\impossivel).xset(\wet12, 0); // Revert to the unfiltered water voice
+
+Ndef(\impossivel).xset(\wet12, 0.45); // Compress the water into a denser, more troubled presence
+// Ndef(\impossivel).xset(\wet12, 0.12); // Revert to the subtle water coloration
+
+Ndef(\vials).xset(\wet12, 0.1); // Give the fragments a faint crystalline saturation
+// Ndef(\vials).xset(\wet12, 0); // Revert to the unsaturated fragments
+
+Ndef(\vials).xset(\wet12, 0.4); // Turn the debris into brittle, piercing shards
+// Ndef(\vials).xset(\wet12, 0.1); // Revert to the subtle crystalline saturation
+
+// Combined effect scenes
+Ndef(\impossivel).xset(\wet10, 0.7, \wet11, 0.3, \wet12, 0); // Wet receptive space with a visible water echo
+// Ndef(\impossivel).xset(\wet10, 0.6, \wet11, 0, \wet12, 0); // Revert to the baseline water effects
+
+Ndef(\robotArm).xset(\wet10, 0.2, \wet11, 0.35, \wet12, 0.45); // Isolate the broken command inside a distorted shadow
+// Ndef(\robotArm).xset(\wet10, 0.3, \wet11, 0, \wet12, 0); // Revert to the clean baseline command
+
+Ndef(\vials).xset(\wet10, 0.6, \wet11, 0.45, \wet12, 0.2); // Scatter luminous debris through a broken glass corridor
+// Ndef(\vials).xset(\wet10, 0.4, \wet11, 0.3, \wet12, 0); // Revert to the baseline fragment effects
+
+Ndef(\freezerDrone).xset(\wet10, 0.35, \cutoff, 260, \wobble, 0.8); // Contract the receptive field into a dark, unstable ground
+// Ndef(\freezerDrone).xset(\wet10, 0.5, \cutoff, 420, \wobble, 0.4); // Revert to the original receptive drone
+
+Ndef(\sinfoniaAbraco).xset(\wet10, 0.7, \cutoff, 2600, \rq, 0.7); // Open a luminous, vocal canopy around the persistent water
+// Ndef(\sinfoniaAbraco).xset(\wet10, 0.4, \cutoff, 1400, \rq, 0.35); // Revert to the soft baseline embrace
+
+Ndef(\frostGlimmer).xset(\wet10, 0.7, \amp, 0.24, \freq, 5200); // Turn the ice into a distant constellation of bright reflections
+// Ndef(\frostGlimmer).xset(\wet10, 0.55, \amp, 0.17, \freq, 3600); // Revert to the baseline frost field
+
+Ndef(\impossivel).xset(\wet10, 0.4, \amp, 0.28, \target, 1.35); // Push the water voice forward as it struggles toward an impossible target
+// Ndef(\impossivel).xset(\wet10, 0.6, \amp, 0.18, \target, 1); // Revert to the baseline water narrative
+
+Ndef(\robotArm).xset(\wet10, 0.25, \wet11, 0.45, \wet12, 0.25, \pan, 0.65); // Send the command sideways through a fractured resonant corridor
+// Ndef(\robotArm).xset(\wet10, 0.3, \wet11, 0, \wet12, 0, \pan, 0); // Revert to the centered baseline command
+
+// Dry reset scene
+Ndef(\freezerDrone).xset(\wet10, 0);
+Ndef(\frostGlimmer).xset(\wet10, 0);
+Ndef(\impossivel).xset(\wet10, 0, \wet11, 0, \wet12, 0);
+Ndef(\robotArm).xset(\wet10, 0, \wet11, 0, \wet12, 0);
+Ndef(\sinfoniaAbraco).xset(\wet10, 0);
+Ndef(\vials).xset(\wet10, 0, \wet11, 0, \wet12, 0);
+// Ndef(\freezerDrone).xset(\wet10, 0.5); // Revert to the baseline drone reverb
+// Ndef(\frostGlimmer).xset(\wet10, 0.55); // Revert to the baseline ice reverb
+// Ndef(\impossivel).xset(\wet10, 0.6, \wet11, 0, \wet12, 0); // Revert to the baseline water effects
+// Ndef(\robotArm).xset(\wet10, 0.3, \wet11, 0, \wet12, 0); // Revert to the baseline gesture effects
+// Ndef(\sinfoniaAbraco).xset(\wet10, 0.4); // Revert to the baseline embrace reverb
+// Ndef(\vials).xset(\wet10, 0.4, \wet11, 0.3, \wet12, 0); // Revert to the baseline fragment effects;
+)
+
+
+// Source: session_2026-12-01_15-33-29
+// MODE: generate
+// THEME: Compassos 24–32: Molto espressivo e rubato; cordas com surdina (con sordino), arco sul tasto em dinâmica pp crescendo gradualmente até mf no clímax do c. 29;...
+(
+// Bars 24-32: muted sul-tasto bows, a bar-29 crest, then a breathing comma.
+// The ten-event cycle includes the comma; both layers share its rubato timing.
+Ndef(\sordinoRespiro).fadeTime = 3;
+Ndef(\sordinoRespiro).quant = 1;
+Ndef(\sordinoRespiro, { |freq=146.83, amp=0.20, expression=0.22, pan=0, cutoff=1500, atk=0.8, rel=3.4, t_trig=0|
+    var env, vibrato, drift, voices, bow, sig;
+    env = EnvGen.kr(Env.perc(atk, rel, 1, -2), t_trig, doneAction: 0);
+    vibrato = SinOsc.kr(5.1 + LFNoise1.kr(0.23).range(-0.3, 0.3))
+        * env.sqrt * 0.003;
+    drift = LFNoise1.kr(0.18).range(0.998, 1.002);
+    voices = Saw.ar(freq.clip(40, 2000) * [0.997, 1, 1.004] * drift * (1 + vibrato));
+    sig = Mix(voices) / 3.sqrt;
+    bow = BPF.ar(PinkNoise.ar, freq * 3.2, 0.45)
+        * (1 / 0.45.sqrt).clip(1, 6) * 0.07;
+    sig = LPF.ar((sig * 0.7).tanh + bow,
+        (cutoff * LFNoise1.kr(0.27).range(0.88, 1.12)
+            * expression.linlin(0, 1, 0.65, 1.2)).clip(200, 5000));
+    sig = HPF.ar(sig, 75);
+    sig = Pan2.ar(sig, pan) * env * amp * expression;
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+Ndef(\sordinoRespiro)[10] = \filter -> { |in|
+    var sig;
+    sig = FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.38, 0.78, 0.65);
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+};
+Ndef(\sordinoRespiro).set(\wet10, 0.28);
+
+Pbindef(\sordinoRespiroSeq,
+    \dur, Pseq([4.2, 3.8, 4.4, 3.7, 4.1, 4.6, 0.6, 4.3, 3.9, 4.2], inf),
+    \freq, Pseq([146.83, 174.61, 196, 220, 233.08, 261.63, 261.63, 196, 174.61, 146.83], inf),
+    \expression, Pseq([0.22, 0.28, 0.36, 0.46, 0.62, 0.88, 0.12, 0.22, 0.20, 0.18], inf),
+    \pan, Pwhite(-0.3, 0.3, inf),
+    \t_trig, Pseq([1, 1, 1, 1, 1, 1, 0, 0, 0, 0], inf)
+);
+Ndef(\sordinoRespiro)[1] = \set -> Pbindef(\sordinoRespiroSeq);
+
+Ndef(\bassiDopoVirgola).fadeTime = 2;
+Ndef(\bassiDopoVirgola).quant = 1;
+Ndef(\bassiDopoVirgola, { |freq=73.415, amp=0.18, pan=0, rel=1.7, t_trig=0|
+    var env, excitation, string, body, sig, pitch;
+    pitch = freq.clip(35, 250);
+    env = EnvGen.kr(Env.perc(0.003, rel, 1, -3), t_trig, doneAction: 0);
+    excitation = PinkNoise.ar(0.55);
+    string = Pluck.ar(excitation, K2A.ar(t_trig), 0.04,
+        pitch.reciprocal, rel.clip(0.2, 4), 0.58);
+    string = string * (1 / 0.4.sqrt).clip(1, 6);
+    body = SinOsc.ar(pitch * LFNoise1.kr(0.2).range(0.999, 1.001)) * 0.32;
+    sig = (string + body) / 2.sqrt;
+    sig = LPF.ar(HPF.ar(sig, 30), 1300);
+    sig = Pan2.ar(sig, pan) * env * amp;
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+Ndef(\bassiDopoVirgola)[10] = \filter -> { |in|
+    var sig;
+    sig = FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.22, 0.62, 0.75);
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+};
+Ndef(\bassiDopoVirgola).set(\wet10, 0.16);
+
+Pbindef(\bassiDopoVirgolaSeq,
+    \dur, Pseq([4.2, 3.8, 4.4, 3.7, 4.1, 4.6, 0.6, 4.3, 3.9, 4.2], inf),
+    \freq, Pseq([73.415, 73.415, 87.305, 98, 110, 130.815, 130.815, 73.415, 65.405, 73.415], inf),
+    \pan, Pwhite(-0.18, 0.12, inf),
+    \t_trig, Pseq([0, 0, 0, 0, 0, 0, 0, 1, 1, 1], inf)
+);
+Ndef(\bassiDopoVirgola)[1] = \set -> Pbindef(\bassiDopoVirgolaSeq);
+)

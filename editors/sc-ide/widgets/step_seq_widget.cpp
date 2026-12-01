@@ -1461,8 +1461,17 @@ void StepSeqWidget::recordTraceEvent(const QString& eventType, const QString& co
             .arg(ts, eventType.toHtmlEscaped(), consoleMsg.toHtmlEscaped()));
     }
 
-    if (!mRecSessionDir.isEmpty())
-        flushTraceToSessionDir();
+    if (!mRecSessionDir.isEmpty()) {
+        // Coalesce disk flushes to avoid synchronous JSON rewrites on every MIDI FX knob drag tick
+        if (!property("_traceFlushPending").toBool()) {
+            setProperty("_traceFlushPending", true);
+            QTimer::singleShot(1500, this, [this]() {
+                setProperty("_traceFlushPending", false);
+                if (!mRecSessionDir.isEmpty())
+                    flushTraceToSessionDir();
+            });
+        }
+    }
 
     if (forwardToSessionLog) {
         QJsonObject payload = extra;

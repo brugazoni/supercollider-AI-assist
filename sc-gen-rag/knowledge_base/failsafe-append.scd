@@ -7243,3 +7243,1090 @@ Ndef(\luzRetorno)[10] = \filter -> { |in|
 };
 Ndef(\luzRetorno).set(\wet10, 0.36);
 )
+
+
+// Source: session_2026-11-29_17-07-30
+// MODE: append
+// THEME: Construa um segmento de música para a orquestra de câmara que apresente várias espécies de acordes de cesta aumentada.
+(
+// Chamber orchestra segment: augmented triads (C-E-G#, Ab-C-E, etc.)
+Ndef(\orchStrain).fadeTime = 4;
+Ndef(\orchStrain, { |amp=0.0, pan=0.0, atk=0.8, rel=2.6, t_trig=0|
+	var trig, env, chord, sig;
+	trig = K2A.ar(t_trig);
+	env = EnvGen.ar(Env([0, 1, 0.7, 0], [atk, rel * 0.4, rel], \sine), trig, doneAction: 0);
+	chord = \freq.kr([220, 277, 349]).lag(0.4);
+	sig = Mix([
+		Saw.ar(chord, 0.06),
+		Pulse.ar(chord * 1.005, 0.3, 0.04),
+		SinOsc.ar(chord * 0.5, 0, 0.1)
+	]);
+	sig = LPF.ar(sig, 2600);
+	sig = sig + DelayC.ar(sig, 0.09, SinOsc.kr([0.4, 0.53]).range(0.01, 0.03));
+	Pan2.ar(sig * env * amp, pan);
+}).play;
+
+Ndef(\orchStrain)[1] = \set -> Pbindef(\orchStrainSeq,
+	\dur, Pseq([3, 2, 4, 2.5], inf),
+	\scale, Scale.augmented,
+	\root, 0,
+	\octave, 4,
+	// Augmented triads: degree stacks cycling the augmented scale
+	\freq, Pseq([
+		[220, 277.2, 349.2],   // C-E-G# (Ab)
+		[185, 233.1, 293.7],   // F#-Bb-D
+		[164.8, 207.7, 261.6], // Eb-G-B
+		[146.8, 185, 233.1]    // D-F#-Bb
+	], inf),
+	\amp, Pwhite(0.18, 0.26),
+	\pan, Pwhite(-0.3, 0.3),
+	\t_trig, 1
+);
+
+// Secondary voice: bell-like doubled thirds highlighting the augmented gap
+Ndef(\orchBell).fadeTime = 3;
+Ndef(\orchBell, { |freq=440, amp=0.14, pan=0, atk=0.01, rel=2.0, t_trig=0|
+	var trig, env, sig;
+	trig = K2A.ar(t_trig);
+	env = Decay2.ar(trig, 0.02, rel.clip(0.5, 5.0));
+	sig = SinOsc.ar(freq) + (SinOsc.ar(freq * 2.76) * 0.3);
+	sig = sig + Formlet.ar(trig, freq * 1.5, 0.01, 0.08) * 0.4;
+	Pan2.ar(sig * env * amp, pan);
+}).play;
+
+Ndef(\orchBell)[1] = \set -> Pbindef(\orchBellSeq,
+	\dur, Pseq([1.5, 0.75, 1.5, 2.25, 1.0], inf),
+	\scale, Scale.augmented,
+	\root, 0,
+	\octave, 5,
+	\degree, Pseq([0, 4, 2, 5, 3, 6, 4], inf),
+	\amp, Pexprand(0.09, 0.16),
+	\pan, Pwhite(-0.6, 0.6),
+	\rel, Pwhite(1.2, 2.8),
+	\t_trig, 1
+);
+
+// Warm hall space for the chamber ensemble
+Ndef(\orchStrain)[10] = \filter -> { |in| FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.75, 0.8, 0.3) };
+Ndef(\orchStrain).set(\wet10, 0.4);
+Ndef(\orchBell)[10] = \filter -> { |in| FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.9, 0.85, 0.25) };
+Ndef(\orchBell).set(\wet10, 0.5);
+
+// Rollback: Pbindef(\orchStrainSeq).stop; Pbindef(\orchBellSeq).stop; Ndef(\orchStrain).clear(3); Ndef(\orchBell).clear(3);
+)
+
+
+// Source: session_2026-11-29_17-08-12
+// MODE: append
+// THEME: É difícil que o raciocínio e o conhecimento, se bem que nossa convicção nos ajude...
+(
+// "É difícil que o raciocínio e o conhecimento..." — uma voz cética, titubeante,
+// como pensamento que hesita antes de se afirmar.
+Ndef(\skepticThought, {
+    |freq=330, cutoff=1200, amp=0.12, pan=0.0, rq=0.4, atk=0.06, rel=1.6, t_trig=1|
+    var env, doubt, certainty, sig;
+    env = EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0);
+
+    // Raciocínio: um tom firme...
+    certainty = SinOsc.ar(freq) + (SinOsc.ar(freq * 2.01) * 0.3);
+    // ...mas o conhecimento vacila: FM instável, quase fala.
+    doubt = SinOsc.ar(
+        freq + (SinOsc.ar(freq * 1.48) * freq * 0.14 * EnvGen.kr(Env.perc(0.01, rel * 0.6), t_trig))
+    );
+    sig = XFade2.ar(certainty, doubt, SinOsc.kr(0.7) * 0.6);
+    sig = MoogFF.ar(sig, cutoff.clip(20, 18000), 0.3);
+    sig = sig + (BPF.ar(PinkNoise.ar(0.2), (freq * 4.5).clip(20, 18000), rq.clip(0.05, 1)) * env * 0.3);
+    Pan2.ar(LeakDC.ar(sig) * env * amp, pan);
+}).fadeTime_(3).play;
+
+// Frase que hesita: intervalos que sobem e recuam, nunca resolvendo.
+Pbindef(\skepticThoughtSeq,
+    \dur, Pseq([0.75, 0.75, 1.5, 0.5, 0.5, 2.25, 1.0], inf),
+    \scale, Scale.dorian,
+    \root, 2,
+    \octave, 4,
+    \degree, Pseq([0, 2, 3, 2, 0, 4, 3, 2, 0, -1], inf),
+    \cutoff, Pseq([1400, 900, 1800, 700, 2200], inf),
+    \amp, Pseq([0.1, 0.08, 0.13, 0.09, 0.11], inf),
+    \pan, Pseq([-0.3, 0.25, -0.1, 0.4, 0], inf),
+    \t_trig, 1
+);
+Ndef(\skepticThought)[1] = \set -> Pbindef(\skepticThoughtSeq);
+Ndef(\skepticThought).quant = 1;
+
+// Eco do pensamento: a dúvida reverberando na sala da mente.
+Ndef(\skepticThought)[10] = \filter -> { |in|
+    FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.8, 0.78, 0.35);
+};
+Ndef(\skepticThought).set(\wet10, 0.4);
+)
+
+
+// Source: session_2026-11-29_17-08-12
+// MODE: append
+// THEME: Sejam assados poderosos para nos levar à ação.
+(
+// --- ADD_INSTRUMENT: tambores poderosos (driving action drums) ---
+Ndef(\drumCall).fadeTime = 2;
+Ndef(\drumCall, { |freq=80, amp=0.3, pan=0.0, cutoff=900, rq=0.5, atk=0.004, rel=0.35, t_trig=0, punch=1.0, snap=0.4|
+	var env, pitchEnv, sub, click, body, sig;
+	env = EnvGen.kr(Env.perc(atk, rel, curve: -4), t_trig, doneAction: 0);
+	pitchEnv = EnvGen.kr(Env([freq * 2.2, freq, freq * 0.85], [0.02, rel * 0.6], \exp), t_trig);
+	sub = SinOsc.ar(pitchEnv);
+	body = RLPF.ar(Pulse.ar(pitchEnv * 1.01, 0.5), (cutoff * punch).clip(60, 12000), rq.clip(0.05, 1.0));
+	click = HPF.ar(WhiteNoise.ar, 2500) * EnvGen.kr(Env.perc(0.001, 0.03), t_trig) * snap;
+	sig = LeakDC.ar((sub * 1.6) + body + click).tanh;
+	Pan2.ar(sig * env * amp, pan);
+}).play;
+
+Pbindef(\drumCallSeq,
+	\dur, Pseq([0.25, 0.25, 0.5, 0.25, 0.25, 0.75, 0.25, 0.5], inf),
+	\freq, Pseq([80, 80, 55, 80, 65, 80, 110, 55], inf),
+	\cutoff, Pseq([900, 1400, 700, 1100, 1600, 900, 2200, 700], inf),
+	\punch, Pseq([1.0, 1.4, 0.8, 1.2, 1.0, 0.9, 1.8, 0.8], inf),
+	\snap, Pseq([0.5, 0.3, 0.6, 0.4, 0.3, 0.7, 0.5, 0.6], inf),
+	\amp, Pseq([0.3, 0.22, 0.36, 0.25, 0.2, 0.34, 0.22, 0.36], inf),
+	\pan, Pseq([-0.3, 0.3, -0.15, 0.15, -0.3, 0.3, 0, -0.1], inf),
+	\t_trig, 1
+);
+Ndef(\drumCall).quant = 1;
+Ndef(\drumCall)[1] = \set -> Pbindef(\drumCallSeq);
+
+Ndef(\drumCall)[10] = \filter -> { |in|
+	FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.33, 0.7, 0.35);
+};
+Ndef(\drumCall).set(\wet10, 0.22);
+)
+
+
+// Source: session_2026-11-30_09-23-54
+// MODE: append
+// THEME: Kefir é uma simbiose de bactérias e leveduras contando com mais de 20 espécies de cada uma, muitas delas compatíveis com as que são...
+(
+// === KEFIR: simbiose viva — grãos borbulhantes e colônias entrelaçadas ===
+
+// Colônia de leveduras: pulsos gasosos, bolhas subindo (granular efervescente)
+Ndef(\kefirLevedura).fadeTime = 3;
+Ndef(\kefirLevedura, { |freq=1800, amp=0.12, pan=0.0, atk=0.001, rel=0.25, cutoff=6000, t_trig=1|
+    var exc, modes, sig;
+    exc = Decay2.ar(Impulse.ar(0), 0.0005, 0.02) * WhiteNoise.ar;
+    modes = DynKlank.ar(
+        Ref([[1, 1.41, 2.17, 3.29], [1, 0.6, 0.35, 0.18], [0.15, 0.12, 0.08, 0.05]]),
+        exc,
+        freq * LFNoise1.kr(8).range(0.98, 1.02)
+    );
+    sig = BPF.ar(modes, (freq * 2).clip(200, 12000), 0.6);
+    sig = Pan2.ar(sig * EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0), pan);
+    sig * amp;
+}).play;
+
+Pbindef(\kefirLeveduraSeq,
+    \dur, Pseq([0.11, 0.09, 0.17, 0.09, 0.23, 0.13, 0.11, 0.09], inf),
+    \freq, Pexprand(1200, 3200, inf),
+    \amp, Pexprand(0.05, 0.14, inf),
+    \pan, Pwhite(-0.8, 0.8, inf),
+    \rel, Pwhite(0.08, 0.35, inf),
+    \t_trig, 1
+);
+Ndef(\kefirLevedura).quant = 1;
+Ndef(\kefirLevedura)[1] = \set -> Pbindef(\kefirLeveduraSeq);
+
+// Colônia de bactérias: drone ácido, coágulo materno (Lactobacillus lactis pulsando)
+Ndef(\kefirBacteria).fadeTime = 5;
+Ndef(\kefirBacteria, { |amp=0.09, baseFreq=62, grit=0.18, wobble=0.3|
+    var carrier, mod, sig;
+    carrier = SinOsc.ar(baseFreq + (SinOsc.kr(0.13) * 3));
+    mod = SinOsc.ar(baseFreq * 0.5) * (baseFreq * (LFNoise1.kr(0.21).range(1, 18)));
+    sig = RLPF.ar(carrier + mod, (baseFreq * LFNoise1.kr(0.07).range(6, 14)).clip(60, 4000), 0.2);
+    sig = (sig * (1 + grit)).tanh;
+    sig = sig + CombC.ar(sig, 0.4, 0.31, 4, 0.3);
+    Splay.ar([sig, DelayC.ar(sig, 0.08, 0.021)]) * amp;
+}).play;
+Ndef(\kefirBacteria).xset(\amp, 0.09);
+
+// Ambiente do leite: sopro cremoso de fundo
+Ndef(\kefirLeite).fadeTime = 6;
+Ndef(\kefirLeite, { |amp=0.0, cutoff=900, breath=0.1|
+    var n, sig;
+    n = PinkNoise.ar(breath);
+    sig = LPF.ar(n, cutoff) * SinOsc.kr([0.17, 0.19]).range(0.7, 1);
+    Splay.ar([sig, DelayC.ar(sig, 0.05, [0.017, 0.023])]) * amp;
+}).play;
+Ndef(\kefirLeite).xset(\amp, 0.06);
+
+// Reverb compartilhado — o soro que une as colônias
+Ndef(\kefirLevedura)[10] = \filter -> { |in| FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.4, 0.7, 0.3) };
+Ndef(\kefirLevedura).set(\wet10, 0.35);
+Ndef(\kefirBacteria)[10] = \filter -> { |in| FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.6, 0.85, 0.4) };
+Ndef(\kefirBacteria).set(\wet10, 0.5);
+)
+
+
+// Source: session_2026-11-30_09-23-54
+// MODE: append
+// THEME: Camadas no trato intestinal.
+(
+// Nova camada: mucosa intestinal — gorgolejos úmidos, peristalse lenta, camadas sobrepostas
+Ndef(\tratoMucosa).fadeTime = 4;
+Ndef(\tratoMucosa, {
+    |amp=0.1, baseFreq=55, cutoff=480, pan=0.0, atk=0.05, rel=1.6, t_trig=1|
+    var env, peristalse, gurgle, bubbles, sig;
+    env = EnvGen.ar(Env.perc(atk, rel, 1, -2), t_trig, doneAction: 0);
+    // contração lenta do trato (peristalse): modula o pitch em ondas profundas
+    peristalse = SinOsc.kr(0.13).range(0.85, 1.15);
+    // gorgolejo: FM úmida e irregular
+    gurgle = SinOsc.ar((baseFreq * peristalse) + (SinOsc.ar(baseFreq * 3.1) * (baseFreq * 0.4) * env));
+    // bolhas de gás: blips filtrados aleatórios
+    bubbles = BPF.ar(WhiteNoise.ar(0.4) * EnvGen.ar(Env.perc(0.001, 0.06), Dust.kr(5.5)), Latch.ar(WhiteNoise.ar, Impulse.ar(7)).range(300, 1400).clip(20, 18000), 0.35) * 4;
+    sig = RLPF.ar(gurgle + bubbles, cutoff.clip(80, 8000), 0.55);
+    sig = Pan2.ar(sig * env * amp, pan + (SinOsc.kr(0.07) * 0.3));
+    LeakDC.ar(sig);
+}).play;
+
+Ndef(\tratoMucosa)[10] = \filter -> { |in|
+    FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.8, 0.62, 0.4)
+};
+Ndef(\tratoMucosa).set(\wet10, 0.3);
+
+// sequência irregular de gorgolejos
+Pbindef(\tratoMucosaSeq,
+    \dur, Pwrand([0.75, 1.5, 2.25, 3.5], [0.4, 0.3, 0.2, 0.1], inf),
+    \freq, Pseq([55, 62, 49, 58, 70], inf),
+    \cutoff, Pwhite(320, 720, inf),
+    \amp, Pwhite(0.06, 0.13, inf),
+    \pan, Pwhite(-0.6, 0.6, inf),
+    \rel, Pwhite(0.8, 2.2, inf),
+    \t_trig, 1
+);
+Ndef(\tratoMucosa).quant = 1;
+Ndef(\tratoMucosa)[1] = \set -> Pbindef(\tratoMucosaSeq);
+)
+
+
+// Source: session_2026-11-30_09-24-29
+// MODE: append
+// THEME: Ainda vou-se falar ou murmurar assim num tom sombreamento.
+(
+// "Ainda vou-se falar ou murmurar assim num tom sombreamento"
+// Murmúrio sombreado: vozes sussurradas sob véu de reverb, meio-dito.
+Ndef(\murmurSombra).fadeTime = 3;
+Ndef(\murmurSombra, { |freq=190, cutoff=1100, amp=0.07, pan=0.0, atk=0.25, rel=2.8, rq=0.4, t_trig=1|
+    var env, sopro, sombra, sig;
+    env = EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0);
+    // sopro quase-vozeado: ruído formantado
+    sopro = BPF.ar(PinkNoise.ar(0.5), (freq * 4).clip(20, 18000), rq.clip(0.05, 1)) * 2.2
+        + BPF.ar(BrownNoise.ar(0.3), (freq * 7).clip(20, 18000), 0.2) * 1.1;
+    // murmúrio tonal, impreciso
+    sombra = SinOsc.ar(freq + (SinOsc.ar(freq * 1.007) * 2.5)) * 0.5
+        + (Pulse.ar(freq * 0.5, SinOsc.kr(0.3).range(0.2, 0.5)) * 0.18);
+    sig = (sopro * 0.6) + (sombra * LPF.ar(env, 40) + sombra * 0.0 + sombra * env);
+    sig = LPF.ar(sig, cutoff.clip(20, 18000));
+    // sombreamento: leve tremor de luz
+    sig = sig * SinOsc.kr(0.13).range(0.6, 1.0);
+    Pan2.ar(LeakDC.ar(sig).tanh * env * amp, pan);
+}).play;
+
+Pbindef(\murmurSombraSeq,
+    \dur, Pseq([1.5, 2.5, 1.0, 3.5, 2.0, 4.5], inf),
+    \freq, Pseq([196, 185, 233, 174.6, 220, 164.8, 207.6], inf),
+    \cutoff, Pseq([900, 1400, 700, 1800, 1100], inf),
+    \atk, Pseq([0.2, 0.5, 0.35, 0.8], inf),
+    \rel, Pseq([2.5, 3.5, 2.0, 4.5], inf),
+    \amp, Pwhite(0.05, 0.08, inf),
+    \pan, Pseq([-0.4, 0.45, -0.15, 0.55, 0.0], inf),
+    \t_trig, 1
+);
+Ndef(\murmurSombra)[1] = \set -> Pbindef(\murmurSombraSeq);
+
+Ndef(\murmurSombra)[10] = \filter -> { |in|
+    FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1, 0.88, 0.4);
+};
+Ndef(\murmurSombra).set(\wet10, 0.55);
+)
+
+
+// Source: session_2026-11-30_09-24-29
+// MODE: append
+// THEME: A qual responde de modo político, não sem sentir o meu coração.
+(
+// "A qual responde de modo político, não sem sentir o meu coração."
+// Uma voz de resposta — afirmativa, discursiva — sustentada por um pulso de coração.
+Ndef(\respostaCoral, {
+    |freq=220, cutoff=1600, amp=0.11, pan=0.0, rq=0.35, atk=0.08, rel=2.2, t_trig=1, pulso=1|
+    var env, voz, coracao, sig;
+    env = EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0);
+
+    // A voz política: harmônico firme, quase oratório.
+    voz = Mix([
+        Saw.ar(freq),
+        SinOsc.ar(freq * 0.5) * 0.4,
+        Pulse.ar(freq * 1.005, 0.4) * 0.3
+    ]);
+
+    // O coração não se cala: batida dupla, sistole-diastole.
+    coracao = SinOsc.ar(48) *
+        EnvGen.kr(Env.perc(0.005, 0.14), Impulse.kr(pulso * 1.2)) +
+        (SinOsc.ar(40) *
+        EnvGen.kr(Env.perc(0.01, 0.2), Impulse.kr(pulso * 1.2 + 0.02)) * 0.6);
+
+    sig = voz + coracao;
+    sig = RLPF.ar(sig, cutoff.clip(20, 18000), rq.clip(0.05, 1));
+    sig = sig + (coracao * 0.5); // coracao fora do filtro, sempre presente
+    Pan2.ar(LeakDC.ar(sig).tanh * env * amp, pan);
+}).fadeTime_(3).play;
+
+// Frase de resposta: afirmativa, ritmada como discurso.
+Pbindef(\respostaCoralSeq,
+    \dur, Pseq([1.0, 0.5, 0.5, 1.5, 0.75, 0.75, 2.0], inf),
+    \scale, Scale.mixolydian,
+    \root, 2,
+    \degree, Pseq([0, 0, 4, 3, 2, 0, -2, 0, 4, 5], inf),
+    \octave, 3,
+    \cutoff, Pseq([1600, 2200, 1100, 2600, 1400], inf),
+    \atk, Pseq([0.05, 0.12, 0.3, 0.08], inf),
+    \rel, Pseq([2.0, 1.4, 2.8, 1.8], inf),
+    \amp, Pseq([0.11, 0.09, 0.13, 0.1], inf),
+    \pan, Pseq([-0.2, 0.3, 0, -0.4, 0.2], inf),
+    \pulso, Pseq([1.0, 1.1, 0.9, 1.2], inf),
+    \t_trig, 1
+);
+Ndef(\respostaCoral)[1] = \set -> Pbindef(\respostaCoralSeq);
+Ndef(\respostaCoral).quant = 1;
+
+// A sala escuta o discurso: reverberação cívica.
+Ndef(\respostaCoral)[10] = \filter -> { |in|
+    FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.85, 0.75, 0.3);
+};
+Ndef(\respostaCoral).set(\wet10, 0.45);
+)
+
+
+// Source: session_2026-11-30_09-24-29
+// MODE: append
+// THEME: Fantasiosas ideias que meu amigo sabia tirar da atenção.
+(
+// --- ADD_INSTRUMENT: FantasiaLeve (Caprichosas ideias — whimsical detuned chime whispers drifting off-attention) ---
+Ndef(\fantasiaLeve).fadeTime = 2;
+Ndef(\fantasiaLeve, { |freq=880, amp=0.1, pan=0.0, atk=0.001, rel=0.9, cutoff=7000, t_trig=1|
+	var env, sig, bell, detune;
+	env = EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0);
+
+	// Whimsical glassy bell: three detuned sines slipping out of focus
+	detune = [1, 1.007, 0.994];
+	sig = Mix(detune.collect({ |d| SinOsc.ar(freq * d) * 0.33 }))
+	+ (SinOsc.ar(freq * 2.76) * 0.12);
+
+	// A flicker of sparkle that "escapes" the attention
+	sig = sig + (BPF.ar(WhiteNoise.ar(0.3), (freq * 4.2).clip(20, 18000), 0.08) * env * 0.5);
+
+	sig = RLPF.ar(sig, cutoff.clip(20, 18000), 0.4);
+	sig = Pan2.ar(LeakDC.ar(sig) * env * amp, pan);
+	sig;
+}).play;
+
+Pbindef(\fantasiaLeveSeq,
+	\dur, Pseq([0.75, 0.25, 1.5, 0.5, 0.25, 2.0, Rest(1.0), 0.5], inf),
+	\scale, Scale.lydian,
+	\root, 2,
+	\octave, Pwrand([5, 6, 7], [0.55, 0.35, 0.1], inf),
+	\degree, Pwrand([0, 2, 4, 6, 7, Pbrown(0, 11, 3, 3)], [0.2, 0.2, 0.2, 0.1, 0.1, 0.2], inf),
+	\cutoff, Pexprand(3000, 9000, inf),
+	\atk, 0.001,
+	\rel, Pexprand(0.4, 1.4, inf),
+	\amp, Pexprand(0.06, 0.12, inf),
+	\pan, Pwhite(-0.7, 0.7, inf),
+	\t_trig, 1
+);
+Ndef(\fantasiaLeve)[1] = \set -> Pbindef(\fantasiaLeveSeq);
+
+Ndef(\fantasiaLeve)[10] = \filter -> { |in|
+	FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.7, 0.9, 0.4);
+};
+Ndef(\fantasiaLeve).set(\wet10, 0.5);
+
+// Pbindef(\fantasiaLeveSeq).stop; Ndef(\fantasiaLeve).fadeTime = 2; Ndef(\fantasiaLeve).clear(2); // Rollback: remove this instrument
+)
+
+
+// Source: session_2026-11-30_09-30-53
+// MODE: append
+// THEME: Faça com que todas as camadas ativas se transformem em texturas esparsas, atonais e percussivas.
+(
+// Transformação global: texturas esparsas, atonais e percussivas
+// Sequências: notas cromáticas dispersas, durações irregulares, envelopes curtos
+
+// --- fantasiaLeve: percussivo, atonal, esparso ---
+Pbindef(\fantasiaLeveSeq,
+	\dur, Pwrand([0.5, 1.0, 2.5, 4.0], [0.3, 0.3, 0.3, 0.1], inf),
+	\scale, Scale.chromatic,
+	\root, Pwhite(0, 11, inf),
+	\octave, 6,
+	\degree, Pwhite(0, 11, inf),
+	\cutoff, Pwhite(3000, 9000),
+	\atk, 0.001,
+	\rel, 0.12
+);
+
+// --- kefirLevedura: grãos percussivos dispersos e cromáticos ---
+Pbindef(\kefirLeveduraSeq,
+	\dur, Pwrand([0.25, 0.75, 2.0, 3.5], [0.4, 0.3, 0.2, 0.1], inf),
+	\freq, Pwhite(900, 2400),
+	\amp, 0.14,
+	\pan, Pwhite(-0.8, 0.8),
+	\rel, 0.06,
+	\t_trig, 1
+);
+
+// --- murmurSombra: sussurros percussivos raros, sem tonalidade ---
+Pbindef(\murmurSombraSeq,
+	\dur, Pwrand([1.0, 3.0, 5.0], [0.4, 0.4, 0.2], inf),
+	\freq, Pwhite(120, 700),
+	\cutoff, Pwhite(600, 3000),
+	\atk, 0.001,
+	\rel, 0.4,
+	\amp, 0.09,
+	\pan, Pwhite(-0.7, 0.7),
+	\t_trig, 1
+);
+
+// --- respostaCoral: coral despedaçado em percussões atonais ---
+Pbindef(\respostaCoralSeq,
+	\dur, Pwrand([0.75, 1.5, 4.0], [0.4, 0.4, 0.2], inf),
+	\scale, Scale.chromatic,
+	\root, Pwhite(0, 11, inf),
+	\degree, Pwhite(0, 11, inf),
+	\octave, 5,
+	\cutoff, Pwhite(1200, 5000),
+	\atk, 0.001,
+	\rel, 0.25
+);
+
+// --- tratoMucosa: golpes mucosos esparso-cromáticos ---
+Pbindef(\tratoMucosaSeq,
+	\dur, Pwrand([0.5, 2.0, 4.5], [0.35, 0.4, 0.25], inf),
+	\freq, Pwhite(40, 160),
+	\cutoff, Pwhite(300, 1400),
+	\amp, 0.16,
+	\pan, Pwhite(-0.5, 0.5),
+	\rel, 0.2,
+	\t_trig, 1
+);
+
+// --- kefirBacteria e kefirLeite: contínuos esparso-atonais ---
+Ndef(\kefirBacteria).xset(\grit, 0.4, \wobble, 0.9, \amp, 0.05);
+Ndef(\kefirLeite).set(\amp, 0.03, \cutoff, 2200, \breath, 0.4);
+
+// --- Reverb mais aberto: texturas flutuando no espaço ---
+Ndef(\fantasiaLeve).set(\wet10, 0.7);
+Ndef(\kefirLevedura).set(\wet10, 0.6);
+Ndef(\murmurSombra).set(\wet10, 0.75);
+Ndef(\respostaCoral).set(\wet10, 0.7);
+Ndef(\tratoMucosa).set(\wet10, 0.6);
+)
+
+
+// Source: session_2026-12-01_07-12-18
+// MODE: append
+// THEME: Os laboratórios preservam coleções microbiológicas com mais de 21 mil amostras.
+(
+// === COLEÇÃO MICROBIOLÓGICA: 21.000 AMOSTRAS PRESERVADAS ===
+// Freezers ultracongelantes, vials etiquetados, arquivamento vital
+
+// Freezer drone: húmido, profundo, -80°C constante
+Ndef(\freezerDrone).fadeTime = 5;
+Ndef(\freezerDrone, { |amp=0.18, baseFreq=52, cutoff=420, wobble=0.4|
+	var sig, comp;
+	comp = SinOsc.ar(baseFreq) + (SinOsc.ar(baseFreq * 1.005) * 0.7);
+	comp = RLPF.ar(comp, (cutoff * LFNoise1.kr(0.11).range(0.6, 1.6)).clip(40, 4000), 0.25);
+	comp = (comp * 1.3).tanh;
+	sig = comp + (PinkNoise.ar(0.012) * LPF.ar(WhiteNoise.ar, 200));
+	sig = sig + CombC.ar(sig, 0.5, 0.44, 5, 0.25);
+	Splay.ar([sig, DelayC.ar(sig, 0.09, 0.024)]) * amp;
+}).play;
+
+// Vials: cliques cristalinos de vidro etiquetado, milhares de pequenos corpos
+Ndef(\vials).fadeTime = 2;
+Ndef(\vials, { |freq=2400, amp=0.2, pan=0.0, atk=0.001, rel=0.18, t_trig=1|
+	var exc, modes, sig;
+	exc = Decay2.ar(Impulse.ar(0), 0.0004, 0.015) * WhiteNoise.ar;
+	modes = DynKlank.ar(
+		Ref([[1, 1.52, 2.31, 3.47, 4.61], [1, 0.55, 0.3, 0.14, 0.07], [0.12, 0.09, 0.06, 0.04, 0.03]]),
+		exc,
+		freq * LFNoise1.kr(6).range(0.97, 1.03)
+	);
+	sig = BPF.ar(modes, (freq * 1.5).clip(400, 14000), 0.5);
+	sig = (sig * 2).tanh;
+	sig = Pan2.ar(sig * EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0), pan);
+	Limiter.ar(LeakDC.ar(sig * amp), 0.78, 0.01);
+}).play;
+
+Pbindef(\vialsSeq,
+	\dur, Pseq([0.19, 0.11, 0.27, 0.13, 0.09, 0.23, 0.15, 0.11], inf),
+	\freq, Pexprand(1400, 4200, inf),
+	\amp, Pexprand(0.1, 0.2, inf),
+	\pan, Pwhite(-0.85, 0.85, inf),
+	\rel, Pwhite(0.07, 0.3, inf),
+	\t_trig, 1
+);
+Ndef(\vials).quant = 1;
+Ndef(\vials)[1] = \set -> Pbindef(\vialsSeq);
+
+// Arquivamento: ranhura rítmica do braço robótico que indexa amostras
+Ndef(\robotArm).fadeTime = 2;
+Ndef(\robotArm, { |freq=180, amp=0.2, pan=0.0, atk=0.005, rel=0.3, cutoff=1800, t_trig=1|
+	var sig, env;
+	env = EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0);
+	sig = Pulse.ar(freq, 0.4) + (Saw.ar(freq * 1.01) * 0.5);
+	sig = RLPF.ar(sig, (cutoff * env).clip(80, 8000), 0.18);
+	sig = (sig * 2).tanh;
+	sig = Pan2.ar(sig, pan);
+	Limiter.ar(LeakDC.ar(sig * env * amp), 0.78, 0.01);
+}).play;
+
+Pbindef(\robotArmSeq,
+	\dur, Pseq([0.5, 0.25, 0.25, Rest(0.5), 0.25, 0.25, 0.5], inf),
+	\freq, Pn(Pseq([180, 180, 90, 270, 180], inf), inf),
+	\cutoff, Pn(Pseq([1800, 1200, 900, 2400], inf), inf),
+	\amp, 0.18,
+	\pan, Pn(Pseq([-0.4, -0.2, 0.2, 0.4], inf), inf),
+	\rel, 0.22,
+	\t_trig, 1
+);
+Ndef(\robotArm).quant = 1;
+Ndef(\robotArm)[1] = \set -> Pbindef(\robotArmSeq);
+
+// Crio-preservação: cristais de gelo cintilantes em altura
+Ndef(\frostGlimmer).fadeTime = 3;
+Ndef(\frostGlimmer, { |freq=3600, amp=0.17, pan=0.0, atk=0.002, rel=0.5, t_trig=1|
+	var sig;
+	sig = GrainSin.ar(2, Impulse.ar(0) + Dust.ar(20), 0.06, freq * LFNoise1.kr(4).range(0.9, 1.1));
+	sig = sig * EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0);
+	sig = HPF.ar(sig, 2000);
+	Limiter.ar(LeakDC.ar(Pan2.ar(sig[0] + sig[1], pan) * amp), 0.78, 0.01);
+}).play;
+
+Pbindef(\frostSeq,
+	\dur, Pseq([0.75, 0.25, 1.5, 0.25, 0.5, 2.0], inf),
+	\freq, Pexprand(2800, 7200, inf),
+	\amp, Pexprand(0.08, 0.18, inf),
+	\pan, Pwhite(-0.7, 0.7, inf),
+	\rel, Pwhite(0.3, 0.9, inf),
+	\t_trig, 1
+);
+Ndef(\frostGlimmer).quant = 1;
+Ndef(\frostGlimmer)[1] = \set -> Pbindef(\frostSeq);
+
+// Reverb: câmara fria ampla e fria
+Ndef(\freezerDrone)[10] = \filter -> { |in| FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.6, 0.9, 0.4) };
+Ndef(\freezerDrone).set(\wet10, 0.5);
+Ndef(\vials)[10] = \filter -> { |in| FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.4, 0.75, 0.3) };
+Ndef(\vials).set(\wet10, 0.4);
+Ndef(\vials)[11] = \filter -> { |in| CombC.ar(in, 0.3, 0.09, 1.2) };
+Ndef(\vials).set(\wet11, 0.3);
+Ndef(\robotArm)[10] = \filter -> { |in| FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.35, 0.7, 0.3) };
+Ndef(\robotArm).set(\wet10, 0.3);
+Ndef(\frostGlimmer)[10] = \filter -> { |in| FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.5, 0.85, 0.35) };
+Ndef(\frostGlimmer).set(\wet10, 0.55);
+)
+
+
+// Source: session_2026-12-01_07-12-39
+// MODE: append
+// THEME: Diante da impossibilidade.
+(
+// "Diante da impossibilidade" — um esforço que nunca alcança: glissando que
+// desliza em direção ao unissono mas recua sempre, tenso, desamparado.
+Ndef(\impossivel).fadeTime = 4;
+Ndef(\impossivel, { |freq=110, target=1, amp=0.2, pan=0.0, atk=0.6, rel=3.0, cutoff=900, rq=0.4, t_trig=1|
+    var env, sig, strain, glide, saw1, saw2;
+    env = EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0);
+
+    // A distância até o alvo nunca se fecha: o glissando recua antes de chegar.
+    glide = LinExp.kr(
+        Phasor.kr(t_trig, 1 / (atk + rel), 0, 1),
+        0, 1, 1, target
+    );
+    strain = SinOsc.kr(0.23, 0).range(0.62, 0.98); // esforço vacilante
+    saw1 = Saw.ar(freq * glide);
+    saw2 = Saw.ar(freq * glide * 1.007);
+    sig = Mix([saw1, saw2]) * 0.5; // normalizado antes do env
+
+    // Filtro estreito que "aperta" o som contra o próprio limite
+    sig = RLPF.ar(sig, (cutoff * strain).clip(20, 18000), rq.clip(0.05, 1));
+    sig = sig + (BPF.ar(sig, (freq * 3.02).clip(20, 18000), 0.2) * 0.25);
+
+    Pan2.ar(sig * env * amp, pan);
+}).play;
+
+Ndef(\impossivel)[10] = \filter -> { |in|
+    FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.9, 0.9, 0.6);
+};
+Ndef(\impossivel).set(\wet10, 0.6);
+
+Ndef(\impossivel)[1] = \set -> Pbindef(\impossivelSeq,
+    \dur, Pseq([6, 4, 8, 5], inf),
+    \freq, Pseq([110, 98, 116.54, 87.31], inf),
+    \target, Pseq([0.94, 0.97, 0.9, 0.96], inf), // nunca chega ao unissono
+    \cutoff, Pseq([700, 1100, 500, 900], inf),
+    \atk, Pseq([0.8, 1.2, 0.5, 1.0], inf),
+    \rel, Pseq([3.5, 2.8, 4.5, 3.0], inf),
+    \amp, Pseq([0.2, 0.17, 0.22, 0.18], inf),
+    \pan, Pseq([-0.4, 0.3, 0.5, -0.2], inf),
+    \t_trig, 1
+);
+)
+
+
+// Source: session_2026-12-01_07-13-12
+// MODE: append
+// THEME: Apesar de ter começado sua trajetória com uma reprovação, a sinfonia logo foi abraçada.
+(
+// "Apesar de ter começado sua trajetoria com uma reprovacao, a sinfonia logo foi abracada."
+// Uma corda sinfonica quente que entra desacordada/reprovada e gradualmente se resolve
+// em um acorde abracado — detune inicial que converge para consonancia.
+// Fix: removed non-ASCII unicode characters (ç, ã, ó, —) which caused a lexing error.
+
+Ndef(\sinfoniaAbraco, { |freq=138.59, amp=0.2, pan=0.0, atk=1.2, rel=6.0, cutoff=1400, rq=0.35, t_trig=1, abraco=0.0|
+    var env, detuned, limpo, sig;
+    env = EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0);
+
+    // Reprovacao: vozes dessintonizadas, em tensao
+    detuned = Mix.fill(5, { |i|
+        var ratio = [1.0, 1.012, 0.989, 1.025, 0.975][i];
+        Saw.ar(freq * ratio);
+    }) / 5.sqrt;
+
+    // Abraco: unissono resolvido, cordas quentes
+    limpo = Mix.fill(3, { |i|
+        var ratio = [1.0, 2.0, 3.0][i];
+        (Pulse.ar(freq * ratio, 0.42 + (i * 0.06)) * (1 / (i + 1)).sqrt)
+    }) / 2.sqrt;
+
+    // A transicao da reprovacao para o abraco
+    sig = XFade2.ar(detuned, limpo, (abraco * 2 - 1));
+    sig = RLPF.ar(sig, (cutoff * (1 + (env * 1.5))).clip(20, 18000), rq.clip(0.05, 1));
+    sig = sig + (DelayC.ar(sig, 0.05, SinOsc.kr([0.4, 0.55]).range(0.008, 0.02)) * 0.3); // chorus
+    Pan2.ar(LeakDC.ar(sig).tanh * env * amp, pan);
+}).fadeTime_(4).play;
+
+Pbindef(\sinfoniaAbracoSeq,
+    \dur, Pseq([4, 3, 5, 6, 4], inf),
+    \freq, Pseq([138.59, 146.83, 164.81, 155.56, 174.61], inf),
+    // Resolve da dessintonia (0) ao abraco (1) a cada evento
+    \abraco, Pseq([0.05, 0.25, 0.55, 0.8, 1.0], inf),
+    \cutoff, Pseq([700, 950, 1400, 1800, 2200], inf),
+    \atk, Pseq([1.4, 1.0, 1.8, 1.2, 2.0], inf),
+    \rel, Pseq([5.5, 4.5, 6.5, 7.0, 6.0], inf),
+    \amp, Pwhite(0.17, 0.23, inf),
+    \pan, Pseq([-0.3, 0.3, -0.15, 0.15, 0], inf),
+    \t_trig, 1
+);
+Ndef(\sinfoniaAbraco)[1] = \set -> Pbindef(\sinfoniaAbracoSeq);
+
+Ndef(\sinfoniaAbraco)[10] = \filter -> { |in|
+    GVerb.ar(Mix(in.asArray), 110, 6.5, 0.5, 0.7, 12, 0.6, 0.5, 0.4);
+};
+Ndef(\sinfoniaAbraco).set(\wet10, 0.4);
+)
+
+
+// Source: session_2026-12-01_07-13-50
+// MODE: append
+// THEME: A harmonia paralela pode ser aliviada inserindo os fragmentos de harmonia não paralela.
+(
+// TWEAK_INSTRUMENT: relieve the parallel harmony by interleaving non-parallel fragments
+// \impossivelSeq now deviates from the parallel drift with chromatic/intervallic fragments
+Pbindef(\impossivelSeq,
+	\dur, Pseq([1.0, 0.5, 0.5, 1.5, 0.75, 0.75, 2.0], inf),
+	\freq, Pseq([
+		110, 164.81, 155.56, 110,          // fragment: minor third against major drift
+		146.83, 196.0, 185.0, 146.83,      // fragment: semitone friction inside the fifth
+		110, 207.65, 220.0, 164.81, 110    // fragment: tritone glance resolving inward
+	], inf),
+	\target, Pseq([0, 1, 1, 0, 1, 0, 1], inf),
+	\cutoff, Pseq([900, 1200, 800, 1400, 950, 1600, 900], inf),
+	\atk, Pseq([0.6, 0.3, 0.6, 0.2, 0.6, 0.4, 0.6], inf),
+	\rel, Pseq([3.0, 1.5, 2.5, 1.2, 3.0, 2.0, 3.0], inf),
+	\amp, Pseq([0.2, 0.16, 0.18, 0.15, 0.2, 0.17, 0.2], inf),
+	\pan, Pseq([-0.3, 0.2, -0.1, 0.35, 0.0, -0.25, 0.1], inf)
+);
+
+// \sinfoniaAbracoSeq receives brief non-parallel chordal shadows (mismatched overtones)
+Pbindef(\sinfoniaAbracoSeq,
+	\dur, Pseq([3.0, 1.5, 1.5, 4.0], inf),
+	\freq, Pseq([138.59, 164.81, 155.56, 138.59], inf), // detuned fragments against the root
+	\abraco, Pseq([0.8, 0.4, 0.6, 1.0], inf),
+	\cutoff, Pseq([1400, 1800, 1200, 1500], inf),
+	\atk, Pseq([1.2, 0.5, 0.8, 1.5], inf),
+	\rel, Pseq([6.0, 3.0, 4.0, 7.0], inf),
+	\amp, Pseq([0.2, 0.15, 0.17, 0.2], inf),
+	\pan, Pseq([0.0, -0.4, 0.4, 0.0], inf)
+);
+)
+
+
+// Source: session_2026-12-01_07-28-22
+// MODE: append
+// THEME: Traga de volta camadas percussivas.
+(
+// TWEAK: trazer de volta as camadas percussivas ativas
+// braço robótico: batidas secas e cortantes
+Pbindef(\robotArmSeq,
+	\dur, Pwrand([0.25, 0.25, 0.5, 1.0], [0.45, 0.3, 0.15, 0.1], inf),
+	\freq, Pseq([180, 180, 120, 240], inf),
+	\cutoff, Pwhite(1500, 4200, inf),
+	\amp, Pwhite(0.18, 0.26, inf),
+	\rel, 0.18,
+	\t_trig, 1
+);
+Ndef(\robotArm).set(\amp, 0.22, \pan, 0.45, \wet11, 0.25);
+
+// frascos: tintineos percussivos rápidos
+Pbindef(\vialsSeq,
+	\dur, Pwrand([0.125, 0.25, 0.375], [0.4, 0.45, 0.15], inf),
+	\freq, Pexprand(1800, 4200, inf),
+	\amp, Pwhite(0.14, 0.22, inf),
+	\pan, Pwhite(-0.7, 0.7, inf),
+	\rel, 0.12,
+	\t_trig, 1
+);
+Ndef(\vials).set(\amp, 0.2, \wet11, 0.3);
+
+// brilho de geada: pinceladas percussivas agudas
+Pbindef(\frostSeq,
+	\dur, Pwrand([0.5, 1.0, 2.0], [0.5, 0.35, 0.15], inf),
+	\freq, Pexprand(2800, 6400, inf),
+	\amp, Pwhite(0.14, 0.22, inf),
+	\pan, Pwhite(-0.8, 0.8, inf),
+	\rel, Pwhite(0.15, 0.5, inf),
+	\t_trig, 1
+);
+Ndef(\frostGlimmer).set(\amp, 0.2);
+
+// relógio de Capitu: tiques percussivos no pulso
+Pbindef(\capituRelogioSeq,
+	\dur, 0.5,
+	\freq, Pseq([72, 72, 72, 66], inf),
+	\amp, Pwhite(0.16, 0.22, inf),
+	\pan, Pseq([-0.4, 0.4], inf),
+	\t_trig, 1
+);
+Ndef(\capituRelogio).set(\amp, 0.2, \wet10, 0.15);
+)
+
+
+// Source: session_2026-12-01_07-28-53
+// MODE: append
+// THEME: Poesia, dança, quadros. Olha sobre a tela.
+(
+// "Olha sobre a tela" — a dancing music-box gaze, framing gestures in light
+Ndef(\telaDanca).fadeTime = 2;
+Ndef(\telaDanca, { |freq=880, amp=0.18, pan=0.0, atk=0.002, rel=0.6, cutoff=6000, t_trig=1|
+	var env, pluck, shimmer, sig;
+	env = EnvGen.kr(Env.perc(atk, rel, 1, -6), t_trig, doneAction: 0);
+	pluck = Pluck.ar(
+		PinkNoise.ar(0.4),
+		t_trig,
+		(1 / freq.clip(80, 8000)),
+		freq.clip(80, 8000),
+		2.2,
+		0.35
+	) * 3.0; // makeup for Pluck
+	shimmer = BPF.ar(
+		SinOsc.ar(freq * 2.01),
+		(freq * 2.01).clip(200, 16000),
+		0.08
+	) * ((1 / 0.08).sqrt.clip(1, 6)) * 0.12;
+	sig = pluck + shimmer;
+	sig = LPF.ar(sig, cutoff.clip(400, 18000));
+	sig = Pan2.ar(sig, pan.clip(-1, 1));
+	Limiter.ar(LeakDC.ar(sig * env * amp), 0.78, 0.01);
+}).play;
+
+// Dance of frames: sparse glissando steps across the canvas
+Ndef(\telaDanca)[1] = \set -> Pbindef(\telaDancaSeq,
+	\dur, Pwrand([0.375, 0.75, 1.5, 3.0], [0.35, 0.35, 0.2, 0.1], inf),
+	\freq, Pseq([
+		Pseries(660, 82.5, 8),
+		Pseries(1320, (0 - 110), 6)
+	], inf),
+	\amp, Pexprand(0.12, 0.22),
+	\pan, Pwhite(-0.8, 0.8),
+	\cutoff, Pwhite(3500, 12000),
+	\atk, 0.002,
+	\rel, Pexprand(0.3, 1.2),
+	\t_trig, 1
+);
+
+// Soft hall so the painted gestures hang in the air
+Ndef(\telaDanca)[10] = \filter -> { |in|
+	FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.5, 0.82, 0.4)
+};
+Ndef(\telaDanca).set(\wet10, 0.4);
+)
+
+
+// Source: session_2026-12-01_07-29-16
+// MODE: append
+// THEME: Amasci todas as camadas percussivas.
+(
+// Amaciar todas as camadas percussivas: envelopes mais longos, filtros mais suaves, volumes contidos
+
+// frostGlimmer: brilho gelado virado farfado macio
+Pbindef(\frostSeq,
+	\dur, Pwrand([1.0, 2.0, 4.0], [0.5, 0.3, 0.2], inf),
+	\atk, 0.15,
+	\rel, Pwhite(1.5, 3.0, inf),
+	\freq, Pwhite(1200, 2600, inf),
+	\amp, 0.08,
+	\pan, Pwhite(-0.4, 0.4, inf),
+	\t_trig, 1
+);
+
+// robotArm: golpes metálicos amaciados em toques contemplativos
+Pbindef(\robotArmSeq,
+	\dur, Pwrand([1.5, 3.0, 4.5], [0.4, 0.4, 0.2], inf),
+	\atk, 0.08,
+	\rel, Pwhite(1.2, 2.5, inf),
+	\cutoff, Pwhite(600, 1400, inf),
+	\amp, 0.1,
+	\pan, Pwhite(-0.5, 0.5, inf),
+	\t_trig, 1
+);
+Ndef(\robotArm).set(\wet10, 0.5, \wet11, 0.15);
+
+// vials: cliques de vidro virados sinos distantes
+Pbindef(\vialsSeq,
+	\dur, Pwrand([1.0, 2.0, 3.5], [0.4, 0.4, 0.2], inf),
+	\atk, 0.08,
+	\rel, Pwhite(1.0, 2.2, inf),
+	\freq, Pwhite(800, 1600, inf),
+	\amp, 0.09,
+	\pan, Pwhite(-0.6, 0.6, inf),
+	\t_trig, 1
+);
+Ndef(\vials).set(\wet10, 0.55, \wet11, 0.2, \wet12, 0);
+
+// capituRelogio: tiques viram pulsação suave e lenta
+Pbindef(\capituRelogioSeq,
+	\dur, Pwrand([2.0, 4.0], [0.5, 0.5], inf),
+	\amp, 0.1,
+	\pan, Pwhite(-0.3, 0.3, inf)
+);
+Ndef(\capituRelogio).set(\amp, 0.12, \wet10, 0.4);
+
+// telaDanca: tramas percussivas viram respiração tessitura macia
+Pbindef(\telaDancaSeq,
+	\dur, Pwrand([1.5, 3.0, 5.0], [0.4, 0.4, 0.2], inf),
+	\atk, 0.2,
+	\rel, Pwhite(1.8, 3.5, inf),
+	\cutoff, Pwhite(1500, 3200, inf),
+	\amp, 0.08,
+	\pan, Pwhite(-0.4, 0.4, inf),
+	\t_trig, 1
+);
+Ndef(\telaDanca).set(\wet10, 0.6);
+
+// impossivel: mantém caráter mas acalma os ataques
+Pbindef(\impossivelSeq,
+	\dur, Pwrand([2.0, 4.0, 6.0], [0.4, 0.4, 0.2], inf),
+	\atk, 1.5,
+	\rel, Pwhite(4.0, 7.0, inf),
+	\cutoff, Pwhite(600, 1200, inf),
+	\amp, 0.14
+);
+
+// reverb mais aberto nas camadas percussivas restantes
+Ndef(\frostGlimmer).set(\wet10, 0.65);
+Ndef(\capituRelogio).set(\wet10, 0.5);
+)
+
+
+// Source: session_2026-12-01_15-24-26
+// MODE: append
+// THEME: O vão central do mercado histórico ferve sob o sol brilhante com dezenas de mesas de madeira ocupadas por frequentadores saboreando pastéis de camarão dourad...
+(
+// Madeira e luz: pequenos motivos entre as mesas do mercado.
+Ndef(\mercadoSol).fadeTime = 3;
+Ndef(\mercadoSol, { |freq=330, cutoff=4200, amp=0.2, pan=0, rq=0.5, atk=0.004, rel=0.45, t_trig=1|
+    var env, strike, sig;
+    env = EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0);
+    strike = EnvGen.kr(Env.perc(0.001, 0.065), t_trig, doneAction: 0);
+    sig = Mix([
+        SinOsc.ar(freq + (SinOsc.ar(freq * 3) * freq * strike * 1.3)),
+        SinOsc.ar(freq * 2.002, 0, 0.45),
+        LFTri.ar(freq * 0.5, 0, 0.35)
+    ]) / 3.sqrt;
+    sig = RLPF.ar(sig, cutoff.clip(20, 18000), rq.clip(0.05, 1));
+    sig = Pan2.ar(sig * env * amp, pan);
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+Pbindef(\mercadoSolSeq,
+    \dur, Pseq([0.5, 0.25, 0.25, 0.75, 0.25, 0.5, 0.5, 1], inf),
+    \freq, Pseq([62, 66, 69, 73, 71, 69, 64, 66].midicps, inf),
+    \cutoff, Pwhite(2800, 5200, inf),
+    \amp, Pwhite(0.18, 0.23, inf),
+    \pan, Pseq([-0.35, 0.1, 0.35, -0.1], inf),
+    \rel, Pwhite(0.3, 0.65, inf),
+    \t_trig, 1
+);
+Ndef(\mercadoSol)[1] = \set -> Pbindef(\mercadoSolSeq);
+
+ // Gelo picado, bandejas e o estalo crocante das frigideiras.
+Ndef(\geloBaias).fadeTime = 2;
+Ndef(\geloBaias, { |freq=3200, cutoff=8500, amp=0.19, pan=0, rq=0.28, atk=0.001, rel=0.12, t_trig=1|
+    var env, tick, grain, sig, safeRq;
+    env = EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0);
+    tick = EnvGen.kr(Env.perc(0.001, 0.018), t_trig, doneAction: 0);
+    safeRq = rq.clip(0.05, 1);
+    grain = BPF.ar(WhiteNoise.ar, freq.clip(20, 18000), safeRq);
+    grain = grain * (1 / safeRq.sqrt).clip(1, 6);
+    sig = (grain + (SinOsc.ar(freq * 1.47) * tick * 0.65)) / 2.sqrt;
+    sig = LPF.ar(sig, cutoff.clip(20, 18000));
+    sig = Pan2.ar(sig * env * amp, pan);
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+Pbindef(\geloBaiasSeq,
+    \dur, Pseq([0.25, 0.25, 0.5, 0.125, 0.125, 0.75, 0.5, 0.5], inf),
+    \freq, Pexprand(1800, 6400, inf),
+    \amp, Pwhite(0.16, 0.22, inf),
+    \pan, Pwhite(-0.75, 0.75, inf),
+    \rq, Pwhite(0.18, 0.4, inf),
+    \rel, Pwhite(0.055, 0.18, inf),
+    \t_trig, 1
+);
+Ndef(\geloBaias)[1] = \set -> Pbindef(\geloBaiasSeq);
+
+ // Sob os arcos, o ar salgado abre um espaco lento e luminoso.
+Ndef(\arcosMar).fadeTime = 5;
+Ndef(\arcosMar, { |freq=146.83, cutoff=1800, amp=0.2, pan=0, rq=0.65, atk=1.5, rel=6, t_trig=1|
+    var env, drift, sig;
+    env = EnvGen.kr(Env.perc(atk, rel, 1, -2), t_trig, doneAction: 0);
+    drift = SinOsc.kr(0.09).range(0.998, 1.002);
+    sig = Mix([
+        LFTri.ar(freq * drift),
+        SinOsc.ar(freq * 1.5),
+        LFTri.ar(freq * 2.004, 0, 0.5)
+    ]) / 3.sqrt;
+    sig = RLPF.ar(sig, (cutoff * SinOsc.kr(0.07).range(0.7, 1.2)).clip(20, 18000), rq.clip(0.05, 1));
+    sig = Pan2.ar(sig * env * amp, (pan + SinOsc.kr(0.05, 0, 0.2)).clip(-1, 1));
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+Pbindef(\arcosMarSeq,
+    \dur, Pseq([6, 8, 6, 10], inf),
+    \freq, Pseq([50, 57, 54, 52].midicps, inf),
+    \cutoff, Pseq([1400, 2100, 1700, 1200], inf),
+    \amp, 0.2,
+    \atk, 1.5,
+    \rel, 7,
+    \pan, Pseq([-0.2, 0.2, 0, -0.1], inf),
+    \t_trig, 1
+);
+Ndef(\arcosMar)[1] = \set -> Pbindef(\arcosMarSeq);
+
+Ndef(\arcosMar)[10] = \filter -> { |in|
+    FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1, 0.82, 0.45);
+};
+Ndef(\arcosMar).set(\wet10, 0.32);
+)
+
+
+// Source: session_2026-12-01_15-33-28
+// MODE: append
+// THEME: O vão central do mercado histórico ferve sob o sol brilhante com dezenas de mesas de madeira ocupadas por frequentadores saboreando pastéis de camarão dourad...
+(
+// Madeira, conversas e luz: um motivo vivo entre as mesas.
+Ndef(\mercadoMadeira).fadeTime = 3;
+Ndef(\mercadoMadeira, { |freq=330, cutoff=4200, amp=0.2, pan=0, rq=0.55, atk=0.004, rel=0.45, t_trig=1|
+    var env, strike, sig;
+    env = EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0);
+    strike = EnvGen.kr(Env.perc(0.001, 0.07), t_trig, doneAction: 0);
+    sig = Mix([
+        SinOsc.ar(freq, SinOsc.ar(freq * 3) * strike * 2.4),
+        SinOsc.ar(freq * 2.003, 0, 0.5),
+        LFTri.ar(freq * 0.5, 0, 0.4)
+    ]) / 3.sqrt;
+    sig = RLPF.ar(sig, cutoff.clip(20, 18000), rq.clip(0.05, 1));
+    sig = Pan2.ar(sig * env * amp, pan.clip(-1, 1));
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+Pbindef(\mercadoMadeiraSeq,
+    \dur, Pseq([0.5, 0.25, 0.25, 0.75, 0.25, 0.5, 0.5, 1], inf),
+    \freq, Pseq([62, 66, 69, 73, 71, 69, 64, 66].midicps, inf),
+    \cutoff, Pwhite(3000, 5200, inf),
+    \amp, Pwhite(0.18, 0.23, inf),
+    \pan, Pseq([-0.35, 0.1, 0.35, -0.1], inf),
+    \atk, 0.004,
+    \rel, Pwhite(0.3, 0.65, inf),
+    \t_trig, 1
+);
+Ndef(\mercadoMadeira)[1] = \set -> Pbindef(\mercadoMadeiraSeq);
+
+ // Gelo picado, conchas e pequenos estalos de fritura.
+Ndef(\bandejasGelo).fadeTime = 2;
+Ndef(\bandejasGelo, { |freq=3200, cutoff=8500, amp=0.19, pan=0, rq=0.28, atk=0.001, rel=0.12, t_trig=1|
+    var env, tick, grain, sig, safeRq;
+    env = EnvGen.kr(Env.perc(atk, rel), t_trig, doneAction: 0);
+    tick = EnvGen.kr(Env.perc(0.001, 0.02), t_trig, doneAction: 0);
+    safeRq = rq.clip(0.05, 1);
+    grain = BPF.ar(WhiteNoise.ar, freq.clip(20, 18000), safeRq);
+    grain = grain * (1 / safeRq.sqrt).clip(1, 6);
+    sig = (grain + (SinOsc.ar(freq * 1.47) * tick * 0.7)) / 2.sqrt;
+    sig = LPF.ar(sig, cutoff.clip(20, 18000));
+    sig = Pan2.ar(sig * env * amp, pan.clip(-1, 1));
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+Pbindef(\bandejasGeloSeq,
+    \dur, Pseq([0.25, 0.25, 0.5, 0.125, 0.125, 0.75, 0.5, 0.5], inf),
+    \freq, Pexprand(1800, 6400, inf),
+    \cutoff, Pwhite(6500, 10000, inf),
+    \amp, Pwhite(0.16, 0.22, inf),
+    \pan, Pwhite(-0.75, 0.75, inf),
+    \rq, Pwhite(0.18, 0.4, inf),
+    \rel, Pwhite(0.055, 0.18, inf),
+    \t_trig, 1
+);
+Ndef(\bandejasGelo)[1] = \set -> Pbindef(\bandejasGeloSeq);
+
+ // Sob os arcos antigos, a brisa das baias sustenta o movimento.
+Ndef(\arcosIlha).fadeTime = 5;
+Ndef(\arcosIlha, { |freq=146.83, cutoff=1800, amp=0.2, pan=0, rq=0.65, atk=1.5, rel=7, t_trig=1|
+    var env, drift, sig;
+    env = EnvGen.kr(Env.perc(atk, rel, 1, -2), t_trig, doneAction: 0);
+    drift = SinOsc.kr(0.09).range(0.998, 1.002);
+    sig = Mix([
+        LFTri.ar(freq * drift),
+        SinOsc.ar(freq * 1.5),
+        LFTri.ar(freq * 2.004, 0, 0.5)
+    ]) / 3.sqrt;
+    sig = RLPF.ar(
+        sig,
+        (cutoff * SinOsc.kr(0.07).range(0.7, 1.2)).clip(20, 18000),
+        rq.clip(0.05, 1)
+    );
+    sig = Pan2.ar(sig * env * amp, (pan + SinOsc.kr(0.05, 0, 0.2)).clip(-1, 1));
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+Pbindef(\arcosIlhaSeq,
+    \dur, Pseq([6, 8, 6, 10], inf),
+    \freq, Pseq([50, 57, 54, 52].midicps, inf),
+    \cutoff, Pseq([1400, 2100, 1700, 1200], inf),
+    \amp, 0.2,
+    \atk, 1.5,
+    \rel, 7,
+    \pan, Pseq([-0.2, 0.2, 0, -0.1], inf),
+    \t_trig, 1
+);
+Ndef(\arcosIlha)[1] = \set -> Pbindef(\arcosIlhaSeq);
+
+Ndef(\arcosIlha)[10] = \filter -> { |in|
+    FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1, 0.82, 0.45);
+};
+Ndef(\arcosIlha).set(\wet10, 0.32);
+)

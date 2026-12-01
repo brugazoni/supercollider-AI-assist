@@ -102,7 +102,7 @@ Return ONLY valid JSON with this exact schema:
 }"""
 
 PORTFOLIO_SYSTEM_PROMPT = """You are an expert electroacoustic composer and SuperCollider architect.
-You will receive the 8-round qualitative evaluation summaries and static DSP telemetry for ONE anonymous AI model across 4 modes (append, compose, design, generate).
+You will receive the multi-round qualitative evaluation summaries and static DSP telemetry for ONE anonymous AI model across 4 modes (append, compose, design, generate).
 Assess its cross-round stylistic breadth, synthesis variety, architectural strengths, and recurring blind spots.
 
 Return ONLY valid JSON with this exact schema:
@@ -128,12 +128,18 @@ def extract_dsp_telemetry(code: str) -> dict[str, Any]:
     arch_hits = [name for name, pat in ARCH_PATTERNS.items() if re.search(pat, code or "")]
     lines = [ln for ln in (code or "").splitlines() if ln.strip()]
     comment_lines = [ln for ln in lines if ln.strip().startswith("//")]
+    has_limiter = bool(re.search(r"\bLimiter\.ar\b", code or ""))
+    has_leak_dc = bool(re.search(r"\bLeakDC\.ar\b", code or ""))
+    has_tanh_or_comp = bool(re.search(r"(?:\.tanh\b|\bCompander\.ar\b)", code or ""))
     return {
         "loc": len(lines),
         "comment_lines": len(comment_lines),
         "unique_ugens": unique_ugens,
         "unique_ugen_count": len(unique_ugens),
         "arch_constructs": arch_hits,
+        "has_limiter": has_limiter,
+        "has_leak_dc": has_leak_dc,
+        "has_dynamics_shaping": has_tanh_or_comp,
     }
 
 
@@ -156,6 +162,13 @@ def call_judge_json(
     user_prompt: str,
 ) -> tuple[dict[str, Any], int, int]:
     last_err = None
+    extra_body: dict[str, Any] = {"reasoning": {"effort": "low"}}
+    if getattr(config, "OPENROUTER_STRICT_ZDR", True):
+        extra_body["provider"] = {
+            "data_collection": "deny",
+            "zdr": True,
+            "allow_fallbacks": bool(getattr(config, "OPENROUTER_ZDR_ALLOW_FALLBACKS", False)),
+        }
     for attempt in range(2):
         try:
             resp = client.chat.completions.create(
@@ -165,7 +178,7 @@ def call_judge_json(
                     {"role": "user", "content": user_prompt},
                 ],
                 temperature=0.2,
-                extra_body={"reasoning": {"effort": "low"}},
+                extra_body=extra_body,
                 timeout=120.0,
             )
             content = resp.choices[0].message.content or "{}"
@@ -235,7 +248,13 @@ def evaluate_report(report_path: str, judge_model: str) -> dict[str, Any]:
             ugen_counter.update(telemetry["unique_ugens"])
             arch_counter.update(telemetry["arch_constructs"])
 
-            is_timeout_stub = final_code.strip().startswith("// API Timeout:") or not final_code.strip()
+            stripped_code = final_code.strip()
+            is_timeout_stub = (
+                stripped_code.startswith("// API Timeout:")
+                or stripped_code.startswith("// API Error:")
+                or stripped_code.startswith("// Fallback stripped:")
+                or not stripped_code
+            )
             if is_timeout_stub:
                 print(f"  Round {r_idx:02d} [{mode.upper()}]: API timeout stub -> scored 0.0", flush=True)
                 scores = {d: 0.0 for d in DIMENSIONS}

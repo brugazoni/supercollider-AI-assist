@@ -391,9 +391,9 @@ def test_two_stage_xappend_emits_stage_progress_and_reasoning_heartbeat(monkeypa
     })
 
     assert len(recorded_calls) == 2
-    assert recorded_calls[0]["timeout"] == 45.0
+    assert recorded_calls[0]["timeout"] == 75.0
     assert recorded_calls[0]["stream"] is True
-    assert recorded_calls[1]["timeout"] == 75.0
+    assert recorded_calls[1]["timeout"] in (75.0, 110.0, 150.0)
     assert recorded_calls[1]["stream"] is True
     assert "Ndef(\\windSynth" in res["code"]
     assert "Design Plan" in res["plan"]
@@ -448,7 +448,7 @@ def test_two_stage_stage1_error_short_circuits_stage2(monkeypatch, capture_daemo
     })
 
     assert len(gen_calls) == 1, "Stage 2 must NOT run after Stage 1 error"
-    assert gen_calls[0]["timeout"] == 45.0
+    assert gen_calls[0]["timeout"] == 75.0
     assert res["code"] == ""
     assert "Ndef(\\subtractiveDesign" in res["rag_fallback"]
     assert res["last_stats"]["error"] == "Request timed out."

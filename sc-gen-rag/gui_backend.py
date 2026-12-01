@@ -2735,9 +2735,11 @@ def cmd_cross_append(data):
             composition_state=composition_state,
         )
 
-    # Validate, fix, and normalize into a single outer (...) block for automated evaluation
+    # Validate, fix, and normalize into a single outer (...) block for automated evaluation.
+    # Multiple Design synths now coexist independently in ScPerfMixer; only inject
+    # destructive pre-design cleanup if the caller explicitly requests it.
     had_previous_design = bool(
-        data.get("cleanup_previous_design", _design_ran_in_session.get(state_key, False))
+        data.get("cleanup_previous_design", False)
     ) if mode == "design" else False
     design_cleanup_applied = False
     validator_fixes = []
@@ -4481,12 +4483,16 @@ def cmd_start_dictation(data):
                 else:
                     _daemon_write_json({"type": "dictation_preview_clear"})
 
+            _saw_realtime_speech = [False]
+
             def on_realtime_update(text):
                 if _dictation_session_id != my_session:
                     return
                 if _muted_at_rec_start[0] or _dictation_drop_active_recording:
                     return
                 if text and text.strip():
+                    if not _sd.is_whisper_hallucination(text):
+                        _saw_realtime_speech[0] = True
                     _daemon_write_json({"type": "dictation_partial", "text": text})
 
             def on_transcription_start(*args, **kwargs):
@@ -4497,12 +4503,24 @@ def cmd_start_dictation(data):
                 if _muted_at_rec_start[0] or _dictation_drop_active_recording:
                     return True
                 feeder_ref = _dictation_mic_feeder
+                feeder_active_ms = None
                 if feeder_ref is not None and hasattr(feeder_ref, "consume_last_utterance_active_ms"):
-                    active_ms = feeder_ref.consume_last_utterance_active_ms()
-                    if active_ms is not None and active_ms < feeder_ref.MIN_VOICED_UTTERANCE_MS:
+                    feeder_active_ms = feeder_ref.consume_last_utterance_active_ms()
+                # Never drop an utterance if realtime Whisper already produced non-hallucination speech
+                if not _saw_realtime_speech[0]:
+                    audio_copy = args[0] if args else kwargs.get("audio_copy")
+                    buf_active_ms = _sd.measure_audio_active_ms(audio_copy) if audio_copy is not None else None
+                    candidates = [v for v in (buf_active_ms, feeder_active_ms) if v is not None]
+                    active_ms = max(candidates) if candidates else None
+                    min_ms = (
+                        feeder_ref.MIN_VOICED_UTTERANCE_MS
+                        if feeder_ref is not None and hasattr(feeder_ref, "MIN_VOICED_UTTERANCE_MS")
+                        else _sd.DenoisedMicFeeder.MIN_VOICED_UTTERANCE_MS
+                    )
+                    if active_ms is not None and active_ms < min_ms:
                         _daemon_write_json({
                             "type": "debug",
-                            "msg": f"Skipping Whisper transcription for brief transient ({active_ms:.0f} ms < {feeder_ref.MIN_VOICED_UTTERANCE_MS:.0f} ms)",
+                            "msg": f"Skipping Whisper transcription for brief transient ({active_ms:.0f} ms < {min_ms:.0f} ms)",
                         })
                         _daemon_write_json({"type": "dictation_preview_clear"})
                         return True
@@ -4514,6 +4532,7 @@ def cmd_start_dictation(data):
                 if not _dictation_muted:
                     _dictation_drop_active_recording = False
                 _muted_at_rec_start[0] = _dictation_muted
+                _saw_realtime_speech[0] = False
                 _daemon_write_json({"type": "debug", "msg": f"Recording started (VAD detected speech), muted={_muted_at_rec_start[0]}"})
 
             def on_rec_stop():
