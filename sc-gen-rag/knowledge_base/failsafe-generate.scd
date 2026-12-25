@@ -3466,3 +3466,308 @@ Pbindef(\bassiDopoVirgolaSeq,
 );
 Ndef(\bassiDopoVirgola)[1] = \set -> Pbindef(\bassiDopoVirgolaSeq);
 )
+
+
+// Source: session_2026-12-01_16-44-33
+// MODE: generate
+// THEME: "Trem das Onze" é um célebre samba composto pelo cantor paulistano Adoniran Barbosa em 1964, imortalizado pela interpretação bem-humorada e melancólica do co...
+(
+// Last train to Jacana: syncopated strings, wooden wheels and midnight mist.
+// Original gestures; existing instruments and the session clock stay untouched.
+
+Ndef(\jacanaNightStrings).fadeTime = 3;
+Ndef(\jacanaNightStrings, { |freq=220, cutoff=3200, amp=0.18, pan=0, atk=0.006, rel=0.42, t_trig=1|
+    var env, pick, drift, fundamental, harmonics, sig;
+    env = EnvGen.kr(Env.perc(atk.clip(0.001, 0.3), rel.clip(0.05, 3), 1, -5), t_trig, doneAction: 0);
+    pick = EnvGen.kr(Env.perc(0.001, 0.075), t_trig, doneAction: 0);
+    drift = LFNoise1.kr(0.35).range(0.998, 1.002);
+    fundamental = freq.clip(65, 2400) * drift;
+    harmonics = SinOsc.ar(
+        fundamental * [1, 2, 3.003, 4.01],
+        SinOsc.ar(fundamental * 2) * pick * 1.8
+    ) * [1, 0.48, 0.26, 0.12];
+    sig = Mix(harmonics) / 4.sqrt;
+    sig = sig + (HPF.ar(PinkNoise.ar(0.12), 1500) * pick);
+    sig = LPF.ar(HPF.ar(sig, 100), cutoff.clip(300, 12000));
+    sig = Pan2.ar(sig, pan.clip(-1, 1)) * env * amp;
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+Pbindef(\jacanaNightStringsSeq,
+    \dur, Pseq([0.75, 0.25, 0.5, 0.25, 0.75, 0.5, 0.5, 0.5], inf),
+    \freq, Pseq([220, 329.63, 392, 369.99, 293.66, 246.94, 329.63, 196], inf),
+    \cutoff, Pwhite(2200, 4600, inf),
+    \amp, Pseq([0.20, 0.16, 0.18, 0.17, 0.20, 0.16, 0.19, 0.17], inf),
+    \pan, Pwhite(-0.35, 0.35, inf),
+    \rel, Pseq([0.48, 0.22, 0.35, 0.19, 0.5, 0.28, 0.4, 0.32], inf),
+    \t_trig, 1
+);
+Ndef(\jacanaNightStrings)[1] = \set -> Pbindef(\jacanaNightStringsSeq);
+
+Ndef(\jacanaNightStrings)[10] = \filter -> { |in|
+    var sig;
+    sig = FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.65, 0.68, 0.55);
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+};
+Ndef(\jacanaNightStrings).set(\wet10, 0.22);
+
+Ndef(\cantareiraWheelSamba).fadeTime = 3;
+Ndef(\cantareiraWheelSamba, { |tone=850, amp=0.17, pan=0, rel=0.15, grit=0.45, t_trig=1|
+    var env, knockEnv, sway, rq, rattle, wood, heel, sig;
+    env = EnvGen.kr(Env.perc(0.002, rel.clip(0.04, 0.7), 1, -6), t_trig, doneAction: 0);
+    knockEnv = EnvGen.kr(Env.perc(0.001, 0.035), t_trig, doneAction: 0);
+    sway = LFNoise1.kr(0.7).range(0.92, 1.08);
+    rq = 0.32;
+    rattle = BPF.ar(
+        WhiteNoise.ar,
+        (tone * 5 * sway).clip(1000, 11000),
+        rq
+    ) * (1 / rq.sqrt).clip(1, 6);
+    wood = SinOsc.ar(tone.clip(180, 1800) * (1 + (knockEnv * 0.35)));
+    heel = SinOsc.ar(92 + (knockEnv * 45)) * 0.45;
+    sig = (wood * 0.65) + (rattle * grit.clip(0, 1)) + heel;
+    sig = HPF.ar(sig / 3.sqrt, 65);
+    sig = Pan2.ar(sig, pan.clip(-1, 1)) * env * amp;
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+Pbindef(\cantareiraWheelSambaSeq,
+    \dur, Pseq([0.5, 0.25, 0.25, 0.5, 0.5, 0.25, 0.25, 0.5, 0.5, 0.5], inf),
+    \tone, Pseq([420, 1150, 780, 520, 980, 1250, 650, 450, 1080, 720], inf),
+    \amp, Pseq([0.21, 0.16, 0.17, 0.19, 0.17, 0.16, 0.18, 0.21, 0.16, 0.18], inf),
+    \pan, Pseq([-0.25, 0.4, -0.4, 0.2, -0.15, 0.45, -0.35, 0.15, 0.35, -0.2], inf),
+    \rel, Pseq([0.16, 0.08, 0.1, 0.14, 0.09, 0.07, 0.12, 0.18, 0.09, 0.12], inf),
+    \t_trig, 1
+);
+Ndef(\cantareiraWheelSamba)[1] = \set -> Pbindef(\cantareiraWheelSambaSeq);
+
+Ndef(\cantareiraWheelSamba)[10] = \filter -> { |in|
+    var sig;
+    sig = FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.5, 0.5, 0.7);
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+};
+Ndef(\cantareiraWheelSamba).set(\wet10, 0.12);
+)
+
+
+// Source: session_2026-12-01_16-45-14
+// MODE: generate
+// THEME: em são luís do maranhão / a cidade de pedra e telha de bica / onde o mar bate nos muros escuros da praia grande / e o cheiro de maresia entra pelas frestas d...
+(
+// Praia Grande: salt air through shutters, waves against dark stone.
+// New layers leave the existing samba and strings untouched.
+Ndef(\praiaGrandeMaresia).fadeTime = 5;
+Ndef(\praiaGrandeMaresia, { |cutoff=950, amp=0.18, pan=0, atk=1.8, rel=5.5, t_trig=1|
+    var env, tide, foam, stone, sig;
+    env = EnvGen.kr(Env.perc(atk, rel, 1, -2), t_trig, doneAction: 0);
+    tide = LFNoise1.kr(0.13).range(0.7, 1.25);
+    foam = LPF.ar(PinkNoise.ar, (cutoff * tide).clip(120, 6000));
+    stone = BPF.ar(BrownNoise.ar, [145, 219], 0.32).sum;
+    stone = stone / 2.sqrt * (1 / 0.32.sqrt).clip(1, 6);
+    sig = (foam + (stone * 0.45)) / 2.sqrt;
+    sig = [
+        sig,
+        DelayC.ar(sig, 0.09, SinOsc.kr(0.071).range(0.018, 0.055))
+    ];
+    sig = if(sig.isKindOf(Collection)) { Balance2.ar(sig[0], sig[1], pan) } { Pan2.ar(sig, pan) } * env * amp;
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+Pbindef(\praiaGrandeMaresiaSeq,
+    \dur, Pseq([6, 8, 5, 9], inf),
+    \cutoff, Pseq([950, 650, 1200, 780], inf),
+    \amp, 0.18,
+    \pan, Pwhite(-0.35, 0.35, inf),
+    \rel, Pwhite(5.0, 7.5, inf),
+    \t_trig, 1
+);
+Ndef(\praiaGrandeMaresia)[1] = \set -> Pbindef(\praiaGrandeMaresiaSeq);
+Ndef(\praiaGrandeMaresia)[10] = \filter -> { |in|
+    var sig;
+    sig = FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1, 0.72, 0.58);
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+};
+Ndef(\praiaGrandeMaresia).set(\wet10, 0.18);
+
+// Six bronze strokes in the purple sunset; long silence over the masts.
+Ndef(\matrizPoenteBronze).fadeTime = 4;
+Ndef(\matrizPoenteBronze, { |freq=220, amp=0.18, pan=0.15, atk=0.008, rel=4.8, t_trig=1|
+    var env, drift, partials, shimmer, sig;
+    env = EnvGen.kr(Env.perc(atk, rel, 1, -5), t_trig, doneAction: 0);
+    drift = LFNoise1.kr(0.19).range(0.998, 1.002);
+    partials = SinOsc.ar(
+        freq * [1, 2.01, 2.74, 4.07, 5.43] * drift,
+        0,
+        [1, 0.55, 0.32, 0.18, 0.09]
+    );
+    sig = partials.sum / 5.sqrt;
+    shimmer = SinOsc.ar(freq * 6.81, 0, 0.12)
+        * EnvGen.kr(Env.perc(0.002, 0.24), t_trig, doneAction: 0);
+    sig = LPF.ar(sig + shimmer, 6500);
+    sig = Pan2.ar(sig, pan + SinOsc.kr(0.08).range(-0.08, 0.08));
+    sig = sig * env * amp;
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+Pbindef(\matrizPoenteBronzeSeq,
+    \dur, Pseq([1.5, 1.5, 1.5, 1.5, 1.5, 24], inf),
+    \freq, Pseq([220, 220, 220, 220, 220, 220], inf),
+    \amp, Pseq([0.18, 0.17, 0.18, 0.16, 0.17, 0.18], inf),
+    \pan, Pwhite(0.05, 0.25, inf),
+    \rel, 4.8,
+    \t_trig, 1
+);
+Ndef(\matrizPoenteBronze)[1] = \set -> Pbindef(\matrizPoenteBronzeSeq);
+Ndef(\matrizPoenteBronze)[10] = \filter -> { |in|
+    var sig;
+    sig = FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1, 0.86, 0.38);
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+};
+Ndef(\matrizPoenteBronze).set(\wet10, 0.32);
+)
+
+
+// Source: session_2026-12-02_07-33-39
+// MODE: generate
+// THEME: As ondas estacionárias também podem ser longitudinais. Elas surgem quando duas ondas sonoras de mesma frequência e mesma amplitude de variação de pressão se ...
+(
+// Equal counter-propagating pressure waves: nodes, antinodes, and slow spatial drift.
+// Adds a quiet resonant layer without changing the existing instruments or clock.
+Ndef(\longitudinalPressure).fadeTime = 4;
+
+Ndef(\longitudinalPressure, { |freq=147, position=0.18, drift=0.035, amp=0.18, pan=0, atk=0.7, rel=5.5, t_trig=1|
+	var env, spatial, breathing, forward, backward, harmonic, sig;
+	env = EnvGen.kr(Env.perc(atk, rel, 1, -3), t_trig, doneAction: 0);
+	breathing = SinOsc.kr(0.043).range(0.998, 1.002);
+	spatial = (position + LFNoise1.kr(0.13).range(0 - drift, drift) + [0, 0.09]) * pi;
+
+	// Both directions share exactly the same frequency and amplitude.
+	forward = SinOsc.ar(freq * breathing, spatial);
+	backward = SinOsc.ar(freq * breathing, 0 - spatial);
+	harmonic = SinOsc.ar(freq * breathing * 2, spatial * 2)
+		+ SinOsc.ar(freq * breathing * 2, 0 - (spatial * 2));
+
+	sig = (forward + backward + (harmonic * 0.28)) / 4.sqrt;
+	sig = LPF.ar(sig, 2400);
+	sig = if(sig.isKindOf(Collection)) { Balance2.ar(sig[0], sig[1], pan.clip(-1, 1)) } { Pan2.ar(sig, pan.clip(-1, 1)) } * env * amp;
+	Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+Pbindef(\longitudinalPressureSeq,
+	\dur, Pseq([4, 6, 3, 5], inf),
+	\freq, Pseq([147, 196, 147, 98, 196, 147], inf),
+	\position, Pseq([0.18, 0.39, 0.08, 0.46, 0.27, 0.12], inf),
+	\t_trig, 1
+);
+Ndef(\longitudinalPressure)[1] = \set -> Pbindef(\longitudinalPressureSeq);
+
+Ndef(\longitudinalPressure)[10] = \filter -> { |in|
+	var sig;
+	sig = FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.65, 0.84, 0.55);
+	Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+};
+Ndef(\longitudinalPressure).set(\wet10, 0.28);
+)
+
+
+// Source: session_2026-12-03_07-43-37
+// MODE: generate
+// THEME: Improviso na leitura de um jornal universitário.
+(
+// Leitura improvisada: silabas nas manchetes, papel nas entrelinhas.
+// Nova camada; as vozes existentes continuam intactas.
+Ndef(\jornalEntrelinhas).fadeTime = 3;
+Ndef(\jornalEntrelinhas, { |freq=330, cutoff=2400, amp=0.18, pan=0, rel=0.35, rustle=0.4, t_trig=1|
+    var env, drift, voice, paper, sig;
+    env = EnvGen.kr(Env.perc(0.006, rel, 1, -4), t_trig, doneAction: 0);
+    drift = LFNoise1.kr(0.7).range(0.994, 1.006);
+
+    // Uma voz sem palavras: vogais curtas, hesitacoes e acentos.
+    voice = (
+        Formant.ar(
+            freq * drift,
+            cutoff.clip(600, 6000) * LFNoise1.kr(1.3).range(0.75, 1.15),
+            700
+        )
+        + (SinOsc.ar(freq * drift, SinOsc.ar(freq * 2.01) * 0.7) * 0.45)
+    ) / 2.sqrt;
+    voice = LPF.ar(voice, cutoff.clip(600, 8000));
+
+    // Friccao de folhas e pequenas rajadas de tinta.
+    paper = BPF.ar(
+        WhiteNoise.ar,
+        (cutoff * 1.4 * LFNoise1.kr(2).range(0.8, 1.2)).clip(700, 10000),
+        0.35
+    ) * (1 / 0.35.sqrt).clip(1, 6);
+    paper = paper * LFNoise2.kr(17).range(0.25, 1);
+
+    sig = ((voice * (1 - rustle.clip(0, 1))) + (paper * rustle.clip(0, 1))) / 2.sqrt;
+    sig = Pan2.ar(sig, (pan + SinOsc.kr(0.13).range(-0.08, 0.08)).clip(-1, 1));
+    sig = sig * env * amp;
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+Pbindef(\jornalEntrelinhasSeq,
+    \dur, Pseq([0.125, 0.125, 0.25, 0.5, 1.5, 0.25, 0.375, 2], inf),
+    \freq, Pseq([330, 392, 349.23, 493.88, 293.66, 440, 392, 261.63], inf),
+    \cutoff, Pwhite(1600, 3800, inf),
+    \pan, Pwhite(-0.55, 0.55, inf),
+    \rel, Pseq([0.12, 0.18, 0.28, 0.6, 0.9, 0.15, 0.4, 0.75], inf),
+    \t_trig, 1
+);
+Ndef(\jornalEntrelinhas)[1] = \set -> Pbindef(\jornalEntrelinhasSeq);
+
+Ndef(\jornalEntrelinhas)[10] = \filter -> { |in|
+    var sig;
+    sig = FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 0.32, 0.65, 0.6);
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+};
+Ndef(\jornalEntrelinhas).set(\wet10, 0.16);
+)
+
+
+// Source: session_2026-12-03_18-59-02
+// MODE: generate
+// THEME: Uma sucessão de acordes em quarta-justas não se enquadra na constituição intervalar de nenhuma escala.
+(
+// Quartas puras empilhadas: blocos suspensos, sem cadencia tonal.
+// As fundamentais percorrem centros cromaticos; cada acorde preserva 4:3.
+Ndef(\quartasSemMargem).fadeTime = 4;
+
+Ndef(\quartasSemMargem, { |freq=164.81, cutoff=2400, amp=0.18, pan=0, atk=0.22, rel=3.8, t_trig=1|
+    var env, ratios, voices, breath, sig;
+    env = EnvGen.kr(
+        Env.perc(atk.clip(0.01, 3), rel.clip(0.1, 12), 1, -3),
+        t_trig,
+        doneAction: 0
+    );
+    ratios = [1, 4/3, 16/9, 64/27];
+    breath = LFNoise1.kr([0.11, 0.14, 0.09, 0.17]).range(0.76, 1);
+    voices = (
+        SinOsc.ar(freq * ratios)
+        + (LFTri.ar(freq * ratios, 0) * 0.22)
+        + (SinOsc.ar(freq * ratios * 2) * 0.12 * breath)
+    ) / 1.34;
+    sig = Splay.ar(voices * breath, 0.8, 1 / 4.sqrt, 0, false);
+    sig = LPF.ar(sig, (cutoff * LFNoise1.kr(0.13).range(0.85, 1.1)).clip(200, 12000));
+    sig = HPF.ar(sig, 85);
+    sig = if(sig.isKindOf(Collection)) { Balance2.ar(sig[0], sig[1], pan.clip(-1, 1)) } { Pan2.ar(sig, pan.clip(-1, 1)) } * env * amp;
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+Pbindef(\quartasSemMargemSeq,
+    \dur, Pseq([3, 2.5, 4, 3.5, 2, 5], inf),
+    \freq, Pseq([164.81, 155.56, 185, 138.59, 174.61, 146.83, 196, 130.81], inf),
+    \cutoff, Pseq([2400, 1700, 3100, 1900, 2700, 1400], inf),
+    \pan, Pseq([-0.3, 0.25, -0.12, 0.35, 0, -0.2], inf),
+    \t_trig, 1
+);
+Ndef(\quartasSemMargem)[1] = \set -> Pbindef(\quartasSemMargemSeq);
+
+Ndef(\quartasSemMargem)[10] = \filter -> { |in|
+    var sig;
+    sig = FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1, 0.79, 0.48);
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+};
+Ndef(\quartasSemMargem).set(\wet10, 0.28);
+)

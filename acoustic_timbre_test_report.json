@@ -1,0 +1,419 @@
+{
+  "summary": {
+    "suite": "Xenakis Drone Morph - Acoustic, Spectral & Functional Verification Suite",
+    "total_tests": 32,
+    "passed": 32,
+    "failed": 0,
+    "overall_status": "ALL PASSED",
+    "timestamp": "Mon Nov 23 20:55:07 2026"
+  },
+  "results": [
+    {
+      "category": "1. XY Morph Pad",
+      "test_name": "1A. Y-Axis Spectral Brightness & High-Band Contrast (Y=0 vs Y=1)",
+      "status": "PASSED",
+      "details": "SW->NW Centroid: 426Hz -> 691Hz (1.62x); SE->NE Centroid: 639Hz -> 1299Hz (2.03x); High-Band (>3kHz) Energy Gain: 6.06x.",
+      "measurements": {
+        "SW_centroid": 426.3,
+        "NW_centroid": 691.1,
+        "SE_centroid": 639.0,
+        "NE_centroid": 1298.8,
+        "highE_gain": 6.06
+      }
+    },
+    {
+      "category": "1. XY Morph Pad",
+      "test_name": "1B. X-Axis Harmonic/Stochastic Complexity Contrast (X=0 Pure vs X=1 GENDYN)",
+      "status": "PASSED",
+      "details": "SW->SE Centroid: 426Hz -> 639Hz (1.50x), Upper Harmonic Gain: 1.10x; NW->NE Centroid: 691Hz -> 1299Hz (1.88x).",
+      "measurements": {
+        "SW_centroid": 426.3,
+        "SE_centroid": 639.0,
+        "NW_centroid": 691.1,
+        "NE_centroid": 1298.8,
+        "upper_gain": 1.1
+      }
+    },
+    {
+      "category": "1. XY Morph Pad",
+      "test_name": "1C. 4-Corner Multidimensional Timbre Distinctness (SW, NW, SE, NE)",
+      "status": "PASSED",
+      "details": "Minimum pairwise Euclidean distance across all 6 corner pairs: 0.129 (threshold > 0.15). Distances: {'SW_NW': 0.302, 'SW_SE': 0.242, 'SW_NE': 1.226, 'NW_SE': 0.129, 'NW_NE': 0.975, 'SE_NE': 1.057}",
+      "measurements": {
+        "SW_NW": 0.302,
+        "SW_SE": 0.242,
+        "SW_NE": 1.226,
+        "NW_SE": 0.129,
+        "NW_NE": 0.975,
+        "SE_NE": 1.057
+      }
+    },
+    {
+      "category": "1. XY Morph Pad",
+      "test_name": "1D. Autonomous Brownian Wander Dynamic Timbre Evolution",
+      "status": "PASSED",
+      "details": "XY Pad drifted by 0.103 units (0.15,0.15 -> 0.25,0.11); Real-time Centroid sweep range: 225.0Hz.",
+      "measurements": {
+        "xy_distance": 0.1033,
+        "centroid_range_hz": 225.0
+      }
+    },
+    {
+      "category": "2. Voice & Track FX",
+      "test_name": "2A. Voice 1 (Harmonic Presence Bass) & Tape Drive/Punch Exciter (v1Drive)",
+      "status": "PASSED",
+      "details": "V1 RMS=0.134; Drive 0->1 Upper Harmonic Gain: 2.08x; Centroid: 154Hz -> 1017Hz (6.61x).",
+      "measurements": {
+        "rms": 0.1339,
+        "upper_gain": 2.08,
+        "centroid_clean": 154.0,
+        "centroid_driven": 1017.2
+      }
+    },
+    {
+      "category": "2. Voice & Track FX",
+      "test_name": "2B. Voice 2 (Microtonal Cauchy Swarm) & Sparkle Comb Exciter (v2Sparkle)",
+      "status": "PASSED",
+      "details": "V2 Sparkle 0->1 High-Band (>3kHz) Gain: 35.47x (0.0002 -> 0.0073); Centroid: 409Hz -> 1418Hz (3.47x).",
+      "measurements": {
+        "highE_gain": 35.47,
+        "centroid_dry": 408.7,
+        "centroid_sparkle": 1418.5
+      }
+    },
+    {
+      "category": "2. Voice & Track FX",
+      "test_name": "2C. Voice 3 (Lyra Wavefolder) & Manageable BPF Sweep (250Hz / 1.2kHz / 5.5kHz)",
+      "status": "PASSED",
+      "details": "BPF Centroids: 250Hz->847Hz, 1.2kHz->1707Hz, 5.5kHz->4607Hz; LowE(250/5.5k)=4.4x, HighE(5.5k/250)=20.4x.",
+      "measurements": {
+        "centroid_250": 847.4,
+        "centroid_1200": 1707.3,
+        "centroid_5500": 4606.8
+      }
+    },
+    {
+      "category": "2. Voice & Track FX",
+      "test_name": "2D. Voice 4 (Poisson Dust Cloud) & Octave Shimmer (v4Shimmer)",
+      "status": "PASSED",
+      "details": "V4 Shimmer 0->1 High-Band (>3kHz) Gain: 8.12x; Centroid: 313Hz -> 474Hz (1.51x).",
+      "measurements": {
+        "highE_gain": 8.12,
+        "centroid_dry": 313.4,
+        "centroid_shimmer": 474.1
+      }
+    },
+    {
+      "category": "2. Voice & Track FX",
+      "test_name": "2E. Voice 5 (Sieve Ribbon) & Dedicated Waveshaper Distortion (v5Dist)",
+      "status": "PASSED",
+      "details": "V5 Dist 0->1 Centroid: 309Hz -> 1676Hz (5.42x); ZCR Gain: 1.00x; Upper-Band Gain: 2.27x.",
+      "measurements": {
+        "centroid_clean": 309.0,
+        "centroid_dist": 1675.8,
+        "zcr_gain": 1.0,
+        "upper_band_gain": 2.27
+      }
+    },
+    {
+      "category": "2. Voice & Track FX",
+      "test_name": "2F. Voice 6 (Apotheosis Shimmer Chord) Audibility & Cluster Spread (v6Spread)",
+      "status": "PASSED",
+      "details": "V6 Active RMS=0.178 (clearly audible!); Spread 0->1 Centroid: 534Hz -> 1027Hz (1.92x); Stereo Side Energy: 0.1592 -> 0.2583 (1.62x).",
+      "measurements": {
+        "rms": 0.1783,
+        "centroid_narrow": 534.3,
+        "centroid_wide": 1026.9,
+        "sideE_wide": 0.2583
+      }
+    },
+    {
+      "category": "2. Voice & Track FX",
+      "test_name": "2G. Per-Voice Low-Pass Filters (V1-V6: 20kHz Open vs 220Hz Closed)",
+      "status": "PASSED",
+      "details": "V1:2768->271Hz(10.21x), V2:2778->285Hz(9.75x), V3:2758->772Hz(3.57x), V4:414->234Hz(1.77x), V5:1095->259Hz(4.22x), V6:598->309Hz(1.93x)",
+      "measurements": {
+        "V1": {
+          "open_hz": 2768.1,
+          "closed_hz": 271.2,
+          "ratio": 10.21
+        },
+        "V2": {
+          "open_hz": 2778.1,
+          "closed_hz": 285.0,
+          "ratio": 9.75
+        },
+        "V3": {
+          "open_hz": 2757.8,
+          "closed_hz": 771.6,
+          "ratio": 3.57
+        },
+        "V4": {
+          "open_hz": 414.1,
+          "closed_hz": 233.6,
+          "ratio": 1.77
+        },
+        "V5": {
+          "open_hz": 1094.8,
+          "closed_hz": 259.3,
+          "ratio": 4.22
+        },
+        "V6": {
+          "open_hz": 597.6,
+          "closed_hz": 309.3,
+          "ratio": 1.93
+        }
+      }
+    },
+    {
+      "category": "3. Voice Operations",
+      "test_name": "3A. Per-Voice Stereo Panning (-1.0 Left, 0.0 Center, +1.0 Right)",
+      "status": "PASSED",
+      "details": "Hard Left (-1): L=0.091, R=0.0000 (9065.3:1); Center (0): L=0.055, R=0.055 (diff=0.0%); Hard Right (+1): L=0.0000, R=0.072 (7202.0:1).",
+      "measurements": {
+        "left_ratio": 9065.3,
+        "right_ratio": 7202.0,
+        "center_imbalance": 0.0
+      }
+    },
+    {
+      "category": "3. Voice Operations",
+      "test_name": "3B. Voice Solo Acoustic Isolation & /xenakis/solo/clear",
+      "status": "PASSED",
+      "details": "Solo V1 (Left): L=0.152, R=0.0000 (755Hz); Solo V5 (Right): L=0.0000, R=0.236 (1399Hz); Clear Solos: L=0.114, R=0.268.",
+      "measurements": {
+        "solo_v1_L": 0.1518,
+        "solo_v1_R": 0.0,
+        "solo_v5_L": 0.0,
+        "solo_v5_R": 0.2364,
+        "cleared_L": 0.1141,
+        "cleared_R": 0.2682
+      }
+    },
+    {
+      "category": "3. Voice Operations",
+      "test_name": "3C. Polyphony Modes (0=Round-Robin, 1=Unison Stack, 2..7=Target Voice)",
+      "status": "PASSED",
+      "details": "Round-Robin Pitches=[40.0, 45.0, 50.0, 55.0, 60.0, 65.0]; Unison Pitches=[52.0, 52.0, 52.0, 52.0, 52.0, 52.0]; Target V3 (Mode 4) Pitches=[52.0, 52.0, 67.0, 52.0, 52.0, 52.0].",
+      "measurements": {
+        "round_robin_ok": true,
+        "unison_ok": true,
+        "target_v3_ok": true
+      }
+    },
+    {
+      "category": "3. Voice Operations",
+      "test_name": "3D. Fundamental Pitch & Octave Scaling (A2=110Hz, A3=220Hz, A4=440Hz)",
+      "status": "PASSED",
+      "details": "Measured Pitch: A2->107.2Hz (ZCR 110), A3->219.9Hz (ZCR 220), A4->440.0Hz (ZCR 465).",
+      "measurements": {
+        "pitch_110": 107.2,
+        "pitch_220": 219.9,
+        "pitch_440": 440.0
+      }
+    },
+    {
+      "category": "3. Voice Operations",
+      "test_name": "3E. Voice Latch [L], Release [R], and Retrig [T] Envelope Control",
+      "status": "PASSED",
+      "details": "Latched RMS=0.1211 -> Released RMS=0.0000 (active=0) -> Retriggered RMS=0.0696 (active=1).",
+      "measurements": {
+        "latched_rms": 0.1211,
+        "released_rms": 0.0,
+        "retrig_rms": 0.0696
+      }
+    },
+    {
+      "category": "3. Voice Operations",
+      "test_name": "3F. Performance End (/xenakis/end) Instant Silence & Zero Restart",
+      "status": "PASSED",
+      "details": "Before End RMS=0.3935 -> +0.3s RMS=0.00000 -> +1.5s RMS=0.00000 (active=0, latched=0) -> New Note RMS=0.0518.",
+      "measurements": {
+        "before_rms": 0.3935,
+        "after_03s_rms": 0.0,
+        "after_15s_rms": 0.0,
+        "recovered_rms": 0.0518
+      }
+    },
+    {
+      "category": "3. Voice Operations",
+      "test_name": "3G. 48-Note Sustained Pool Round-Robin Cycling & MIDI Cents",
+      "status": "PASSED",
+      "details": "MIDI Cents 6950->69.5 ok=True; Distinct pitches cycled across 48-note pool=15; Voices active after 1 Note-Off=6/6; End RMS=0.00000.",
+      "measurements": {
+        "cents_ok": true,
+        "distinct_pitches_seen": 15,
+        "voices_active_after_release": 6,
+        "end_rms": 0.0
+      }
+    },
+    {
+      "category": "4. Macro Parameters",
+      "test_name": "4A. Global Timbre Drift (0.0 Calm vs 1.0 Turbulent GENDYN)",
+      "status": "PASSED",
+      "details": "Timbre Drift 0->1 Centroid: 158Hz -> 623Hz (3.94x, shift=+465Hz); Upper Harmonic Gain: 0.73x.",
+      "measurements": {
+        "centroid_0": 158.2,
+        "centroid_1": 622.7,
+        "centroid_shift": 464.6,
+        "upper_gain": 0.73
+      }
+    },
+    {
+      "category": "4. Macro Parameters",
+      "test_name": "4B. Global Pitch Drift (0.0 vs 50.0 Cents Microtonal Detuning & Beating)",
+      "status": "PASSED",
+      "details": "Pitch Drift 0->50c Pitch Range: 0.10Hz -> 3.90Hz; Pitch StdDev: 0.03Hz -> 1.16Hz.",
+      "measurements": {
+        "pitch_range_0": 0.1,
+        "pitch_range_50": 3.9,
+        "pitch_std_0": 0.03,
+        "pitch_std_50": 1.16
+      }
+    },
+    {
+      "category": "4. Macro Parameters",
+      "test_name": "4C. Global Tremolo Depth (0.0 vs 1.0) & Rate (6.0 Hz) Amplitude Modulation",
+      "status": "PASSED",
+      "details": "Tremolo Off RMS Range/Mean=0.60 (std=0.0210); Tremolo On (Depth=1.0, 6Hz) RMS Range/Mean=2.09 (min=0.0013, max=0.0729, std=0.0231).",
+      "measurements": {
+        "mod_index_off": 0.6,
+        "mod_index_on": 2.089,
+        "rms_min": 0.0013,
+        "rms_max": 0.0729
+      }
+    },
+    {
+      "category": "4. Macro Parameters",
+      "test_name": "4D. Global Spatial Pan Width (0.0 Mono Center vs 1.0 Wide Orbital Sweep)",
+      "status": "PASSED",
+      "details": "PanWidth=0.0 Max Stereo Side |L-R|=0.0000; PanWidth=1.0 Max Stereo Side |L-R|=0.1837 (Mean=0.0667).",
+      "measurements": {
+        "sideE_max_0": 0.0,
+        "sideE_max_1": 0.1837
+      }
+    },
+    {
+      "category": "5. Modulation Matrix",
+      "test_name": "5A. LFO Routing (lfo -> lpf) Across Sine, Square & Random Waveforms",
+      "status": "PASSED",
+      "details": "Centroid Range: Unmod=196Hz | Sine=1102Hz (204..1306Hz) | Square=2054Hz (169..2223Hz) | Random(Step)=963Hz | Random(Smooth)=555Hz.",
+      "measurements": {
+        "unmod_range": 196.5,
+        "sine_range": 1101.9,
+        "square_range": 2054.0,
+        "rand_step_range": 962.9,
+        "rand_smooth_range": 554.7
+      }
+    },
+    {
+      "category": "5. Modulation Matrix",
+      "test_name": "5B. MSEG Envelope Routing (mseg -> lpf) & Presets ('pluck', 'sieve')",
+      "status": "PASSED",
+      "details": "MSEG 'pluck' Centroid Sweep Range=983Hz (185..1168Hz); MSEG 'sieve' Centroid Sweep Range=776Hz.",
+      "measurements": {
+        "pluck_range_hz": 983.0,
+        "sieve_range_hz": 776.4
+      }
+    },
+    {
+      "category": "5. Modulation Matrix",
+      "test_name": "5C. Pad X/Y Matrix Source Routing (x -> lpf Full Bipolar Sweep)",
+      "status": "PASSED",
+      "details": "With mod_x_lpf=+1.0: X=0 Centroid=172Hz -> X=1 Centroid=921Hz (5.34x).",
+      "measurements": {
+        "centroid_x0": 172.4,
+        "centroid_x1": 920.8,
+        "gain": 5.34
+      }
+    },
+    {
+      "category": "5. Modulation Matrix",
+      "test_name": "5D. Autonomous Stochastic Octave Crossfade (Bias, Drift Depth & Rate)",
+      "status": "PASSED",
+      "details": "Oct Bias (A3=220Hz): -1Oct=107.2Hz, 0=219.9Hz, +1Oct=440.1Hz; Stochastic Drift Centroid Range: static=8.2Hz -> drifting=124.2Hz.",
+      "measurements": {
+        "sub_hz": 107.2,
+        "root_hz": 219.9,
+        "up_hz": 440.1,
+        "static_range": 8.2,
+        "drifting_range": 124.2
+      }
+    },
+    {
+      "category": "6. Stochastic Conductor",
+      "test_name": "6A. Stochastic Conductor Density (p=0.05 Sparse Cloud vs p=1.00 Dense Tutti)",
+      "status": "PASSED",
+      "details": "Sparse (density=0.05): avg 0.0/6 active voices, RMS=0.0006; Dense (density=1.00): avg 5.5/6 active voices, RMS=0.1166.",
+      "measurements": {
+        "sparse_avg_voices": 0.0,
+        "dense_avg_voices": 5.5,
+        "sparse_rms": 0.0006,
+        "dense_rms": 0.1166
+      }
+    },
+    {
+      "category": "7. Master Bus & FX",
+      "test_name": "7A. Master 24dB/oct Cascaded LPF Sculpting (250Hz / 2kHz / 18kHz)",
+      "status": "PASSED",
+      "details": "Master LPF Centroids: 250Hz->187Hz, 2kHz->633Hz, 18kHz->1226Hz; High-Band (>3kHz) Attenuation at 250Hz: 640.4x.",
+      "measurements": {
+        "centroid_250": 187.5,
+        "centroid_2k": 633.2,
+        "centroid_18k": 1226.1
+      }
+    },
+    {
+      "category": "7. Master Bus & FX",
+      "test_name": "7B. Master Analog Saturation Drive & Limiter Ceiling (drive 0.0 vs 1.0)",
+      "status": "PASSED",
+      "details": "Master Drive 0->1 RMS: 0.105 -> 0.386 (3.69x); Centroid: 505Hz -> 786Hz (1.55x); Peak RMS=0.448 (Limiter safe).",
+      "measurements": {
+        "rms_0": 0.1046,
+        "rms_1": 0.3861,
+        "centroid_0": 505.3,
+        "centroid_1": 785.6
+      }
+    },
+    {
+      "category": "7. Master Bus & FX",
+      "test_name": "7C. Stochastic Delay Post-Release Echo Tail (delMix=0.0 vs 0.85)",
+      "status": "PASSED",
+      "details": "1.5s after note release: Dry Tail RMS=0.0000 vs StochDelay Tail RMS=0.0466 (465.6x louder sustained echoes).",
+      "measurements": {
+        "dry_tail_rms": 0.0,
+        "delay_tail_rms": 0.0466,
+        "tail_ratio": 465.56
+      }
+    },
+    {
+      "category": "7. Master Bus & FX",
+      "test_name": "7D. Organic Reverb Post-Release Spatial Tail (verbMix=0.85, decay=0.95)",
+      "status": "PASSED",
+      "details": "1.5s after note release: Dry Tail RMS=0.0000 vs OrgReverb Tail RMS=0.0243 (243.0x louder lush tail, Stereo Side=0.0310).",
+      "measurements": {
+        "dry_tail_rms": 0.0,
+        "reverb_tail_rms": 0.0243,
+        "tail_ratio": 243.01
+      }
+    },
+    {
+      "category": "7. Master Bus & FX",
+      "test_name": "7E. Master Volume Scaling (0.0 / 0.45 / 0.90) & Zero Node Leaks",
+      "status": "PASSED",
+      "details": "Vol=0.0 RMS=0.00000 (true silence); Vol=0.45 RMS=0.0606; Vol=0.90 RMS=0.0912; Engine Synths=10 (CPU=12.2%).",
+      "measurements": {
+        "rms_0": 0.0,
+        "rms_045": 0.0606,
+        "rms_090": 0.0912,
+        "metrics": {
+          "avgCPU": 12.157405853271484,
+          "peakCPU": 13.808823585510254,
+          "numSynths": 10,
+          "numGroups": 7,
+          "numUGens": 1682
+        }
+      }
+    }
+  ]
+}

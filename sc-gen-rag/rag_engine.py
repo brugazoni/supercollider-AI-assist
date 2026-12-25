@@ -1,6 +1,7 @@
 import os
 import glob
 import shutil
+import threading
 from langchain_community.document_loaders import TextLoader
 from langchain_chroma import Chroma
 from langchain_huggingface import HuggingFaceEmbeddings
@@ -8,15 +9,34 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
 import config
 
+_rag_init_lock = threading.Lock()
 _cached_embedding_func = None
 _cached_db = None
 
 
 def get_embedding_function():
+    """Load and cache the HuggingFace embedding model offline-first.
+
+    Tries `local_files_only=True` first so live concerts on slow or offline venue
+    networks never stall on HuggingFace Hub HTTP metadata checks. Falls back to
+    online download only if the model is not yet in the local cache.
+    """
     global _cached_embedding_func
-    if _cached_embedding_func is None:
-        _cached_embedding_func = HuggingFaceEmbeddings(model_name=config.EMBEDDING_MODEL)
-    return _cached_embedding_func
+    if _cached_embedding_func is not None:
+        return _cached_embedding_func
+    with _rag_init_lock:
+        if _cached_embedding_func is not None:
+            return _cached_embedding_func
+        try:
+            _cached_embedding_func = HuggingFaceEmbeddings(
+                model_name=config.EMBEDDING_MODEL,
+                model_kwargs={"local_files_only": True},
+            )
+            return _cached_embedding_func
+        except Exception:
+            # Model not cached locally yet — allow initial online download
+            _cached_embedding_func = HuggingFaceEmbeddings(model_name=config.EMBEDDING_MODEL)
+            return _cached_embedding_func
 
 def load_documents(folder_path, extension, source_label):
     """Load text files from a folder and tag them with a source label."""
@@ -258,13 +278,24 @@ def _expand_ptbr_acoustic_query(query_text: str) -> str:
     return f"{query_text} ({' '.join(uniq[:16])})"
 
 
+import threading
+
+_RAG_QUERY_LOCK = threading.Lock()
+
+
 def query_index(query_text, sources=None):
-    """Query the RAG index.
+    """Query the RAG index (thread-safe for parallel API lanes).
 
     Args:
         query_text: the search query.
         sources: kept for backward compatibility, ignored.
     """
+    with _RAG_QUERY_LOCK:
+        return _query_index_unlocked(query_text, sources=sources)
+
+
+def _query_index_unlocked(query_text, sources=None):
+    """Internal unlocked RAG query implementation."""
     global _cached_db
     # Auto-build if store doesn't exist
     if not os.path.exists(config.KNOWLEDGE_DB_PATH):

@@ -655,6 +655,42 @@ class RequestCancelledError(Exception):
     """Raised when an active LLM request is cancelled by the user."""
 
 
+_HTTP_POOL_LOCK = threading.Lock()
+_HTTP_POOL_CACHE = {}
+
+
+def _get_pooled_httpx_client(pool_key: str):
+    """Return a thread-safe persistent httpx.Client with TLS/HTTP2 keep-alive pooling.
+
+    Avoids paying a 200-600ms DNS + TCP + TLS handshake on every LLM generation call.
+    """
+    try:
+        import httpx
+    except Exception:
+        return None
+    with _HTTP_POOL_LOCK:
+        client = _HTTP_POOL_CACHE.get(pool_key)
+        if client is not None and not getattr(client, "is_closed", False):
+            return client
+        use_http2 = False
+        try:
+            import h2  # noqa: F401
+            use_http2 = True
+        except Exception:
+            use_http2 = False
+        client = httpx.Client(
+            http2=use_http2,
+            limits=httpx.Limits(
+                max_keepalive_connections=16,
+                max_connections=32,
+                keepalive_expiry=120.0,
+            ),
+            timeout=httpx.Timeout(120.0, connect=15.0),
+        )
+        _HTTP_POOL_CACHE[pool_key] = client
+        return client
+
+
 class LLMClient:
     def __init__(self, provider=None, model_name=None, cancel_event=None):
         global _ecologits_initialized
@@ -662,6 +698,8 @@ class LLMClient:
         self.provider = provider or config.CURRENT_LLM_PROVIDER
         self.model_name = model_name or config.CURRENT_MODEL_NAME
         self.cancel_event = cancel_event
+        self._active_stream = None
+        self._uses_shared_http_pool = False
 
         # Initialize EcoLogits with explicit provider list (once)
         if EcoLogits and not _ecologits_initialized:
@@ -683,18 +721,26 @@ class LLMClient:
                 raise ValueError("OpenAI API key missing. Configure it via the API Keys button.")
             if not OpenAI:
                 raise ValueError("The 'openai' python package is required. pip install openai")
-            self.openai_client = OpenAI(api_key=config.OPENAI_API_KEY)
+            pooled = _get_pooled_httpx_client("openai")
+            self._uses_shared_http_pool = pooled is not None
+            self.openai_client = OpenAI(
+                api_key=config.OPENAI_API_KEY,
+                http_client=pooled,
+            )
 
         elif self.provider == "openrouter":
             if not config.OPENROUTER_API_KEY:
                 raise ValueError("OpenRouter API key missing. Configure it via the API Keys button.")
             if not OpenAI:
                 raise ValueError("The 'openai' python package is required. pip install openai")
+            pooled = _get_pooled_httpx_client("openrouter")
+            self._uses_shared_http_pool = pooled is not None
             self.openai_client = OpenAI(
                 api_key=config.OPENROUTER_API_KEY,
                 base_url="https://openrouter.ai/api/v1",
                 timeout=120.0,
                 max_retries=0,
+                http_client=pooled,
                 default_headers={
                     "HTTP-Referer": "https://github.com/brugazoni/supercollider-AI-assist",
                     "X-Title": "SuperCollider AI Assist",
@@ -706,19 +752,33 @@ class LLMClient:
                 raise ValueError("Anthropic API key missing. Configure it via the API Keys button.")
             if not anthropic:
                 raise ValueError("The 'anthropic' python package is required. pip install anthropic")
-            self.anthropic_client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
+            pooled = _get_pooled_httpx_client("anthropic")
+            self._uses_shared_http_pool = pooled is not None
+            self.anthropic_client = anthropic.Anthropic(
+                api_key=config.ANTHROPIC_API_KEY,
+                http_client=pooled,
+            )
 
     def cancel(self):
-        """Abort any in-flight HTTP request for this client."""
+        """Abort any in-flight HTTP request for this client without tearing down shared TLS pools."""
         if self.cancel_event is not None:
             self.cancel_event.set()
-        for attr in ("openai_client", "gemini_client", "anthropic_client"):
-            sdk_client = getattr(self, attr, None)
-            if sdk_client is not None and hasattr(sdk_client, "close"):
+        active_stream = getattr(self, "_active_stream", None)
+        if active_stream is not None:
+            close_fn = getattr(active_stream, "close", None)
+            if callable(close_fn):
                 try:
-                    sdk_client.close()
+                    close_fn()
                 except Exception:
                     pass
+        if not getattr(self, "_uses_shared_http_pool", False):
+            for attr in ("openai_client", "gemini_client", "anthropic_client"):
+                sdk_client = getattr(self, attr, None)
+                if sdk_client is not None and hasattr(sdk_client, "close"):
+                    try:
+                        sdk_client.close()
+                    except Exception:
+                        pass
 
     @traceable(
         name="LLM_Generate",
@@ -795,8 +855,13 @@ class LLMClient:
         # Cost calculation: prefer verified OpenRouter API cost, otherwise fall back to config pricing
         clean_model = self.model_name.strip().lstrip("~").split(":", 1)[0]
         bare_model = clean_model.split("/")[-1] if "/" in clean_model else clean_model
-        if self.provider == "openrouter":
-            _ensure_openrouter_model_metadata(self.model_name)
+        if self.provider == "openrouter" and not _openrouter_models_fetched:
+            # Non-blocking background refresh so a 5s metadata HTTP fetch never delays returning code
+            threading.Thread(
+                target=_ensure_openrouter_model_metadata,
+                args=(self.model_name,),
+                daemon=True,
+            ).start()
 
         native_cost = or_info.get("native_cost")
         prompt_cost = or_info.get("prompt_cost")
@@ -1244,6 +1309,7 @@ class LLMClient:
             kwargs["stream_options"] = {"include_usage": True}
             stream_t0 = time.time()
             stream = self._create_openai_completion(kwargs)
+            self._active_stream = stream
 
             raw_parts = []
             last_chunk = None
@@ -1278,8 +1344,9 @@ class LLMClient:
                 except Exception:
                     pass
                 try:
-                    if hasattr(self, "openai_client") and self.openai_client is not None and hasattr(self.openai_client, "close"):
-                        self.openai_client.close()
+                    if not getattr(self, "_uses_shared_http_pool", False):
+                        if hasattr(self, "openai_client") and self.openai_client is not None and hasattr(self.openai_client, "close"):
+                            self.openai_client.close()
                 except Exception:
                     pass
 
@@ -1354,6 +1421,7 @@ class LLMClient:
                 raise
             finally:
                 watchdog_stop.set()
+                self._active_stream = None
                 close_fn = getattr(stream, "close", None)
                 if callable(close_fn):
                     try:

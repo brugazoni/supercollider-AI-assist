@@ -51,7 +51,7 @@ When the user asks to add reverb, delay, filtering, or distortion to one or all 
 - **Full conclusion**: Silence **EVERY** active layer listed in `=== CURRENT COMPOSITION STATE ===` in one `( ... )` block:
   - Stop all active `Pbindef`s (`.stop`) and `Tdef`s (`.stop; .clear`).
   - Call `.clear(6)` on all active `Ndef`s.
-  - If an `Active Design Synth` is listed, also free its `MIDIdef`s, release `~synthGroup.set(\gate, 0)`, and schedule a `fork { 6.wait; ... }` cleanup for `~synthGroup` and `~fxGroup`.
+  - If `Active Design Synth` is listed, free **EVERY** listed `MIDIdef` (`MIDIdef(\name).free`), release **EVERY** listed group (whether `~synthGroup` or namespaced `~ns[\synthGroup]`, e.g. `if(~ns[\synthGroup].notNil) { ~ns[\synthGroup].set(\gate, 0) }`), and schedule a `fork { 6.wait; ... }` cleanup that frees every listed Design group (`~ns[\synthGroup]`, `~ns[\fxGroup]`, etc.).
 
 ### 6. CROSS-CUTTING DIRECTIVE (Global Transformation)
 When the user asks to transform the mood, tempo, or space of the entire piece:
@@ -75,13 +75,18 @@ When the user asks to transform the mood, tempo, or space of the entire piece:
 
 ## LEARNED IMPROVEMENTS (AUTO-UPDATED)
 <!-- LEAN_IMPROVEMENTS_START -->
-- **GVerb Stereo Input**: Pass mono `Mix(in)` into `GVerb.ar(Mix(in), room, revtime)` so output stays 2-channel stereo instead of expanding to 4 channels.
 - **Array Args in Pbindef**: Wrap multi-element array args in double brackets `[[a, b]]` inside `Pbindef` so events do not multicast across multiple synths.
 - **Demand Rate Matching**: `Demand.kr` requires `.kr` triggers (`Impulse.kr` / `Dust.kr`); always wrap `Dseq` lists with `inf` repeats (`Dseq([...], inf)`).
 - **Nested Block Trap**: Close each nested SuperCollider parenthesized block with `);` before starting the next block.
 - **Unicode Lexing Trap**: Replace non-ASCII characters in SuperCollider code identifiers and source text with ASCII before interpreting.
 - **Malformed MIDI Guard**: Use `if(condition) { ... }` for initialization and assign the selected source with `~saladaFerment.device = ...`; don’t call `.if` on the config Event.
 - **Boolean Negation Typo**: Use `.not` instead of `.no` when negating a Boolean in SuperCollider.
+- **Double-Underscore Setter Trap**: Use `layout_(...)` or `layout = ...`; never call the nonexistent `layout__(...)` method.
+- **Unsupported Selector**: Check the receiver’s class and replace `addStretch` with a method that class actually supports.
+- **Unsupported Layout Method**: Replace `addLayout` with the supported `layout_(HLayout(...))` or `layout_(VLayout(...))` API for the target view.
+- **Unicode Identifier Trap**: Use ASCII-only characters in SuperCollider identifiers; replace accented letters with unaccented equivalents.
+- **Invalid View Conversion**: Call `.asView` only on GUI objects that implement it; use a valid `View` or `Window` as the receiver.
+- **Mono Filter Input**: Convert filter input to a two-channel array before indexing it for stereo processing.
 <!-- LEAN_IMPROVEMENTS_END -->
 
 ---

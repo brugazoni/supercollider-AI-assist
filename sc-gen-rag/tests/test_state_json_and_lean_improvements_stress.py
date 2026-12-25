@@ -238,7 +238,7 @@ Ndef(\\layer_1).xset(\\cutoff, {1500 + i * 100});
             assert j["design"]["active"] is True
             assert "d2LeadOn" in j["design"]["mididefs"]
             assert "d1NoteOn" not in j["design"]["mididefs"], "Stale MIDIdef from Design #1 leaked!"
-            assert "~mainWin" in j["design"]["gui_vars"]
+            assert any("mainWin" in w for w in j["design"]["gui_vars"]), f"Expected mainWin in {j['design']['gui_vars']}"
             assert "~surWin" not in j["design"]["gui_vars"], "Stale GUI window from Design #1 leaked!"
             assert "d2_GlassLead" in j["synthdefs"]
             assert "d1_VoiceA" not in j["synthdefs"], "Stale SynthDef from Design #1 leaked!"

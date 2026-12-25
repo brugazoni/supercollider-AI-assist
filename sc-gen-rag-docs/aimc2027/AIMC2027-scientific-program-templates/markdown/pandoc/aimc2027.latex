@@ -1,0 +1,113 @@
+% Pandoc LaTeX template for the Conference on AI Music Creativity (AIMC) 2027.
+% It wraps the official aimc2027.cls, so the PDF looks the same as a paper
+% written directly in LaTeX. Used by the Makefile / build.sh in this folder.
+% License: LaTeX Project Public License 1.3c
+\documentclass{aimc2027}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks = true,
+  urlcolor   = blue,
+  linkcolor  = black,
+  citecolor  = black,
+  pdftitle   = {$title-meta$},
+  pdfauthor  = {$author-meta$}
+}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{cleveref}
+\usepackage{calc}
+
+% --- things pandoc's LaTeX output expects -----------------------------------
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\makeatletter
+% images: never wider than the column (pandoc 3.1)
+\def\maxwidth{\ifdim\Gin@nat@width>\linewidth\linewidth\else\Gin@nat@width\fi}
+\def\maxheight{\ifdim\Gin@nat@height>\textheight\textheight\else\Gin@nat@height\fi}
+\setkeys{Gin}{width=\maxwidth,height=\maxheight,keepaspectratio}
+% images: same, for pandoc >= 3.2
+\@ifundefined{pandocbounded}{%
+  \newsavebox\pandoc@box
+  \newcommand*\pandocbounded[1]{%
+    \sbox\pandoc@box{#1}%
+    \Gscale@div\@tempa{\textheight}{\dimexpr\ht\pandoc@box+\dp\pandoc@box\relax}%
+    \Gscale@div\@tempb{\linewidth}{\wd\pandoc@box}%
+    \ifdim\@tempb\p@<\@tempa\p@\let\@tempa\@tempb\fi
+    \ifdim\@tempa\p@<\p@\scalebox{\@tempa}{\usebox\pandoc@box}%
+    \else\usebox{\pandoc@box}\fi}%
+}{}
+\def\fps@figure{ht} % same placement as the LaTeX template
+\makeatother
+$if(highlighting-macros)$
+$highlighting-macros$
+$endif$
+$if(verbatim-in-note)$
+\usepackage{fancyvrb}
+$endif$
+$if(strikeout)$
+\usepackage{soul}
+$endif$
+\setlength{\emergencystretch}{3em}
+\providecommand{\passthrough}[1]{#1}
+% pandoc wraps headings in \hypertarget{...}{...}; the \label already gives
+% the link target, and the wrapper would add extra space above headings
+\renewcommand{\hypertarget}[2]{#2}
+
+% references (APA style is set by aimc2027.cls)
+$for(bibliography)$
+\addbibresource{$bibliography$}
+$endfor$
+
+$for(header-includes)$
+$header-includes$
+$endfor$
+
+\hyphenation{%
+$for(hyphenation)$
+  $hyphenation$
+$endfor$
+}
+
+\title{$title$}
+
+\author{%
+$for(author)$
+  $author.name$$if(author.thanks)$\thanks{$author.thanks$}$endif$ \\
+$for(author.affiliation)$
+  $author.affiliation$ \\
+$endfor$
+$if(author.email)$
+  \texttt{$author.email$} \\
+$endif$
+$sep$  \And
+$endfor$
+}
+
+\begin{document}
+
+\twocolumn[%
+  \maketitle
+$if(abstract)$
+  \begin{abstract}
+  $abstract$
+  \end{abstract}%
+$endif$
+]
+
+\aimcnotice % conference notice in the header of the first page
+
+$body$
+
+$if(bibliography)$
+\printbibliography
+$endif$
+
+\end{document}

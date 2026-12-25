@@ -60,4 +60,10 @@ Strictly obey these high-signal SuperCollider (`sclang` / `scsynth`) rules. Ever
 - **No `.asMap` on Non-Bus Values**: Only call `.asMap` on a valid `Bus` object (control bus); never call `.asMap` on a `Float`, `Integer`, or `nil` (pass numeric values directly or guard with `if(b.isKindOf(Bus))`).
 - **Multi-Design Coexistence & Track FX**: Isolate each Design synth in its own unique `~<synthName> = (...)` dictionary with unique `MIDIdef` keys; NEVER call `Window.closeAll` or `MIDIdef.freeAll`. Expose `\out` on the terminal master SynthDef (stored under `\masterSynth` or `\masterFx`) so Performance Mixer Track FX intercept audio cleanly, and expose `~<synthName>[\openGui] = { ... };` so the Qt Window can be reopened if closed.
 - **Boolean Negation Typo**: Use `.not` instead of `.no` when negating a Boolean in SuperCollider.
+- **Double-Underscore Setter Trap**: Use `layout_(...)` or `layout = ...`; never call the nonexistent `layout__(...)` method.
+- **Unsupported Selector**: Check the receiver’s class and replace `addStretch` with a method that class actually supports.
+- **Unsupported Layout Method**: Replace `addLayout` with the supported `layout_(HLayout(...))` or `layout_(VLayout(...))` API for the target view.
+- **Unicode Identifier Trap**: Use ASCII-only characters in SuperCollider identifiers; replace accented letters with unaccented equivalents.
+- **Invalid View Conversion**: Call `.asView` only on GUI objects that implement it; use a valid `View` or `Window` as the receiver.
+- **Mono Filter Input**: Convert filter input to a two-channel array before indexing it for stereo processing.
 <!-- LEARNED_FIXES_END -->

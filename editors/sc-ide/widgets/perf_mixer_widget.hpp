@@ -416,11 +416,16 @@ signals:
     void multitrackSessionStopped(const QString& sessionDir);
     void designSynthCleared();
     void refreshMidiControllersRequested();
+    void openSequencerForSynth(const QString& trackId, const QString& label);
+    void performerVoiceStateChanged(bool enabled, float volumeDb, int inputChannel);
 
 public slots:
     void onXAppendEvaluated(const QString& mode, int promptIndex, const QString& code);
     void ensureMultitrackRecordingForXAppend();
     void setMidiSourcesList(const QList<QPair<QString, QString>>& items, const QString& selectedSpec = QString());
+    void setPerformerVoiceEnabled(bool enabled);
+    void setPerformerVoiceVolumeDb(float db);
+    void setPerformerVoiceInputChannel(int ch);
 
 private slots:
     void onScLangResponse(const QString& selector, const QString& data);
@@ -428,10 +433,13 @@ private slots:
     void onMeterDatagrams();
     void onMeterDecayTick();
     void onRecElapsedTick();
+    void onRecAckTimeout();
 
 private:
     void handleSyncPayload(const QString& yamlData);
     void handleTrackMidiRoutePayload(const QString& yamlData);
+    void handleVoiceStatePayload(const QString& yamlData);
+    void syncVoiceUi();
     void setTrackMidiSource(const QString& trackId, const QString& spec);
     void handleRecStatePayload(const QString& yamlData, bool isStopped);
     void updateRecUi();
@@ -459,15 +467,27 @@ private:
     bool mMixerEnabled = true;
     QString mSelectedTrackId;
 
+    // Persistent Performer Voice live audio track state
+    bool mVoiceEnabled = false;
+    float mVoiceVolumeDb = 0.0f;
+    int mVoiceInputChannel = 0;
+    QPushButton* mVoiceToggleBtn = nullptr;
+    QSlider* mVoiceVolSlider = nullptr;
+    QLabel* mVoiceDbLabel = nullptr;
+    QComboBox* mVoiceInCombo = nullptr;
+
     // Multitrack Recording state
     bool mRecActive = false;
     bool mRecStopPending = false;
     bool mRecBufferSaved = false;
     bool mPendingXAppendRec = false;
+    bool mRecScAcked = false;
+    int mRecAckRetries = 0;
     qint64 mRecStartedMs = 0;
     QString mRecSessionDir;
     QVector<PerfRecTrackInfo> mRecTracks;
     QTimer* mRecElapsedTimer = nullptr;
+    QTimer* mRecAckTimer = nullptr;
 
     QLabel* mCountLabel;
     QPushButton* mEnableBtn;

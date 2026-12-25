@@ -84,6 +84,15 @@ struct StepSeqMidiFxState {
     int echoPitchShift = 7;
 };
 
+struct StepSeqInstanceSummary {
+    QString label;
+    QString prefix;
+    bool playing = false;
+    float bpm = 120.0f;
+    int numSteps = 4;
+    int activeVoices = 0;
+};
+
 struct StepSeqState {
     bool designActive = false;
     QString designLabel;
@@ -234,6 +243,7 @@ signals:
 
 public slots:
     void onXAppendEvaluated(const QString& mode, int promptIndex, const QString& code);
+    void selectTargetDesignSynth(const QString& trackId, const QString& label);
     void selectMidiControllerFromOutside(const QString& spec);
     void onMultitrackSessionStarted(const QString& sessionDir, qint64 startedEpochMs);
     void onMultitrackSessionStopped(const QString& sessionDir);
@@ -253,6 +263,7 @@ private:
     void sendStepToLang(int idx, const StepSeqStepState& st);
     void sendLangRequest(const QString& cmd, const QString& data = QString());
     void refreshUiFromState();
+    void rebuildSynthTabs();
 
     ScProcess* mLang;
     ScServer* mServer;
@@ -260,8 +271,14 @@ private:
     int mOscPort = 0;
 
     StepSeqState mState;
+    QVector<StepSeqInstanceSummary> mInstances;
+    QHash<QString, int> mInstancePlayheads;
     int mCurrentPlayhead = -1;
     bool mUpdatingUi = false;
+
+    // Parallel Per-Synth Sequencer Tab Bar
+    QWidget* mSynthTabsWidget = nullptr;
+    QHBoxLayout* mSynthTabsLayout = nullptr;
 
     // Header Controls
     QLabel* mDesignBadgeLabel;

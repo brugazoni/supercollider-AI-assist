@@ -1,0 +1,509 @@
+{
+    "active_voices_at_end": 0,
+    "bound_midi": "Launchkey 61 (Launchkey 61) [uid, uid=3, 0 MIDIdef(s)]",
+    "bpm": 120,
+    "design_label": "orgaoVivoMasterFx",
+    "design_prefix": "DSN",
+    "events": [
+        {
+            "detail": "Multitrack timeline t0 anchored (E:/sc-multitrack-buffer/session_2026-12-04_16-49-10)",
+            "epoch_ms": 1796413750828,
+            "event_type": "session_started",
+            "offset_sec": 0.001,
+            "ts_iso": "2026-12-04T16:49:10.828"
+        },
+        {
+            "data": {
+                "code_chars": 11551,
+                "label": "operaDylanMasterFx",
+                "prefix": "DSN"
+            },
+            "detail": "Design X-Append evaluated: DSN operaDylanMasterFx (11551 chars)",
+            "epoch_ms": 1796413905629,
+            "event_type": "design_evaluated",
+            "offset_sec": 154.802,
+            "ts_iso": "2026-12-04T16:51:45.629"
+        },
+        {
+            "data": {
+                "code_chars": 11551,
+                "label": "operaDylanMasterFx",
+                "prefix": "D4"
+            },
+            "detail": "Design X-Append evaluated: D4 operaDylanMasterFx (11551 chars)",
+            "epoch_ms": 1796413905630,
+            "event_type": "design_evaluated",
+            "offset_sec": 154.803,
+            "ts_iso": "2026-12-04T16:51:45.630"
+        },
+        {
+            "data": {
+                "device": "Launchkey 61 (Launchkey 61)",
+                "mode": "uid",
+                "rebound_mididefs": 0,
+                "uid": "3"
+            },
+            "detail": "MIDI Controller bound: Launchkey 61 (Launchkey 61) [uid, uid=3, 0 MIDIdef(s)]",
+            "epoch_ms": 1796413905638,
+            "event_type": "design_midi_bound",
+            "offset_sec": 154.811,
+            "ts_iso": "2026-12-04T16:51:45.638"
+        },
+        {
+            "data": {
+                "cc_targets_count": 10,
+                "label": "operaDylanMasterFx",
+                "parallel_sequencers": 1,
+                "prefix": "DSN",
+                "zones_count": 2
+            },
+            "detail": "Bound to Design synth: operaDylanMasterFx (2 zones, 10 CC targets, 1 sequencer(s))",
+            "epoch_ms": 1796413905769,
+            "event_type": "design_detected",
+            "offset_sec": 154.942,
+            "ts_iso": "2026-12-04T16:51:45.769"
+        },
+        {
+            "data": {
+                "code_chars": 13239,
+                "label": "movimentoSorteMasterFx",
+                "prefix": "DSN"
+            },
+            "detail": "Design X-Append evaluated: DSN movimentoSorteMasterFx (13239 chars)",
+            "epoch_ms": 1796413920657,
+            "event_type": "design_evaluated",
+            "offset_sec": 169.83,
+            "ts_iso": "2026-12-04T16:52:00.657"
+        },
+        {
+            "data": {
+                "code_chars": 13239,
+                "label": "movimentoSorteMasterFx",
+                "prefix": "D5"
+            },
+            "detail": "Design X-Append evaluated: D5 movimentoSorteMasterFx (13239 chars)",
+            "epoch_ms": 1796413920658,
+            "event_type": "design_evaluated",
+            "offset_sec": 169.831,
+            "ts_iso": "2026-12-04T16:52:00.658"
+        },
+        {
+            "data": {
+                "device": "Launchkey 61 (Launchkey 61)",
+                "mode": "uid",
+                "rebound_mididefs": 3,
+                "uid": "3"
+            },
+            "detail": "MIDI Controller bound: Launchkey 61 (Launchkey 61) [uid, uid=3, 3 MIDIdef(s)]",
+            "epoch_ms": 1796413920661,
+            "event_type": "design_midi_bound",
+            "offset_sec": 169.834,
+            "ts_iso": "2026-12-04T16:52:00.661"
+        },
+        {
+            "data": {
+                "cc_targets_count": 10,
+                "label": "movimentoSorteMasterFx",
+                "parallel_sequencers": 1,
+                "prefix": "DSN",
+                "zones_count": 2
+            },
+            "detail": "Bound to Design synth: movimentoSorteMasterFx (2 zones, 10 CC targets, 1 sequencer(s))",
+            "epoch_ms": 1796413968111,
+            "event_type": "design_detected",
+            "offset_sec": 217.284,
+            "ts_iso": "2026-12-04T16:52:48.111"
+        },
+        {
+            "detail": "Design synth deactivated (movimentoSorteMasterFx)",
+            "epoch_ms": 1796413968467,
+            "event_type": "design_lost",
+            "offset_sec": 217.64,
+            "ts_iso": "2026-12-04T16:52:48.467"
+        },
+        {
+            "data": {
+                "code_chars": 13750,
+                "label": "nucleoAlturasMasterFx",
+                "prefix": "DSN"
+            },
+            "detail": "Design X-Append evaluated: DSN nucleoAlturasMasterFx (13750 chars)",
+            "epoch_ms": 1796414102136,
+            "event_type": "design_evaluated",
+            "offset_sec": 351.309,
+            "ts_iso": "2026-12-04T16:55:02.136"
+        },
+        {
+            "data": {
+                "code_chars": 13750,
+                "label": "nucleoAlturasMasterFx",
+                "prefix": "D12"
+            },
+            "detail": "Design X-Append evaluated: D12 nucleoAlturasMasterFx (13750 chars)",
+            "epoch_ms": 1796414102138,
+            "event_type": "design_evaluated",
+            "offset_sec": 351.311,
+            "ts_iso": "2026-12-04T16:55:02.138"
+        },
+        {
+            "data": {
+                "device": "Launchkey 61 (Launchkey 61)",
+                "mode": "uid",
+                "rebound_mididefs": 0,
+                "uid": "3"
+            },
+            "detail": "MIDI Controller bound: Launchkey 61 (Launchkey 61) [uid, uid=3, 0 MIDIdef(s)]",
+            "epoch_ms": 1796414102151,
+            "event_type": "design_midi_bound",
+            "offset_sec": 351.324,
+            "ts_iso": "2026-12-04T16:55:02.151"
+        },
+        {
+            "data": {
+                "cc_targets_count": 10,
+                "label": "nucleoAlturasMasterFx",
+                "parallel_sequencers": 1,
+                "prefix": "DSN",
+                "zones_count": 2
+            },
+            "detail": "Bound to Design synth: nucleoAlturasMasterFx (2 zones, 10 CC targets, 1 sequencer(s))",
+            "epoch_ms": 1796414102399,
+            "event_type": "design_detected",
+            "offset_sec": 351.572,
+            "ts_iso": "2026-12-04T16:55:02.399"
+        },
+        {
+            "detail": "Targeted Step Sequencer to Design synth 'nucleoAlturasMasterFx'",
+            "epoch_ms": 1796414130518,
+            "event_type": "step_seq_target",
+            "offset_sec": 379.691,
+            "ts_iso": "2026-12-04T16:55:30.518"
+        },
+        {
+            "data": {
+                "preset": "randomize"
+            },
+            "detail": "Randomized all step parameters",
+            "epoch_ms": 1796414135175,
+            "event_type": "step_seq_preset",
+            "offset_sec": 384.348,
+            "ts_iso": "2026-12-04T16:55:35.175"
+        },
+        {
+            "data": {
+                "bpm": 120,
+                "design_label": "nucleoAlturasMasterFx",
+                "div_idx": 2,
+                "num_steps": 10
+            },
+            "detail": "Started @ 120 BPM (nucleoAlturasMasterFx)",
+            "epoch_ms": 1796414137782,
+            "event_type": "step_seq_play",
+            "offset_sec": 386.955,
+            "ts_iso": "2026-12-04T16:55:37.782"
+        },
+        {
+            "data": {
+                "preset": "randomize"
+            },
+            "detail": "Randomized all step parameters",
+            "epoch_ms": 1796414143863,
+            "event_type": "step_seq_preset",
+            "offset_sec": 393.036,
+            "ts_iso": "2026-12-04T16:55:43.863"
+        },
+        {
+            "data": {
+                "preset": "randomize"
+            },
+            "detail": "Randomized all step parameters",
+            "epoch_ms": 1796414147223,
+            "event_type": "step_seq_preset",
+            "offset_sec": 396.396,
+            "ts_iso": "2026-12-04T16:55:47.223"
+        },
+        {
+            "data": {
+                "preset": "randomize"
+            },
+            "detail": "Randomized all step parameters",
+            "epoch_ms": 1796414149111,
+            "event_type": "step_seq_preset",
+            "offset_sec": 398.284,
+            "ts_iso": "2026-12-04T16:55:49.111"
+        },
+        {
+            "data": {
+                "preset": "randomize"
+            },
+            "detail": "Randomized all step parameters",
+            "epoch_ms": 1796414151239,
+            "event_type": "step_seq_preset",
+            "offset_sec": 400.412,
+            "ts_iso": "2026-12-04T16:55:51.239"
+        },
+        {
+            "data": {
+                "preset": "randomize"
+            },
+            "detail": "Randomized all step parameters",
+            "epoch_ms": 1796414152527,
+            "event_type": "step_seq_preset",
+            "offset_sec": 401.7,
+            "ts_iso": "2026-12-04T16:55:52.527"
+        },
+        {
+            "data": {
+                "preset": "randomize"
+            },
+            "detail": "Randomized all step parameters",
+            "epoch_ms": 1796414177936,
+            "event_type": "step_seq_preset",
+            "offset_sec": 427.109,
+            "ts_iso": "2026-12-04T16:56:17.936"
+        },
+        {
+            "data": {
+                "param": "voicing",
+                "slot": "chord",
+                "value": 5
+            },
+            "detail": "FX chord.voicing = 5.00",
+            "epoch_ms": 1796414188650,
+            "event_type": "step_seq_fx_change",
+            "offset_sec": 437.823,
+            "ts_iso": "2026-12-04T16:56:28.650"
+        },
+        {
+            "data": {
+                "param": "enabled",
+                "slot": "chord",
+                "value": 1
+            },
+            "detail": "FX chord.enabled = 1.00",
+            "epoch_ms": 1796414189720,
+            "event_type": "step_seq_fx_change",
+            "offset_sec": 438.893,
+            "ts_iso": "2026-12-04T16:56:29.720"
+        },
+        {
+            "data": {
+                "preset": "randomize"
+            },
+            "detail": "Randomized all step parameters",
+            "epoch_ms": 1796414193041,
+            "event_type": "step_seq_preset",
+            "offset_sec": 442.214,
+            "ts_iso": "2026-12-04T16:56:33.041"
+        },
+        {
+            "data": {
+                "preset": "randomize"
+            },
+            "detail": "Randomized all step parameters",
+            "epoch_ms": 1796414194721,
+            "event_type": "step_seq_preset",
+            "offset_sec": 443.894,
+            "ts_iso": "2026-12-04T16:56:34.721"
+        },
+        {
+            "data": {
+                "preset": "randomize"
+            },
+            "detail": "Randomized all step parameters",
+            "epoch_ms": 1796414202201,
+            "event_type": "step_seq_preset",
+            "offset_sec": 451.374,
+            "ts_iso": "2026-12-04T16:56:42.201"
+        },
+        {
+            "data": {
+                "code_chars": 12430,
+                "label": "percussaoAtonalMasterFx",
+                "prefix": "DSN"
+            },
+            "detail": "Design X-Append evaluated: DSN percussaoAtonalMasterFx (12430 chars)",
+            "epoch_ms": 1796414331477,
+            "event_type": "design_evaluated",
+            "offset_sec": 580.65,
+            "ts_iso": "2026-12-04T16:58:51.477"
+        },
+        {
+            "data": {
+                "code_chars": 12430,
+                "label": "percussaoAtonalMasterFx",
+                "prefix": "D21"
+            },
+            "detail": "Design X-Append evaluated: D21 percussaoAtonalMasterFx (12430 chars)",
+            "epoch_ms": 1796414331478,
+            "event_type": "design_evaluated",
+            "offset_sec": 580.651,
+            "ts_iso": "2026-12-04T16:58:51.478"
+        },
+        {
+            "data": {
+                "device": "Launchkey 61 (Launchkey 61)",
+                "mode": "uid",
+                "rebound_mididefs": 0,
+                "uid": "3"
+            },
+            "detail": "MIDI Controller bound: Launchkey 61 (Launchkey 61) [uid, uid=3, 0 MIDIdef(s)]",
+            "epoch_ms": 1796414331485,
+            "event_type": "design_midi_bound",
+            "offset_sec": 580.658,
+            "ts_iso": "2026-12-04T16:58:51.485"
+        },
+        {
+            "data": {
+                "bpm": 120,
+                "design_label": "nucleoAlturasMasterFx",
+                "div_idx": 0,
+                "num_steps": 11
+            },
+            "detail": "Stopped playback (All Notes Off)",
+            "epoch_ms": 1796414429970,
+            "event_type": "step_seq_stop",
+            "offset_sec": 679.143,
+            "ts_iso": "2026-12-04T17:00:29.970"
+        },
+        {
+            "data": {
+                "bpm": 120,
+                "design_label": "nucleoAlturasMasterFx",
+                "div_idx": 0,
+                "num_steps": 11
+            },
+            "detail": "Started @ 120 BPM (nucleoAlturasMasterFx)",
+            "epoch_ms": 1796414430778,
+            "event_type": "step_seq_play",
+            "offset_sec": 679.951,
+            "ts_iso": "2026-12-04T17:00:30.778"
+        },
+        {
+            "data": {
+                "bpm": 120,
+                "design_label": "nucleoAlturasMasterFx",
+                "div_idx": 0,
+                "num_steps": 11
+            },
+            "detail": "Stopped playback (All Notes Off)",
+            "epoch_ms": 1796414431396,
+            "event_type": "step_seq_stop",
+            "offset_sec": 680.569,
+            "ts_iso": "2026-12-04T17:00:31.396"
+        },
+        {
+            "detail": "Targeted Step Sequencer to Design synth 'percussaoAtonalMasterFx'",
+            "epoch_ms": 1796414431826,
+            "event_type": "step_seq_target",
+            "offset_sec": 680.999,
+            "ts_iso": "2026-12-04T17:00:31.826"
+        },
+        {
+            "data": {
+                "cc_targets_count": 10,
+                "label": "percussaoAtonalMasterFx",
+                "parallel_sequencers": 2,
+                "prefix": "DSN",
+                "zones_count": 2
+            },
+            "detail": "Bound to Design synth: percussaoAtonalMasterFx (2 zones, 10 CC targets, 2 sequencer(s))",
+            "epoch_ms": 1796414431829,
+            "event_type": "design_detected",
+            "offset_sec": 681.002,
+            "ts_iso": "2026-12-04T17:00:31.829"
+        },
+        {
+            "data": {
+                "bpm": 120,
+                "design_label": "percussaoAtonalMasterFx",
+                "div_idx": 2,
+                "num_steps": 4
+            },
+            "detail": "Started @ 120 BPM (percussaoAtonalMasterFx)",
+            "epoch_ms": 1796414432371,
+            "event_type": "step_seq_play",
+            "offset_sec": 681.544,
+            "ts_iso": "2026-12-04T17:00:32.371"
+        },
+        {
+            "data": {
+                "preset": "randomize"
+            },
+            "detail": "Randomized all step parameters",
+            "epoch_ms": 1796414434834,
+            "event_type": "step_seq_preset",
+            "offset_sec": 684.007,
+            "ts_iso": "2026-12-04T17:00:34.834"
+        },
+        {
+            "detail": "Design synth deactivated (percussaoAtonalMasterFx)",
+            "epoch_ms": 1796414652093,
+            "event_type": "design_lost",
+            "offset_sec": 901.266,
+            "ts_iso": "2026-12-04T17:04:12.093"
+        },
+        {
+            "data": {
+                "code_chars": 10240,
+                "label": "orgaoVivoMasterFx",
+                "prefix": "DSN"
+            },
+            "detail": "Design X-Append evaluated: DSN orgaoVivoMasterFx (10240 chars)",
+            "epoch_ms": 1796414774030,
+            "event_type": "design_evaluated",
+            "offset_sec": 1023.203,
+            "ts_iso": "2026-12-04T17:06:14.030"
+        },
+        {
+            "data": {
+                "code_chars": 10240,
+                "label": "orgaoVivoMasterFx",
+                "prefix": "D31"
+            },
+            "detail": "Design X-Append evaluated: D31 orgaoVivoMasterFx (10240 chars)",
+            "epoch_ms": 1796414774031,
+            "event_type": "design_evaluated",
+            "offset_sec": 1023.204,
+            "ts_iso": "2026-12-04T17:06:14.031"
+        },
+        {
+            "data": {
+                "device": "Launchkey 61 (Launchkey 61)",
+                "mode": "uid",
+                "rebound_mididefs": 0,
+                "uid": "3"
+            },
+            "detail": "MIDI Controller bound: Launchkey 61 (Launchkey 61) [uid, uid=3, 0 MIDIdef(s)]",
+            "epoch_ms": 1796414774037,
+            "event_type": "design_midi_bound",
+            "offset_sec": 1023.21,
+            "ts_iso": "2026-12-04T17:06:14.037"
+        },
+        {
+            "data": {
+                "cc_targets_count": 10,
+                "label": "orgaoVivoMasterFx",
+                "parallel_sequencers": 1,
+                "prefix": "DSN",
+                "zones_count": 2
+            },
+            "detail": "Bound to Design synth: orgaoVivoMasterFx (2 zones, 10 CC targets, 1 sequencer(s))",
+            "epoch_ms": 1796414774249,
+            "event_type": "design_detected",
+            "offset_sec": 1023.422,
+            "ts_iso": "2026-12-04T17:06:14.249"
+        },
+        {
+            "detail": "Multitrack session finalized (notes=5584, cc=2040)",
+            "epoch_ms": 1796414913955,
+            "event_type": "session_stopped",
+            "offset_sec": 1163.128,
+            "ts_iso": "2026-12-04T17:08:33.955"
+        }
+    ],
+    "exported_at": "2026-12-04T17:08:35",
+    "num_steps": 4,
+    "total_cc_emitted": 2040,
+    "total_notes_emitted": 5584
+}

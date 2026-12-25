@@ -58,4 +58,10 @@ Strictly obey these high-signal SuperCollider (`sclang` / `scsynth`) rules. Ever
 - **Malformed MIDI Guard**: Use `if(condition) { ... }` for initialization and assign the selected source with `~saladaFerment.device = ...`; don’t call `.if` on the config Event.
 - **Duplicate NamedControl Defaults**: Ensure each SynthDef control name has only one default value; avoid redeclaring the same control with conflicting defaults.
 - **Boolean Negation Typo**: Use `.not` instead of `.no` when negating a Boolean in SuperCollider.
+- **Double-Underscore Setter Trap**: Use `layout_(...)` or `layout = ...`; never call the nonexistent `layout__(...)` method.
+- **Unsupported Selector**: Check the receiver’s class and replace `addStretch` with a method that class actually supports.
+- **Unsupported Layout Method**: Replace `addLayout` with the supported `layout_(HLayout(...))` or `layout_(VLayout(...))` API for the target view.
+- **Unicode Identifier Trap**: Use ASCII-only characters in SuperCollider identifiers; replace accented letters with unaccented equivalents.
+- **Invalid View Conversion**: Call `.asView` only on GUI objects that implement it; use a valid `View` or `Window` as the receiver.
+- **Mono Filter Input**: Convert filter input to a two-channel array before indexing it for stereo processing.
 <!-- LEARNED_FIXES_END -->

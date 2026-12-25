@@ -11395,3 +11395,3920 @@ s.waitForBoot({
     ~cc[\openGui].value;
 });
 )
+
+
+// Source: session_2026-12-01_16-39-04
+// MODE: design
+// THEME: Meu bem, desde que você partiu para aquela temporada fora, até o silêncio da casa ganhou outro peso. Guardo no bolso do casaco o bilhete que você deixou em c...
+(
+~bilheteNoBolso = Event.new;
+~bilheteNoBolso[\cc] = (
+    vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
+    vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
+    fxMix: 91, fxDecay: 92
+);
+MIDIClient.init;
+~bilheteInDevice = nil;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
+    ~bilheteUid = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        if(MIDIClient.initialized.not) { MIDIClient.init(verbose: false) };
+~bilheteInDevice = if(~scPreferredMidiUid.notNil) {
+    MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid }
+} ?? {
+    if(~scPreferredMidiLabel.notNil and: { ~scPreferredMidiLabel.asString.size > 0 }) {
+        var pref = ~scPreferredMidiLabel.asString.toLower;
+        MIDIClient.sources.detect { |src|
+            (src.device.asString ++ " " ++ src.name.asString).toLower.contains(pref)
+        }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("loopmidi")
+    }
+} ?? {
+    // Fallback 1: Arturia BeatStep Pro (skip secondary MIDIIN2 sysex port)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("beatstep") and: { label.contains("midiin2").not } and: { label.contains("midiin 2").not }
+    }
+} ?? {
+    // Fallback 2: Any real external/hardware MIDI device (skip virtual/bridge/system ports)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("bmt").not
+            and: { label.contains("bome").not }
+            and: { label.contains("midiin2").not }
+            and: { label.contains("midiin 2").not }
+            and: { label.contains("microsoft gs").not }
+            and: { label.contains("wavetable").not }
+            and: { label.contains("midi through").not }
+            and: { label.contains("iac ").not }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        (src.device.asString ++ " " ++ src.name.asString).toLower.contains("midiin2").not
+    }
+} ?? {
+    MIDIClient.sources.first
+};
+    };
+    if(~bilheteInDevice.isNil and: { ~scPreferredMidiLabel.notNil }) {
+        ~bilheteInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(~bilheteInDevice.isNil) {
+        ~bilheteInDevice = MIDIClient.sources.detect { |src|
+            var d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not and: { d.contains("microsoft").not } and: { d.contains("wavetable").not }
+        };
+    };
+    if(~bilheteInDevice.isNil) {
+        ~bilheteInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(~bilheteInDevice.isNil and: { MIDIClient.sources.notEmpty }) {
+        ~bilheteInDevice = MIDIClient.sources.first;
+    };
+    if(~bilheteInDevice.notNil) {
+        try { MIDIIn.connect(0, ~bilheteInDevice); } { MIDIIn.connectAll; };
+        ~bilheteUid = ~bilheteInDevice.uid;
+    } {
+        MIDIIn.connectAll;
+        ~bilheteUid = nil;
+    };
+};
+
+s.waitForBoot({
+    ~bilheteNoBolso[\ccVals] = (
+        vol1: 0.35, lpf1: 3500, hpf1: 60, pan1: 0.0, min1: 24, max1: 84,
+        vol2: 0.30, lpf2: 4500, hpf2: 120, pan2: 0.0, min2: 36, max2: 96,
+        fxMix: 0.25, fxDecay: 2.5
+    );
+    ~bilheteNoBolso[\buses] = IdentityDictionary.new;
+    ~bilheteNoBolso[\ccVals].keysValuesDo { |k, v|
+        ~bilheteNoBolso[\buses][k] = Bus.control(s, 1).set(v);
+    };
+    ~bilheteNoBolso[\masterBus] = Bus.audio(s, 2);
+    ~bilheteNoBolso[\synthGroup] = Group.new(s);
+    ~bilheteNoBolso[\fxGroup] = Group.after(~bilheteNoBolso[\synthGroup]);
+
+    SynthDef(\bilheteVoice1, { |out=0, freq=220, gate=1, vel=0.7, vol=0.35, lpf=3500, hpf=60, pan=0.0|
+        var env, vibrato, osc, body, sig;
+        env = EnvGen.kr(Env.adsr(0.32, 0.38, 0.76, 2.4), gate, doneAction: 2);
+        vibrato = SinOsc.kr(4.7, 0, 0.0025) * env;
+        osc = Mix(Saw.ar(freq * (1 + vibrato) * [0.985, 0.995, 1.0, 1.005, 1.015])) / 5.sqrt;
+        body = SinOsc.ar(freq * 0.5) * 0.18 + Pulse.ar(freq * (1 + vibrato), 0.42) * 0.17;
+        sig = (osc * 0.52 + body) * 0.72;
+        sig = RLPF.ar(sig, lpf.clip(40, 18000), 0.48.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.65.clip(0.05, 1.0));
+        sig = sig.softclip;
+        Out.ar(out, Pan2.ar(sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol, pan.clip(-1, 1)));
+    }).add;
+
+    SynthDef(\bilheteVoice2, { |out=0, freq=220, gate=1, vel=0.7, vol=0.30, lpf=4500, hpf=120, pan=0.0|
+        var env, strikeEnv, exciter, string, fm, sig;
+        env = EnvGen.kr(Env.adsr(0.018, 0.6, 0.48, 2.8), gate, doneAction: 2);
+        strikeEnv = EnvGen.kr(Env.perc(0.003, 1.1), gate);
+        exciter = WhiteNoise.ar(0.35) + PinkNoise.ar(0.18);
+        string = Pluck.ar(exciter, Impulse.kr(0), freq.reciprocal, freq.reciprocal, 5.2, 0.32) * 1.8;
+        fm = SinOsc.ar(freq + (SinOsc.ar(freq * 2.01) * freq * 1.4 * strikeEnv)) * 0.38;
+        sig = (string * 0.62 + fm).tanh * 0.62;
+        sig = RLPF.ar(sig, lpf.clip(40, 18000), 0.36.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.55.clip(0.05, 1.0));
+        Out.ar(out, Pan2.ar(sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol, pan.clip(-1, 1)));
+    }).add;
+
+    SynthDef(\bilheteMasterFx, { |inBus=0, out=0, fxMix=0.25, fxDecay=2.5|
+        var sig, echoes, wet, mix;
+        sig = In.ar(inBus, 2);
+        echoes = [
+            CombC.ar(sig[0], 0.6, 0.237, fxDecay.clip(0.2, 7.0)),
+            CombC.ar(sig[1], 0.6, 0.311, fxDecay.clip(0.2, 7.0))
+        ];
+        wet = FreeVerb2.ar(echoes[0], echoes[1], 0.72, 0.82, 0.28);
+        mix = fxMix.clip(0.0, 0.85);
+        sig = (sig * (1 - mix)) + (wet * mix);
+        sig = LeakDC.ar(sig);
+        sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15);
+        sig = (sig * 1.15).tanh;
+        Out.ar(out, Limiter.ar(sig, 0.80, 0.01));
+    }).add;
+
+    s.sync;
+    ~bilheteNoBolso[\masterFx] = Synth.tail(~bilheteNoBolso[\fxGroup], \bilheteMasterFx, [
+        \inBus, ~bilheteNoBolso[\masterBus].index, \out, 0,
+        \fxMix, ~bilheteNoBolso[\buses][\fxMix].asMap,
+        \fxDecay, ~bilheteNoBolso[\buses][\fxDecay].asMap
+    ]);
+    ~bilheteNoBolso[\notes] = Array.fill(2, { Array.newClear(128) });
+
+    MIDIdef.noteOn(\bilheteNoteOn, { |vel, num, chan, src|
+        var layers, defName;
+        if(vel == 0) {
+            ~bilheteNoBolso[\notes].do { |layer|
+                var old;
+                old = layer[num];
+                if(old.notNil) { old.set(\gate, 0); layer[num] = nil; };
+            };
+        } {
+            layers = if(chan == 1) { [1] } { if(chan == 2) { [0, 1] } { [0] } };
+            layers.do { |layerIndex|
+                var old, minKey, maxKey;
+                minKey = if(layerIndex == 0) { \min1 } { \min2 };
+                maxKey = if(layerIndex == 0) { \max1 } { \max2 };
+                if(num >= ~bilheteNoBolso[\ccVals][minKey] and: { num <= ~bilheteNoBolso[\ccVals][maxKey] }) {
+                    old = ~bilheteNoBolso[\notes][layerIndex][num];
+                    if(old.notNil) { old.set(\gate, 0); };
+                    defName = if(layerIndex == 0) { \bilheteVoice1 } { \bilheteVoice2 };
+                    ~bilheteNoBolso[\notes][layerIndex][num] = Synth(defName, [
+                        \out, ~bilheteNoBolso[\masterBus].index,
+                        \freq, num.midicps, \vel, vel / 127,
+                        \vol, ~bilheteNoBolso[\buses][if(layerIndex == 0) { \vol1 } { \vol2 }].asMap,
+                        \lpf, ~bilheteNoBolso[\buses][if(layerIndex == 0) { \lpf1 } { \lpf2 }].asMap,
+                        \hpf, ~bilheteNoBolso[\buses][if(layerIndex == 0) { \hpf1 } { \hpf2 }].asMap,
+                        \pan, ~bilheteNoBolso[\buses][if(layerIndex == 0) { \pan1 } { \pan2 }].asMap
+                    ], ~bilheteNoBolso[\synthGroup]);
+                };
+            };
+        };
+    }, srcID: ~bilheteUid);
+
+    MIDIdef.noteOff(\bilheteNoteOff, { |vel, num, chan, src|
+        ~bilheteNoBolso[\notes].do { |layer|
+            var old;
+            old = layer[num];
+            if(old.notNil) { old.set(\gate, 0); layer[num] = nil; };
+        };
+    }, srcID: ~bilheteUid);
+
+    MIDIdef.cc(\bilheteCC, { |val, ccNum|
+        var key, newVal;
+        key = ~bilheteNoBolso[\cc].findKeyForValue(ccNum);
+        if(key.notNil) {
+            newVal = switch(key,
+                \vol1, { val.linlin(0, 127, 0.0, 0.8) },
+                \vol2, { val.linlin(0, 127, 0.0, 0.8) },
+                \lpf1, { val.linexp(1, 127, 80, 14000) },
+                \lpf2, { val.linexp(1, 127, 80, 16000) },
+                \hpf1, { val.linexp(1, 127, 30, 3000) },
+                \hpf2, { val.linexp(1, 127, 30, 4000) },
+                \pan1, { val.linlin(0, 127, -1, 1) },
+                \pan2, { val.linlin(0, 127, -1, 1) },
+                \fxMix, { val.linlin(0, 127, 0.0, 0.8) },
+                \fxDecay, { val.linlin(0, 127, 0.25, 6.0) }
+            );
+            if(newVal.notNil) {
+                ~bilheteNoBolso[\ccVals][key] = newVal;
+                ~bilheteNoBolso[\buses][key].set(newVal);
+            };
+        };
+    }, srcID: ~bilheteUid);
+
+    ~bilheteNoBolso[\pageIndex] = 0;
+    ~bilheteNoBolso[\openGui] = {
+        defer {
+            var specs, pages, buildPage, titleFont;
+            specs = [
+                [\vol1, "Zona 1 - Vol (CC7)", 0.0, 0.8, 0.001],
+                [\lpf1, "Zona 1 - Lowpass (CC74)", 80, 14000, 1],
+                [\hpf1, "Zona 1 - Highpass (CC75)", 30, 3000, 1],
+                [\pan1, "Zona 1 - Pan (CC10)", -1, 1, 0.01],
+                [\min1, "Zona 1 - Nota minima", 0, 127, 1],
+                [\max1, "Zona 1 - Nota maxima", 0, 127, 1],
+                [\vol2, "Zona 2 - Vol (CC20)", 0.0, 0.8, 0.001],
+                [\lpf2, "Zona 2 - Lowpass (CC21)", 80, 16000, 1],
+                [\hpf2, "Zona 2 - Highpass (CC22)", 30, 4000, 1],
+                [\pan2, "Zona 2 - Pan (CC23)", -1, 1, 0.01],
+                [\min2, "Zona 2 - Nota minima", 0, 127, 1],
+                [\max2, "Zona 2 - Nota maxima", 0, 127, 1],
+                [\fxMix, "Saudade - FX Mix (CC91)", 0.0, 0.8, 0.001],
+                [\fxDecay, "Metro distante - FX Decay (CC92)", 0.25, 6.0, 0.01]
+            ];
+            pages = [specs[0..5], specs[6..11], specs[12..13]];
+            ~bilheteNoBolso[\mainWin] = Window("Bilhete no Bolso | polifonia MIDI", Rect(100, 100, 690, 470));
+            ~bilheteNoBolso[\mainWin].view.background = Color.fromHexString("#1A1A24");
+            titleFont = Font("Helvetica", 18, true);
+            buildPage = { |pageIndex|
+                var container, grid;
+                container = View().background = Color.fromHexString("#1A1A24");
+                grid = GridLayout.new;
+                pages[pageIndex].do { |spec, row|
+                    var key, label, low, high, step, current, valueText, slider;
+                    key = spec[0]; label = spec[1]; low = spec[2]; high = spec[3]; step = spec[4];
+                    current = ~bilheteNoBolso[\ccVals][key];
+                    valueText = StaticText().stringColor_(Color.fromHexString("#D9C8B4")).fixedWidth_(85);
+                    valueText.string = if(step == 1) { current.round(1).asInteger.asString } { current.round(step).asString };
+                    slider = Slider().orientation_(\horizontal).value_((current - low) / (high - low));
+                    slider.action = { |sl|
+                        var v;
+                        v = sl.value.linlin(0, 1, low, high);
+                        if(step == 1) { v = v.round(1); };
+                        ~bilheteNoBolso[\ccVals][key] = v;
+                        ~bilheteNoBolso[\buses][key].set(v);
+                        valueText.string = if(step == 1) { v.asInteger.asString } { v.round(step).asString };
+                    };
+                    grid.add(StaticText().string_(label).stringColor_(Color.fromHexString("#EEE7DF")), row, 0);
+                    grid.add(slider, row, 1);
+                    grid.add(valueText, row, 2);
+                };
+                grid.setColumnStretch(1, 1);
+                container.layout = grid;
+                container
+            };
+            ~bilheteNoBolso[\pageView] = buildPage.(~bilheteNoBolso[\pageIndex]);
+            ~bilheteNoBolso[\pageLabel] = StaticText().string_("1 / 3").align_(\center).stringColor_(Color.white);
+            ~bilheteNoBolso[\mainWin].layout = VLayout(
+                StaticText().string_("Bilhete no Bolso").font_(titleFont).stringColor_(Color.fromHexString("#E8C9A9")).align_(\center),
+                StaticText().string_("CH1: casaco e memoria | CH2: metal e multidao | CH3: ambas").stringColor_(Color.fromHexString("#AAA7B8")).align_(\center),
+                ~bilheteNoBolso[\pageView],
+                HLayout(
+                    Button().states_([["< Anterior"]]).action_({
+                        ~bilheteNoBolso[\pageIndex] = (~bilheteNoBolso[\pageIndex] - 1).clip(0, 2);
+                        ~bilheteNoBolso[\pageView].remove;
+                        ~bilheteNoBolso[\pageView] = buildPage.(~bilheteNoBolso[\pageIndex]);
+                        ~bilheteNoBolso[\mainWin].layout.insert(~bilheteNoBolso[\pageView], 2);
+                        ~bilheteNoBolso[\pageLabel].string = (~bilheteNoBolso[\pageIndex] + 1).asString ++ " / 3";
+                    }),
+                    ~bilheteNoBolso[\pageLabel],
+                    Button().states_([["Proxima >"]]).action_({
+                        ~bilheteNoBolso[\pageIndex] = (~bilheteNoBolso[\pageIndex] + 1).clip(0, 2);
+                        ~bilheteNoBolso[\pageView].remove;
+                        ~bilheteNoBolso[\pageView] = buildPage.(~bilheteNoBolso[\pageIndex]);
+                        ~bilheteNoBolso[\mainWin].layout.insert(~bilheteNoBolso[\pageView], 2);
+                        ~bilheteNoBolso[\pageLabel].string = (~bilheteNoBolso[\pageIndex] + 1).asString ++ " / 3";
+                    })
+                )
+            );
+            ~bilheteNoBolso[\mainWin].front;
+        };
+    };
+    ~bilheteNoBolso[\openGui].value;
+});
+)
+
+
+// Source: session_2026-12-01_16-44-32
+// MODE: design
+// THEME: Imagem industrial dramática do interior de um alto-forno siderúrgico, onde uma torrente incandescente de aço líquido alaranjado é despejada de um cadinho gig...
+(
+~paranapiacabaSynth = Event.new;
+~paranapiacabaSynth[\cc] = (
+    vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
+    vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
+    fxMix: 91, fxDecay: 92
+);
+MIDIClient.init;
+~paranapiacabaDevice = nil;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
+    ~paranapiacabaUid = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        if(MIDIClient.initialized.not) { MIDIClient.init(verbose: false) };
+~paranapiacabaDevice = if(~scPreferredMidiUid.notNil) {
+    MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid }
+} ?? {
+    if(~scPreferredMidiLabel.notNil and: { ~scPreferredMidiLabel.asString.size > 0 }) {
+        var pref = ~scPreferredMidiLabel.asString.toLower;
+        MIDIClient.sources.detect { |src|
+            (src.device.asString ++ " " ++ src.name.asString).toLower.contains(pref)
+        }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("loopmidi")
+    }
+} ?? {
+    // Fallback 1: Arturia BeatStep Pro (skip secondary MIDIIN2 sysex port)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("beatstep") and: { label.contains("midiin2").not } and: { label.contains("midiin 2").not }
+    }
+} ?? {
+    // Fallback 2: Any real external/hardware MIDI device (skip virtual/bridge/system ports)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("bmt").not
+            and: { label.contains("bome").not }
+            and: { label.contains("midiin2").not }
+            and: { label.contains("midiin 2").not }
+            and: { label.contains("microsoft gs").not }
+            and: { label.contains("wavetable").not }
+            and: { label.contains("midi through").not }
+            and: { label.contains("iac ").not }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        (src.device.asString ++ " " ++ src.name.asString).toLower.contains("midiin2").not
+    }
+} ?? {
+    MIDIClient.sources.first
+};
+    };
+    if(~paranapiacabaDevice.isNil and: { ~scPreferredMidiLabel.notNil }) {
+        ~paranapiacabaDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(~paranapiacabaDevice.isNil) {
+        ~paranapiacabaDevice = MIDIClient.sources.detect { |src|
+            var d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not and: { d.contains("microsoft").not } and: { d.contains("wavetable").not }
+        };
+    };
+    if(~paranapiacabaDevice.isNil) {
+        ~paranapiacabaDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(~paranapiacabaDevice.isNil and: { MIDIClient.sources.notEmpty }) {
+        ~paranapiacabaDevice = MIDIClient.sources.first;
+    };
+    if(~paranapiacabaDevice.notNil) {
+        try { MIDIIn.connect(0, ~paranapiacabaDevice.uid); } { MIDIIn.connectAll; };
+        ~paranapiacabaUid = ~paranapiacabaDevice.uid;
+    } {
+        MIDIIn.connectAll;
+        ~paranapiacabaUid = nil;
+    };
+};
+
+s.waitForBoot({
+    var n = ~paranapiacabaSynth;
+
+    n[\ccVals] = (
+        vol1: 0.35, lpf1: 3500, hpf1: 60, pan1: 0.0,
+        min1: 24, max1: 84,
+        vol2: 0.30, lpf2: 4500, hpf2: 120, pan2: 0.0,
+        min2: 36, max2: 96,
+        fxMix: 0.25, fxDecay: 2.5
+    );
+    n[\buses] = IdentityDictionary.new;
+    n[\ccVals].keysValuesDo { |k, v| n[\buses][k] = Bus.control(s, 1).set(v); };
+    n[\masterBus] = Bus.audio(s, 2);
+    n[\synthGroup] = Group.new(s);
+    n[\fxGroup] = Group.after(n[\synthGroup]);
+    n[\notes] = Array.fill(2, { Array.newClear(128) });
+    n[\sliders] = IdentityDictionary.new;
+    n[\valueLabels] = IdentityDictionary.new;
+    n[\specs] = IdentityDictionary.new;
+
+    // Zone 1: the station clock, struck bronze and inharmonic steel.
+    SynthDef(\paranapiacabaVoice1, {
+        |out=0, freq=220, gate=1, vel=0.7, vol=0.35, lpf=3500, hpf=60, pan=0.0|
+        var env, vib, core, strike, sig;
+        env = EnvGen.kr(Env.adsr(0.012, 0.38, 0.52, 1.5), gate, doneAction: 2);
+        vib = SinOsc.kr(4.7, 0, freq * 0.0018);
+        core = Mix.new([
+            SinOsc.ar(freq + vib, 0, 0.72),
+            SinOsc.ar((freq * 2.756) + vib, 0, 0.34),
+            SinOsc.ar(freq * 5.404, 0, 0.17),
+            SinOsc.ar(freq * 8.933, 0, 0.08)
+        ]) / 4.sqrt;
+        strike = BPF.ar(PinkNoise.ar(0.6), (freq * 7.2).clip(100, 14000), 0.18.clip(0.05, 1.0));
+        strike = strike * EnvGen.kr(Env.perc(0.001, 0.16), gate) * 2.2;
+        sig = ((core * 0.85) + (strike * 0.32)).tanh * 0.72;
+        sig = RLPF.ar(sig, lpf.clip(40, 18000), 0.32.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.7.clip(0.05, 1.0));
+        sig = Pan2.ar(sig, pan.clip(-1, 1));
+        Out.ar(out, sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol);
+    }).add;
+
+    // Zone 2: wet Atlantic fog moving through funicular cables.
+    SynthDef(\paranapiacabaVoice2, {
+        |out=0, freq=220, gate=1, vel=0.7, vol=0.30, lpf=4500, hpf=120, pan=0.0|
+        var env, drift, fog, cables, sig;
+        env = EnvGen.kr(Env.adsr(0.65, 1.1, 0.72, 2.8), gate, doneAction: 2);
+        drift = SinOsc.kr(0.17, 0, freq * 0.006) + LFNoise1.kr(0.3, freq * 0.003);
+        cables = Mix.new([
+            Saw.ar(freq + drift),
+            Pulse.ar((freq * 0.997) + drift, SinOsc.kr(0.11).range(0.32, 0.68)),
+            Saw.ar((freq * 1.504) + drift, 0.38)
+        ]) / 3.sqrt;
+        fog = LPF.ar(PinkNoise.ar(0.22), SinOsc.kr(0.09).range(500, 1800));
+        sig = ((cables * 0.75) + (fog * 0.28)).tanh * 0.72;
+        sig = RLPF.ar(sig, (lpf * SinOsc.kr(0.07).range(0.72, 1.15)).clip(40, 18000), 0.48.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.75.clip(0.05, 1.0));
+        sig = Pan2.ar(sig, (pan + SinOsc.kr(0.05, 0, 0.16)).clip(-1, 1));
+        Out.ar(out, sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol);
+    }).add;
+
+    SynthDef(\paranapiacabaMasterFx, {
+        |inBus=0, out=0, fxMix=0.25, fxDecay=2.5|
+        var dry, echo, wet, sig, mix, decay;
+        dry = In.ar(inBus, 2);
+        mix = fxMix.clip(0, 0.85);
+        decay = fxDecay.clip(0.2, 8.0);
+        echo = CombC.ar(dry, 0.65, [0.173, 0.227], decay.clip(0.2, 5.5));
+        wet = GVerb.ar((dry + (echo * 0.24)).sum, 85, decay, 0.55, 0.5, 15, 0.35, 0.25);
+        sig = dry + (echo * mix * 0.20) + (wet * mix * 0.42);
+        sig = LeakDC.ar(sig);
+        sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15);
+        sig = (sig * 1.15).tanh;
+        Out.ar(out, Limiter.ar(sig, 0.80, 0.01));
+    }).add;
+
+    s.sync;
+    n[\masterFx] = Synth.tail(n[\fxGroup], \paranapiacabaMasterFx, [
+        \inBus, n[\masterBus].index, \out, 0,
+        \fxMix, n[\buses][\fxMix].asMap,
+        \fxDecay, n[\buses][\fxDecay].asMap
+    ]);
+
+    MIDIdef.noteOn(\paranapiacabaNoteOn, { |vel, num, chan, src|
+        var zone, old, freq, defName;
+        zone = if(chan == 1) { 1 } { 0 };
+        old = n[\notes][zone][num];
+        if(old.notNil) { old.set(\gate, 0); };
+        freq = num.midicps;
+        defName = if(zone == 0) { \paranapiacabaVoice1 } { \paranapiacabaVoice2 };
+        n[\notes][zone][num] = Synth(n[\synthGroup], defName, [
+            \out, n[\masterBus].index, \freq, freq, \vel, vel / 127,
+            \vol, n[\buses][("vol" ++ (zone + 1)).asSymbol].asMap,
+            \lpf, n[\buses][("lpf" ++ (zone + 1)).asSymbol].asMap,
+            \hpf, n[\buses][("hpf" ++ (zone + 1)).asSymbol].asMap,
+            \pan, n[\buses][("pan" ++ (zone + 1)).asSymbol].asMap
+        ]);
+    }, srcID: ~paranapiacabaUid);
+
+    MIDIdef.noteOff(\paranapiacabaNoteOff, { |vel, num, chan, src|
+        var zone, voice;
+        zone = if(chan == 1) { 1 } { 0 };
+        voice = n[\notes][zone][num];
+        if(voice.notNil) {
+            voice.set(\gate, 0);
+            n[\notes][zone][num] = nil;
+        };
+    }, srcID: ~paranapiacabaUid);
+
+    MIDIdef.cc(\paranapiacabaCC, { |val, ccNum|
+        n[\cc].keysValuesDo { |key, number|
+            var mapped;
+            if(ccNum == number) {
+                mapped = case
+                    { key.asString.beginsWith("vol") } { val.linlin(0, 127, 0, 0.8) }
+                    { key.asString.beginsWith("lpf") } { val.linexp(1, 127, 80, 12000) }
+                    { key.asString.beginsWith("hpf") } { val.linexp(1, 127, 20, 4000) }
+                    { key.asString.beginsWith("pan") } { val.linlin(0, 127, -1, 1) }
+                    { key == \fxMix } { val.linlin(0, 127, 0, 0.8) }
+                    { val.linexp(1, 127, 0.2, 8.0) };
+                n[\ccVals][key] = mapped;
+                n[\buses][key].set(mapped);
+                defer {
+                    if(n[\sliders][key].notNil) {
+                        n[\sliders][key].value_(n[\specs][key].unmap(mapped));
+                        n[\valueLabels][key].string_(mapped.round(0.01).asString);
+                    };
+                };
+            };
+        };
+    }, srcID: ~paranapiacabaUid);
+
+    n[\openGui] = {
+        defer {
+            var pages, stack, buttons, specs;
+            if(n[\mainWin].notNil and: { n[\mainWin].isClosed.not }) {
+                n[\mainWin].front;
+            } {
+                n[\mainWin] = Window("Paranapiacaba - Clock, Steel and Fog", Rect(100, 100, 640, 390)).front;
+                n[\mainWin].background_(Color.fromHexString("#1A1A24"));
+                pages = Array.fill(3, { View().background_(Color.fromHexString("#1A1A24")) });
+                pages.do { |page| page.layout_(VLayout().spacing_(7).margins_(12)); };
+                buttons = ["1  Station Clock", "2  Funicular Fog", "3  Master Mist"].collect { |name, i|
+                    Button().states_([[name, Color.white, Color.fromHexString("#414152")]])
+                        .action_({ stack.index = i; });
+                };
+                specs = [
+                    [\vol1, "Clock level / CC 7", ControlSpec(0, 0.8), 0],
+                    [\lpf1, "Metal brilliance / CC 74", ControlSpec(80, 12000, \exp), 0],
+                    [\hpf1, "Clock body cut / CC 75", ControlSpec(20, 4000, \exp), 0],
+                    [\pan1, "Clock panorama / CC 10", ControlSpec(-1, 1), 0],
+                    [\vol2, "Fog level / CC 20", ControlSpec(0, 0.8), 1],
+                    [\lpf2, "Mist opening / CC 21", ControlSpec(80, 12000, \exp), 1],
+                    [\hpf2, "Cable depth / CC 22", ControlSpec(20, 4000, \exp), 1],
+                    [\pan2, "Fog panorama / CC 23", ControlSpec(-1, 1), 1],
+                    [\fxMix, "Atlantic reverb / CC 91", ControlSpec(0, 0.8), 2],
+                    [\fxDecay, "Station decay / CC 92", ControlSpec(0.2, 8, \exp), 2]
+                ];
+                specs.do { |item|
+                    var key, label, spec, pageIndex, row, slider, valueText;
+                    key = item[0]; label = item[1]; spec = item[2]; pageIndex = item[3];
+                    n[\specs][key] = spec;
+                    pages[pageIndex].layout.add(StaticText().string_(label).stringColor_(Color.fromHexString("#D8D8E8")));
+                    valueText = StaticText().string_(n[\ccVals][key].round(0.01).asString)
+                        .stringColor_(Color.fromHexString("#AEBED0")).fixedWidth_(70);
+                    slider = Slider().orientation_(\horizontal).value_(spec.unmap(n[\ccVals][key]))
+                        .action_({ |sl|
+                            var mapped;
+                            mapped = spec.map(sl.value);
+                            n[\ccVals][key] = mapped;
+                            n[\buses][key].set(mapped);
+                            valueText.string_(mapped.round(0.01).asString);
+                        });
+                    row = HLayout(slider, valueText);
+                    pages[pageIndex].layout.add(row);
+                    n[\sliders][key] = slider;
+                    n[\valueLabels][key] = valueText;
+                };
+                pages.do { |page| page.layout.add(nil, 1); };
+                stack = StackLayout(pages[0], pages[1], pages[2]);
+                n[\mainWin].layout_(VLayout(HLayout(*buttons), stack));
+            };
+        };
+    };
+    n[\openGui].value;
+});
+)
+
+
+// Source: session_2026-12-02_07-29-03
+// MODE: design
+// THEME: E agora vou te revelar que justamente cabeças como a tua constituem a população do inferno. Não é muito fácil entrar ali.
+(
+// "Cabecas como a tua": um coro claustrofobico e o bronze de uma porta estreita.
+~cabecaInferno = Event.new;
+~cabecaInferno[\cc] = (
+    vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
+    vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
+    fxMix: 91, fxDecay: 92
+);
+MIDIClient.init;
+~cabecaInDevice = nil;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
+    ~cabecaUid = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        if(MIDIClient.initialized.not) { MIDIClient.init(verbose: false) };
+~cabecaInDevice = if(~scPreferredMidiUid.notNil) {
+    MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid }
+} ?? {
+    if(~scPreferredMidiLabel.notNil and: { ~scPreferredMidiLabel.asString.size > 0 }) {
+        var pref = ~scPreferredMidiLabel.asString.toLower;
+        MIDIClient.sources.detect { |src|
+            (src.device.asString ++ " " ++ src.name.asString).toLower.contains(pref)
+        }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("loopmidi")
+    }
+} ?? {
+    // Fallback 1: Arturia BeatStep Pro (skip secondary MIDIIN2 sysex port)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("beatstep") and: { label.contains("midiin2").not } and: { label.contains("midiin 2").not }
+    }
+} ?? {
+    // Fallback 2: Any real external/hardware MIDI device (skip virtual/bridge/system ports)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("bmt").not
+            and: { label.contains("bome").not }
+            and: { label.contains("midiin2").not }
+            and: { label.contains("midiin 2").not }
+            and: { label.contains("microsoft gs").not }
+            and: { label.contains("wavetable").not }
+            and: { label.contains("midi through").not }
+            and: { label.contains("iac ").not }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        (src.device.asString ++ " " ++ src.name.asString).toLower.contains("midiin2").not
+    }
+} ?? {
+    MIDIClient.sources.first
+};
+    };
+    if(~cabecaInDevice.isNil and: { ~scPreferredMidiLabel.notNil }) {
+        ~cabecaInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(~cabecaInDevice.isNil) {
+        ~cabecaInDevice = MIDIClient.sources.detect { |src|
+            var d;
+            d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not and: { d.contains("microsoft").not } and: { d.contains("wavetable").not }
+        };
+    };
+    if(~cabecaInDevice.isNil) {
+        ~cabecaInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(~cabecaInDevice.isNil and: { MIDIClient.sources.notEmpty }) {
+        ~cabecaInDevice = MIDIClient.sources.first;
+    };
+    if(~cabecaInDevice.notNil) {
+        try { MIDIIn.connect(0, ~cabecaInDevice); } { MIDIIn.connectAll; };
+        ~cabecaUid = ~cabecaInDevice.uid;
+    } {
+        MIDIIn.connectAll;
+        ~cabecaUid = nil;
+    };
+};
+
+s.waitForBoot({
+    ~cabecaInferno[\ccVals] = (
+        vol1: 0.35, lpf1: 3500, hpf1: 60, pan1: 0.0, min1: 24, max1: 84,
+        vol2: 0.30, lpf2: 4500, hpf2: 120, pan2: 0.0, min2: 36, max2: 96,
+        fxMix: 0.25, fxDecay: 2.5
+    );
+    ~cabecaInferno[\buses] = IdentityDictionary.new;
+    ~cabecaInferno[\ccVals].keysValuesDo { |k, v|
+        ~cabecaInferno[\buses][k] = Bus.control(s, 1).set(v);
+    };
+    ~cabecaInferno[\masterBus] = Bus.audio(s, 2);
+    ~cabecaInferno[\synthGroup] = Group.new(s);
+    ~cabecaInferno[\fxGroup] = Group.after(~cabecaInferno[\synthGroup]);
+    ~cabecaInferno[\notes] = Array.fill(2, { Array.newClear(128) });
+    ~cabecaInferno[\widgets] = IdentityDictionary.new;
+    ~cabecaInferno[\voiceDefs] = [\cabecaInfernoVoice1, \cabecaInfernoVoice2];
+    ~cabecaInferno[\zoneKeys] = [
+        [\vol1, \lpf1, \hpf1, \pan1],
+        [\vol2, \lpf2, \hpf2, \pan2]
+    ];
+    ~cabecaInferno[\rangeKeys] = [[\min1, \max1], [\min2, \max2]];
+
+    // Zona 1: cabecas aglomeradas, desafinadas, respirando no escuro.
+    SynthDef(\cabecaInfernoVoice1, {
+        |out=0, freq=220, gate=1, vel=0.7, vol=0.38, lpf=3500, hpf=60, pan=0.0|
+        var env, pitch, osc, breath, sig, cutoff;
+        env = EnvGen.kr(Env.adsr(0.08, 0.35, 0.68, 1.8), gate, doneAction: 2);
+        pitch = Lag.kr(freq, 0.035);
+        osc = Mix([
+            Saw.ar(pitch * 0.997),
+            Saw.ar(pitch * 1.004),
+            Pulse.ar(pitch * 0.5, SinOsc.kr(0.17).range(0.2, 0.8)),
+            SinOsc.ar(pitch * 1.5)
+        ]) / 4.sqrt;
+        breath = BPF.ar(PinkNoise.ar(0.5), (pitch * 3.1).clip(40, 18000), 0.3) * 1.8;
+        sig = (osc + (breath * 0.12)) * 0.72;
+        cutoff = (lpf * (0.38 + (env * 0.62))).clip(40, 18000);
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.7.clip(0.05, 1.0));
+        sig = RLPF.ar(sig, cutoff, 0.38.clip(0.05, 1.0));
+        sig = (sig * 1.4).tanh;
+        Out.ar(out, Pan2.ar(sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol, pan.clip(-1, 1)));
+    }).add;
+
+    // Zona 2: ressoancias inarmonicas; a porta responde, mas quase nao se abre.
+    SynthDef(\cabecaInfernoVoice2, {
+        |out=0, freq=220, gate=1, vel=0.7, vol=0.38, lpf=3500, hpf=60, pan=0.0|
+        var env, pitch, metal, body, sig;
+        env = EnvGen.kr(Env.adsr(0.006, 0.22, 0.45, 1.5), gate, doneAction: 2);
+        pitch = Lag.kr(freq, 0.012);
+        metal = Klank.ar(
+            Ref([
+                [pitch, pitch * 2.756, pitch * 4.07, pitch * 5.43],
+                [0.55, 0.32, 0.22, 0.12],
+                [1.6, 1.1, 0.7, 0.4]
+            ]),
+            PinkNoise.ar(0.35)
+        );
+        metal = (metal * 4.5).tanh;
+        body = SinOsc.ar(pitch + (SinOsc.ar(pitch * 1.414) * pitch * 0.32)) * 0.5;
+        sig = ((metal * 0.62) + (body * 0.38)).tanh;
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.55.clip(0.05, 1.0));
+        sig = RLPF.ar(sig, lpf.clip(40, 18000), 0.32.clip(0.05, 1.0));
+        sig = (sig * 1.25).tanh;
+        Out.ar(out, Pan2.ar(sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol, pan.clip(-1, 1)));
+    }).add;
+
+    SynthDef(\cabecaInfernoMasterFx, {
+        |inBus=0, out=0, fxMix=0.25, fxDecay=2.5|
+        var sig, dry, echo, wet, mix, room;
+        sig = In.ar(inBus, 2);
+        dry = sig;
+        echo = CombC.ar(dry, 0.5, [0.173, 0.229], fxDecay.clip(0.1, 8.0));
+        room = (fxDecay / 8).clip(0.2, 0.95);
+        wet = FreeVerb2.ar(echo[0], echo[1], 1.0, room, 0.4);
+        mix = fxMix.clip(0.0, 0.9);
+        sig = (dry * (1 - mix)) + (wet * mix);
+        sig = LeakDC.ar(sig);
+        sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15);
+        sig = (sig * 1.15).tanh;
+        Out.ar(out, Limiter.ar(sig, 0.80, 0.01));
+    }).add;
+
+    ~cabecaInferno[\mapCc] = { |key, val|
+        var norm, result;
+        norm = val / 127;
+        result = switch(key,
+            \vol1, { norm * 0.8 },
+            \vol2, { norm * 0.8 },
+            \lpf1, { norm.linexp(0, 1, 80, 12000) },
+            \lpf2, { norm.linexp(0, 1, 80, 12000) },
+            \hpf1, { norm.linexp(0, 1, 20, 4000) },
+            \hpf2, { norm.linexp(0, 1, 20, 4000) },
+            \pan1, { (norm * 2) - 1 },
+            \pan2, { (norm * 2) - 1 },
+            \fxMix, { norm * 0.85 },
+            \fxDecay, { norm.linexp(0, 1, 0.3, 8.0) },
+            { norm }
+        );
+        result;
+    };
+
+    s.sync;
+    ~cabecaInferno[\masterFx] = Synth.tail(~cabecaInferno[\fxGroup], \cabecaInfernoMasterFx, [
+        \inBus, ~cabecaInferno[\masterBus].index,
+        \out, 0,
+        \fxMix, ~cabecaInferno[\buses][\fxMix].asMap,
+        \fxDecay, ~cabecaInferno[\buses][\fxDecay].asMap
+    ]);
+
+    MIDIdef.noteOn(\cabecaInfernoNoteOn, { |vel, num, chan, src|
+        var frequency, velocity;
+        frequency = num.midicps;
+        velocity = (vel / 127).clip(0.01, 1.0);
+        2.do { |zone|
+            var range, keys, old, buses;
+            range = ~cabecaInferno[\rangeKeys][zone];
+            if((num >= ~cabecaInferno[\ccVals][range[0]]) and: {
+                num <= ~cabecaInferno[\ccVals][range[1]]
+            }) {
+                keys = ~cabecaInferno[\zoneKeys][zone];
+                buses = ~cabecaInferno[\buses];
+                old = ~cabecaInferno[\notes][zone][num];
+                if(old.notNil) { old.set(\gate, 0); };
+                ~cabecaInferno[\notes][zone][num] = Synth(
+                    ~cabecaInferno[\voiceDefs][zone],
+                    [
+                        \out, ~cabecaInferno[\masterBus].index,
+                        \freq, frequency, \gate, 1, \vel, velocity,
+                        \vol, buses[keys[0]].asMap,
+                        \lpf, buses[keys[1]].asMap,
+                        \hpf, buses[keys[2]].asMap,
+                        \pan, buses[keys[3]].asMap
+                    ],
+                    ~cabecaInferno[\synthGroup]
+                );
+            };
+        };
+    }, srcID: ~cabecaUid);
+
+    MIDIdef.noteOff(\cabecaInfernoNoteOff, { |vel, num, chan, src|
+        2.do { |zone|
+            var voice;
+            voice = ~cabecaInferno[\notes][zone][num];
+            if(voice.notNil) {
+                voice.set(\gate, 0);
+                ~cabecaInferno[\notes][zone][num] = nil;
+            };
+        };
+    }, srcID: ~cabecaUid);
+
+    MIDIdef.cc(\cabecaInfernoCC, { |val, ccNum, chan, src|
+        ~cabecaInferno[\cc].keysValuesDo { |key, number|
+            var mapped;
+            if(ccNum == number) {
+                mapped = ~cabecaInferno[\mapCc].value(key, val);
+                ~cabecaInferno[\ccVals][key] = mapped;
+                ~cabecaInferno[\buses][key].set(mapped);
+                defer {
+                    var item;
+                    item = ~cabecaInferno[\widgets][key];
+                    if(item.notNil and: { ~cabecaInferno[\mainWin].notNil }) {
+                        item[0].value_(item[1].unmap(mapped));
+                        item[2].string_(mapped.round(0.01).asString);
+                    };
+                };
+            };
+        };
+    }, srcID: ~cabecaUid);
+
+    ~cabecaInferno[\openGui] = {
+        defer {
+            var win, pages, specs, titles, pageIndex, header, previous, next;
+            if(~cabecaInferno[\mainWin].notNil) {
+                ~cabecaInferno[\mainWin].front;
+            } {
+                pageIndex = 0;
+                titles = [
+                    "01 / ZONA 1 - A MULTIDAO",
+                    "02 / ZONA 2 - A PORTA ESTREITA",
+                    "03 / MASTER - O LIMIAR"
+                ];
+                specs = [
+                    [
+                        [\vol1, "Vol 1 (CC 7)", ControlSpec(0, 0.8)],
+                        [\lpf1, "LPF 1 (CC 74)", ControlSpec(80, 12000, \exp)],
+                        [\hpf1, "HPF 1 (CC 75)", ControlSpec(20, 4000, \exp)],
+                        [\pan1, "Pan 1 (CC 10)", ControlSpec(-1, 1)],
+                        [\min1, "Nota minima 1", ControlSpec(0, 127, \lin, 1)],
+                        [\max1, "Nota maxima 1", ControlSpec(0, 127, \lin, 1)]
+                    ],
+                    [
+                        [\vol2, "Vol 2 (CC 20)", ControlSpec(0, 0.8)],
+                        [\lpf2, "LPF 2 (CC 21)", ControlSpec(80, 12000, \exp)],
+                        [\hpf2, "HPF 2 (CC 22)", ControlSpec(20, 4000, \exp)],
+                        [\pan2, "Pan 2 (CC 23)", ControlSpec(-1, 1)],
+                        [\min2, "Nota minima 2", ControlSpec(0, 127, \lin, 1)],
+                        [\max2, "Nota maxima 2", ControlSpec(0, 127, \lin, 1)]
+                    ],
+                    [
+                        [\fxMix, "Inferno Mix (CC 91)", ControlSpec(0, 0.85)],
+                        [\fxDecay, "Decay (CC 92)", ControlSpec(0.3, 8, \exp)]
+                    ]
+                ];
+                win = Window("CABECAS DO INFERNO | Poly MIDI", Rect(100, 100, 620, 360));
+                win.background_(Color.fromHexString("#1A1A24"));
+                ~cabecaInferno[\mainWin] = win;
+                header = StaticText(win, Rect(70, 14, 480, 30))
+                    .string_(titles[0])
+                    .align_(\center)
+                    .stringColor_(Color.fromHexString("#E66A55"))
+                    .font_(Font("Helvetica", 15, true));
+                previous = Button(win, Rect(20, 14, 40, 30)).states_([["<"]]);
+                next = Button(win, Rect(560, 14, 40, 30)).states_([[">"]]);
+                pages = 3.collect { |pIdx|
+                    var page;
+                    page = View(win, Rect(20, 55, 580, 255));
+                    specs[pIdx].do { |rowSpec, row|
+                        var key, label, spec, slider, readout, y;
+                        key = rowSpec[0];
+                        label = rowSpec[1];
+                        spec = rowSpec[2];
+                        y = 8 + (row * 39);
+                        StaticText(page, Rect(8, y, 155, 25))
+                            .string_(label)
+                            .stringColor_(Color.fromHexString("#D8D3CF"));
+                        slider = Slider(page, Rect(170, y, 300, 25))
+                            .value_(spec.unmap(~cabecaInferno[\ccVals][key]));
+                        readout = StaticText(page, Rect(480, y, 90, 25))
+                            .string_(~cabecaInferno[\ccVals][key].round(0.01).asString)
+                            .stringColor_(Color.fromHexString("#C79A62"));
+                        slider.action_ { |sl|
+                            var value;
+                            value = spec.map(sl.value);
+                            ~cabecaInferno[\ccVals][key] = value;
+                            ~cabecaInferno[\buses][key].set(value);
+                            readout.string_(value.round(0.01).asString);
+                        };
+                        ~cabecaInferno[\widgets][key] = [slider, spec, readout];
+                    };
+                    page.visible_(pIdx == 0);
+                    page;
+                };
+                previous.action_ {
+                    pageIndex = (pageIndex + 2) % 3;
+                    pages.do { |page, idx| page.visible_(idx == pageIndex); };
+                    header.string_(titles[pageIndex]);
+                };
+                next.action_ {
+                    pageIndex = (pageIndex + 1) % 3;
+                    pages.do { |page, idx| page.visible_(idx == pageIndex); };
+                    header.string_(titles[pageIndex]);
+                };
+                StaticText(win, Rect(25, 322, 570, 24))
+                    .string_("Zonas sobrepostas: cada nota alimenta a multidao e faz a porta responder.")
+                    .align_(\center)
+                    .stringColor_(Color.fromHexString("#8F8996"));
+                win.onClose_({
+                    ~cabecaInferno[\mainWin] = nil;
+                    ~cabecaInferno[\widgets].clear;
+                });
+                win.front;
+            };
+        };
+    };
+    ~cabecaInferno[\openGui].value;
+    "Cabecas do Inferno pronto: MIDI polifonico, duas zonas, GUI paginada.".postln;
+});
+)
+
+
+// Source: session_2026-12-02_07-36-52
+// MODE: design
+// THEME: Neste conto, a ânima simboliza um sonho irreal de amor, de felicidade, de calor materno, um ninho, um sonho que afasta o homem da realidade.
+(
+~animaNinho = Event.new;
+~animaNinho[\cc] = (
+    vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
+    vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
+    fxMix: 91, fxDecay: 92
+);
+MIDIClient.init;
+~animaNinho[\inDevice] = nil;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
+    ~animaNinho[\uid] = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        ~animaNinho[\inDevice] = MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid };
+    };
+    if(~animaNinho[\inDevice].isNil and: { ~scPreferredMidiLabel.notNil }) {
+        ~animaNinho[\inDevice] = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(~animaNinho[\inDevice].isNil) {
+        ~animaNinho[\inDevice] = MIDIClient.sources.detect { |src|
+            var d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not and: { d.contains("microsoft").not } and: { d.contains("wavetable").not }
+        };
+    };
+    if(~animaNinho[\inDevice].isNil) {
+        ~animaNinho[\inDevice] = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(~animaNinho[\inDevice].isNil and: { MIDIClient.sources.notEmpty }) {
+        ~animaNinho[\inDevice] = MIDIClient.sources.first;
+    };
+    if(~animaNinho[\inDevice].notNil) {
+        try { MIDIIn.connect(0, ~animaNinho[\inDevice]); } { MIDIIn.connectAll; };
+        ~animaNinho[\uid] = ~animaNinho[\inDevice].uid;
+    } {
+        MIDIIn.connectAll;
+        ~animaNinho[\uid] = nil;
+    };
+};
+
+s.waitForBoot({
+    ~animaNinho[\ccVals] = (
+        vol1: 0.35, lpf1: 3500, hpf1: 60, pan1: 0.0, min1: 24, max1: 84,
+        vol2: 0.30, lpf2: 4500, hpf2: 120, pan2: 0.0, min2: 36, max2: 96,
+        fxMix: 0.25, fxDecay: 2.5
+    );
+    ~animaNinho[\buses] = IdentityDictionary.new;
+    ~animaNinho[\ccVals].keysValuesDo { |k, v|
+        ~animaNinho[\buses][k] = Bus.control(s, 1).set(v);
+    };
+    ~animaNinho[\masterBus] = Bus.audio(s, 2);
+    ~animaNinho[\synthGroup] = Group.new(s);
+    ~animaNinho[\fxGroup] = Group.after(~animaNinho[\synthGroup]);
+
+    // Zone 1: a warm, sheltered pulse; the nest as an enveloping harmonic body.
+    SynthDef(\animaNinhoVoice1, { |out=0, freq=220, gate=1, vel=0.7, vol=0.38, lpf=3500, hpf=60, pan=0.0|
+        var base, osc, tone, sub, sig, env, cut;
+        env = EnvGen.kr(Env.adsr(0.18, 0.32, 0.72, 2.6), gate, doneAction: 2);
+        base = freq * (1 + SinOsc.kr(0.09).range(-0.002, 0.002));
+        osc = Mix(Saw.ar(base * [0.997, 1.0, 1.003])) / 3.sqrt;
+        tone = LFTri.ar(base * 2.002, 0.15);
+        sub = SinOsc.ar(base * 0.5);
+        sig = (osc + (tone * 0.55) + (sub * 0.4)) / 1.4;
+        cut = (lpf * (0.45 + (env * 0.8))).clip(40, 18000);
+        sig = RLPF.ar(sig, cut, 0.52.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.7.clip(0.05, 1.0));
+        sig = (sig * 1.15).tanh;
+        Out.ar(out, Pan2.ar(sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol, pan));
+    }).add;
+
+    // Zone 2: distant modal glass, radiant at the attack but impossible to hold.
+    SynthDef(\animaNinhoVoice2, { |out=0, freq=220, gate=1, vel=0.7, vol=0.38, lpf=3500, hpf=60, pan=0.0|
+        var burst, exc, modes, sig, env, cut;
+        env = EnvGen.kr(Env.adsr(0.012, 0.22, 0.48, 2.8), gate, doneAction: 2);
+        burst = EnvGen.kr(Env.perc(0.001, 0.018), 1);
+        exc = (Impulse.ar(0) * 0.45) + (PinkNoise.ar(0.12) * burst);
+        modes = Ref([
+            [freq, freq * 2.01, freq * 2.76, freq * 4.08],
+            [0.65, 0.28, 0.18, 0.10],
+            [2.8, 1.9, 1.4, 0.9]
+        ]);
+        sig = (DynKlank.ar(modes, exc) * 2.6).tanh;
+        sig = sig + (SinOsc.ar(freq * 0.5) * 0.12);
+        cut = (lpf * (0.55 + (env * 0.65))).clip(40, 18000);
+        sig = RLPF.ar(sig, cut, 0.32.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.65.clip(0.05, 1.0));
+        Out.ar(out, Pan2.ar(sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol, pan));
+    }).add;
+
+    SynthDef(\animaNinhoMasterFx, { |inBus=0, out=0, fxMix=0.25, fxDecay=2.5|
+        var sig, echo, rev, wet, mix, decay;
+        sig = In.ar(inBus, 2);
+        mix = fxMix.clip(0.0, 0.85);
+        decay = fxDecay.clip(0.2, 6.0);
+        echo = CombC.ar(sig, 0.9, [0.317, 0.431], decay);
+        rev = FreeVerb2.ar(sig[0], sig[1], 0.78, 0.86, 0.22);
+        wet = (rev * 0.72) + (echo * 0.28);
+        sig = (sig * (1 - mix)) + (wet * mix);
+        sig = LeakDC.ar(sig);
+        sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15);
+        sig = (sig * 1.15).tanh;
+        Out.ar(out, Limiter.ar(sig, 0.80, 0.01));
+    }).add;
+
+    s.sync;
+    ~animaNinho[\masterFx] = Synth.tail(~animaNinho[\fxGroup], \animaNinhoMasterFx, [
+        \inBus, ~animaNinho[\masterBus].index,
+        \out, 0,
+        \fxMix, ~animaNinho[\buses][\fxMix].asMap,
+        \fxDecay, ~animaNinho[\buses][\fxDecay].asMap
+    ]);
+    ~animaNinho[\notes] = Array.fill(2, { Array.newClear(128) });
+
+    MIDIdef.noteOn(\animaNinhoNoteOn, { |vel, num, chan, src|
+        var zone, old, split;
+        if(vel > 0) {
+            split = ((~animaNinho[\ccVals][\max1] + ~animaNinho[\ccVals][\min2]) * 0.5).round.asInteger;
+            zone = if(chan == 1) { 1 } { if(num <= split) { 0 } { 1 } };
+            old = ~animaNinho[\notes][zone][num];
+            if(old.notNil) { old.set(\gate, 0); };
+            ~animaNinho[\notes][zone][num] = Synth(
+                [\animaNinhoVoice1, \animaNinhoVoice2][zone],
+                [
+                    \out, ~animaNinho[\masterBus].index,
+                    \freq, num.midicps,
+                    \gate, 1,
+                    \vel, vel / 127,
+                    \vol, ~animaNinho[\buses][if(zone == 0) { \vol1 } { \vol2 }].asMap,
+                    \lpf, ~animaNinho[\buses][if(zone == 0) { \lpf1 } { \lpf2 }].asMap,
+                    \hpf, ~animaNinho[\buses][if(zone == 0) { \hpf1 } { \hpf2 }].asMap,
+                    \pan, ~animaNinho[\buses][if(zone == 0) { \pan1 } { \pan2 }].asMap
+                ],
+                ~animaNinho[\synthGroup]
+            );
+        } {
+            2.do { |z|
+                old = ~animaNinho[\notes][z][num];
+                if(old.notNil) {
+                    old.set(\gate, 0);
+                    ~animaNinho[\notes][z][num] = nil;
+                };
+            };
+        };
+    }, srcID: ~animaNinho[\uid]);
+
+    MIDIdef.noteOff(\animaNinhoNoteOff, { |vel, num, chan, src|
+        var old;
+        2.do { |z|
+            old = ~animaNinho[\notes][z][num];
+            if(old.notNil) {
+                old.set(\gate, 0);
+                ~animaNinho[\notes][z][num] = nil;
+            };
+        };
+    }, srcID: ~animaNinho[\uid]);
+
+    MIDIdef.cc(\animaNinhoCC, { |val, ccNum, chan, src|
+        var key, norm, v;
+        key = ~animaNinho[\cc].findKeyForValue(ccNum);
+        if(key.notNil) {
+            norm = val / 127;
+            v = case
+                { [\vol1, \vol2].includes(key) } { norm * 0.8 }
+                { [\lpf1, \lpf2].includes(key) } { norm.linexp(0, 1, 80, 12000) }
+                { [\hpf1, \hpf2].includes(key) } { norm.linexp(0, 1, 20, 2400) }
+                { [\pan1, \pan2].includes(key) } { (norm * 2) - 1 }
+                { key == \fxMix } { norm * 0.75 }
+                { key == \fxDecay } { norm.linexp(0, 1, 0.4, 6.0) }
+                { norm };
+            ~animaNinho[\ccVals][key] = v;
+            ~animaNinho[\buses][key].set(v);
+        };
+    }, srcID: ~animaNinho[\uid]);
+
+    ~animaNinho[\openGui] = {
+        defer {
+            var win, header, footer, nav, stack, pages, makePage;
+            if(~animaNinho[\mainWin].notNil) {
+                ~animaNinho[\mainWin].front;
+            } {
+                makePage = { |pageSpecs, title|
+                    var page, layout;
+                    page = View.new;
+                    layout = VLayout.new;
+                    layout.add(StaticText(page).string_(title).stringColor_(Color.fromHexString("#E6CFE8")).font_(Font("Sans", 13, true)));
+                    pageSpecs.do { |item|
+                        var row, nameLabel, valueLabel, slider, cspec;
+                        row = View.new(page);
+                        cspec = ControlSpec(item[2], item[3], \lin);
+                        nameLabel = StaticText(row).string_(item[1]).stringColor_(Color.fromHexString("#D8D8E4")).fixedWidth_(190);
+                        valueLabel = StaticText(row).string_(~animaNinho[\ccVals][item[0]].round(0.001).asString).stringColor_(Color.fromHexString("#A9D8CB")).fixedWidth_(76);
+                        slider = Slider(row).orientation_(\horizontal).value_(cspec.unmap(~animaNinho[\ccVals][item[0]]));
+                        slider.action_({
+                            var v;
+                            v = cspec.map(slider.value);
+                            if([\min1, \max1, \min2, \max2].includes(item[0])) { v = v.round(1); };
+                            ~animaNinho[\ccVals][item[0]] = v;
+                            ~animaNinho[\buses][item[0]].set(v);
+                            valueLabel.string_(v.round(0.001).asString);
+                        });
+                        row.layout_(HLayout(nameLabel, slider, valueLabel));
+                        layout.add(row);
+                    };
+                    page.layout_(layout);
+                    page;
+                };
+                win = Window("ANIMA / NINHO - MIDI Dream Instrument", Rect(120, 120, 660, 410));
+                win.view.background_(Color.fromHexString("#1A1A24"));
+                header = StaticText(win).string_("ANIMA / NINHO    love, shelter, and the distance from reality").align_(\center).stringColor_(Color.fromHexString("#F0DCEC")).font_(Font("Sans", 15, true));
+                pages = [
+                    makePage.value([
+                        [\vol1, "Volume (CC 7)", 0.0, 0.8],
+                        [\lpf1, "Warmth / LPF (CC 74)", 120, 12000],
+                        [\hpf1, "Body / HPF (CC 75)", 20, 2400],
+                        [\pan1, "Pan (CC 10)", -1.0, 1.0],
+                        [\min1, "Low note", 0, 127],
+                        [\max1, "Split reference", 0, 127]
+                    ], "ZONE 1 - THE NEST / lower keys"),
+                    makePage.value([
+                        [\vol2, "Volume (CC 20)", 0.0, 0.8],
+                        [\lpf2, "Radiance / LPF (CC 21)", 120, 12000],
+                        [\hpf2, "Distance / HPF (CC 22)", 20, 2400],
+                        [\pan2, "Pan (CC 23)", -1.0, 1.0],
+                        [\min2, "Split reference", 0, 127],
+                        [\max2, "High note", 0, 127]
+                    ], "ZONE 2 - THE ANIMA / upper keys or MIDI channel 2"),
+                    makePage.value([
+                        [\fxMix, "Dream mixture (CC 91)", 0.0, 0.75],
+                        [\fxDecay, "Vanishing time (CC 92)", 0.4, 6.0]
+                    ], "MASTER FX - ECHOES OF AN UNREAL HOME")
+                ];
+                stack = StackLayout.new;
+                pages.do { |page| stack.add(page); };
+                nav = HLayout(
+                    Button(win).states_([["1  Ninho"]]).action_({ stack.index = 0; }),
+                    Button(win).states_([["2  Anima"]]).action_({ stack.index = 1; }),
+                    Button(win).states_([["3  Master FX"]]).action_({ stack.index = 2; })
+                );
+                footer = StaticText(win).string_("Channel 1: split keyboard  |  Channel 2: glass voice  |  Note ranges are editable").align_(\center).stringColor_(Color.fromHexString("#AAAABC"));
+                win.layout_(VLayout(header, nav, stack, footer));
+                win.onClose_({ ~animaNinho[\mainWin] = nil; });
+                ~animaNinho[\mainWin] = win;
+                win.front;
+            };
+        };
+    };
+    ~animaNinho[\openGui].value;
+});
+)
+
+
+// Source: session_2026-12-03_07-39-43
+// MODE: design
+// THEME: O petróleo ocupa uma posição central...
+(
+~petroleoCentral = Event.new;
+~petroleoCentral[\cc] = (
+    vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
+    vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
+    fxMix: 91, fxDecay: 92
+);
+~petroleoCentral[\ccVals] = (
+    vol1: 0.35, lpf1: 3500, hpf1: 60, pan1: 0.0, min1: 24, max1: 84,
+    vol2: 0.30, lpf2: 4500, hpf2: 120, pan2: 0.0, min2: 36, max2: 96,
+    fxMix: 0.25, fxDecay: 2.5
+);
+~petroleoCentral[\ranges] = (
+    vol1: [0.0, 0.8], lpf1: [80, 16000], hpf1: [20, 3000], pan1: [-1, 1],
+    min1: [0, 127], max1: [0, 127],
+    vol2: [0.0, 0.8], lpf2: [80, 16000], hpf2: [20, 3000], pan2: [-1, 1],
+    min2: [0, 127], max2: [0, 127],
+    fxMix: [0.0, 1.0], fxDecay: [0.1, 8.0]
+);
+MIDIClient.init;
+~petroleoInDevice = nil;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
+    ~petroleoUid = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        if(MIDIClient.initialized.not) { MIDIClient.init(verbose: false) };
+~petroleoInDevice = if(~scPreferredMidiUid.notNil) {
+    MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid }
+} ?? {
+    if(~scPreferredMidiLabel.notNil and: { ~scPreferredMidiLabel.asString.size > 0 }) {
+        var pref = ~scPreferredMidiLabel.asString.toLower;
+        MIDIClient.sources.detect { |src|
+            (src.device.asString ++ " " ++ src.name.asString).toLower.contains(pref)
+        }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("loopmidi")
+    }
+} ?? {
+    // Fallback 1: Arturia BeatStep Pro (skip secondary MIDIIN2 sysex port)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("beatstep") and: { label.contains("midiin2").not } and: { label.contains("midiin 2").not }
+    }
+} ?? {
+    // Fallback 2: Any real external/hardware MIDI device (skip virtual/bridge/system ports)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("bmt").not
+            and: { label.contains("bome").not }
+            and: { label.contains("midiin2").not }
+            and: { label.contains("midiin 2").not }
+            and: { label.contains("microsoft gs").not }
+            and: { label.contains("wavetable").not }
+            and: { label.contains("midi through").not }
+            and: { label.contains("iac ").not }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        (src.device.asString ++ " " ++ src.name.asString).toLower.contains("midiin2").not
+    }
+} ?? {
+    MIDIClient.sources.first
+};
+    };
+    if(~petroleoInDevice.isNil and: { ~scPreferredMidiLabel.notNil }) {
+        ~petroleoInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(~petroleoInDevice.isNil) {
+        ~petroleoInDevice = MIDIClient.sources.detect { |src|
+            var d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not and: { d.contains("microsoft").not } and: { d.contains("wavetable").not }
+        };
+    };
+    if(~petroleoInDevice.isNil) {
+        ~petroleoInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(~petroleoInDevice.isNil and: { MIDIClient.sources.notEmpty }) {
+        ~petroleoInDevice = MIDIClient.sources.first;
+    };
+    if(~petroleoInDevice.notNil) {
+        try { MIDIIn.connect(0, ~petroleoInDevice); } { MIDIIn.connectAll; };
+        ~petroleoUid = ~petroleoInDevice.uid;
+    } {
+        MIDIIn.connectAll;
+        ~petroleoUid = nil;
+    };
+};
+s.waitForBoot({
+    ~petroleoCentral[\buses] = IdentityDictionary.new;
+    ~petroleoCentral[\ccVals].keysValuesDo { |k, v|
+        ~petroleoCentral[\buses][k] = Bus.control(s, 1).set(v);
+    };
+    ~petroleoCentral[\masterBus] = Bus.audio(s, 2);
+    ~petroleoCentral[\synthGroup] = Group.new(s);
+    ~petroleoCentral[\fxGroup] = Group.after(~petroleoCentral[\synthGroup]);
+
+    SynthDef(\petroleoCentralVoice1, { |out=0, freq=110, gate=1, vel=0.7, vol=0.35, lpf=3500, hpf=60, pan=0|
+        var env, f, drift, sig, cutoff;
+        env = EnvGen.kr(Env.adsr(0.08, 0.32, 0.68, 2.8), gate, doneAction: 2);
+        f = Lag.kr(freq, 0.06);
+        drift = SinOsc.kr(0.16).range(0.997, 1.003);
+        sig = Mix([
+            Saw.ar(f * drift),
+            Pulse.ar(f * 1.006, SinOsc.kr(0.23).range(0.28, 0.72)),
+            SinOsc.ar(f * 0.5)
+        ]) / 3.sqrt;
+        cutoff = (lpf * (0.35 + (env * 0.9))).clip(40, 18000);
+        sig = RLPF.ar(sig, cutoff, 0.32.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.6.clip(0.05, 1.0));
+        sig = (sig * 1.35).tanh * 0.5;
+        sig = sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol;
+        Out.ar(out, Pan2.ar(sig, pan.clip(-1, 1)));
+    }).add;
+
+    SynthDef(\petroleoCentralVoice2, { |out=0, freq=330, gate=1, vel=0.7, vol=0.30, lpf=4500, hpf=120, pan=0|
+        var env, trig, exciter, pluck, rings, sig;
+        env = EnvGen.kr(Env.adsr(0.004, 0.22, 0.32, 1.5), gate, doneAction: 2);
+        trig = Impulse.kr(0);
+        exciter = WhiteNoise.ar(0.45) + (Impulse.ar(0) * 0.4);
+        pluck = Pluck.ar(exciter, trig, 0.1, freq.reciprocal.clip(0.0001, 0.08), 2.8, 0.38);
+        rings = Mix([
+            Ringz.ar(exciter * 0.18, freq * 2.01, 0.55),
+            Ringz.ar(exciter * 0.14, freq * 3.97, 0.38),
+            Ringz.ar(exciter * 0.10, freq * 6.13, 0.24)
+        ]) / 3.sqrt;
+        sig = ((pluck * 1.8) + (rings * 2.4)) / 2.sqrt;
+        sig = RLPF.ar(sig, (lpf * (0.55 + (env * 0.65))).clip(40, 18000), 0.4.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.65.clip(0.05, 1.0));
+        sig = (sig * 1.5).tanh * 0.5;
+        sig = sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol;
+        Out.ar(out, Pan2.ar(sig, pan.clip(-1, 1)));
+    }).add;
+
+    SynthDef(\petroleoCentralMasterFx, { |inBus=0, out=0, fxMix=0.25, fxDecay=2.5|
+        var sig, verb, echo, wet;
+        sig = In.ar(inBus, 2);
+        verb = FreeVerb2.ar(sig[0], sig[1], 0.75, 0.78, 0.28);
+        echo = CombC.ar(verb, 1.0, [0.373, 0.529], fxDecay.clip(0.1, 8.0), 0.55);
+        wet = verb + (echo * 0.45);
+        sig = (sig * (1 - fxMix.clip(0, 1))) + (wet * fxMix.clip(0, 1));
+        sig = LeakDC.ar(sig);
+        sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15);
+        sig = (sig * 1.15).tanh;
+        Out.ar(out, Limiter.ar(sig, 0.80, 0.01));
+    }).add;
+
+    s.sync;
+    ~petroleoCentral[\masterFx] = Synth.tail(~petroleoCentral[\fxGroup], \petroleoCentralMasterFx, [
+        \inBus, ~petroleoCentral[\masterBus].index, \out, 0,
+        \fxMix, ~petroleoCentral[\buses][\fxMix].asMap,
+        \fxDecay, ~petroleoCentral[\buses][\fxDecay].asMap
+    ]);
+    ~petroleoCentral[\notes] = Array.fill(2, { Array.newClear(128) });
+
+    MIDIdef.noteOn(\petroleoCentralNoteOn, { |vel, num, chan, src|
+        var zone, old, defName, prefix;
+        zone = if(chan == 1) { 1 } {
+            if(chan == 0) { 0 } {
+                if(num >= ~petroleoCentral[\ccVals][\min1] and: { num <= ~petroleoCentral[\ccVals][\max1] }) { 0 } { 1 }
+            }
+        };
+        prefix = if(zone == 0) { "1" } { "2" };
+        old = ~petroleoCentral[\notes][zone][num];
+        if(old.notNil) { old.set(\gate, 0) };
+        defName = if(zone == 0) { \petroleoCentralVoice1 } { \petroleoCentralVoice2 };
+        ~petroleoCentral[\notes][zone][num] = Synth(defName, [
+            \out, ~petroleoCentral[\masterBus].index,
+            \freq, num.midicps, \vel, vel / 127, \gate, 1,
+            \vol, ~petroleoCentral[\buses][("vol" ++ prefix).asSymbol].asMap,
+            \lpf, ~petroleoCentral[\buses][("lpf" ++ prefix).asSymbol].asMap,
+            \hpf, ~petroleoCentral[\buses][("hpf" ++ prefix).asSymbol].asMap,
+            \pan, ~petroleoCentral[\buses][("pan" ++ prefix).asSymbol].asMap
+        ], ~petroleoCentral[\synthGroup]);
+    }, srcID: ~petroleoUid);
+
+    MIDIdef.noteOff(\petroleoCentralNoteOff, { |vel, num, chan, src|
+        2.do { |zone|
+            var note = ~petroleoCentral[\notes][zone][num];
+            if(note.notNil) {
+                note.set(\gate, 0);
+                ~petroleoCentral[\notes][zone][num] = nil;
+            };
+        };
+    }, srcID: ~petroleoUid);
+
+    MIDIdef.cc(\petroleoCentralCC, { |val, ccNum, chan, src|
+        var key, range, n, mapped;
+        key = ~petroleoCentral[\cc].findKeyForValue(ccNum);
+        if(key.notNil) {
+            range = ~petroleoCentral[\ranges][key];
+            n = val / 127;
+            mapped = if(key.asString.beginsWith("lpf") or: { key.asString.beginsWith("hpf") }) {
+                range[0] * ((range[1] / range[0]) ** n)
+            } { range[0] + (n * (range[1] - range[0])) };
+            ~petroleoCentral[\ccVals][key] = mapped;
+            ~petroleoCentral[\buses][key].set(mapped);
+        };
+    }, srcID: ~petroleoUid);
+
+    ~petroleoCentral[\openGui] = {
+        defer {
+            var win, pages, pageButtons, pageSpecs, dark, accent;
+            if(~petroleoCentral[\mainWin].notNil and: { ~petroleoCentral[\mainWin].isClosed.not }) {
+                ~petroleoCentral[\mainWin].front;
+            } {
+                dark = Color.fromHexString("#1A1A24");
+                accent = Color.fromHexString("#D39A3B");
+                win = Window("PETROLEO CENTRAL - MIDI 1: Crude / MIDI 2: Derrick", Rect(100, 100, 620, 360));
+                win.background = dark;
+                ~petroleoCentral[\mainWin] = win;
+                win.onClose = { ~petroleoCentral[\mainWin] = nil };
+                pageSpecs = [
+                    ["ZONE 1 - CRUDE", [
+                        [\vol1, "Vol 1 (CC 7)", \lin], [\lpf1, "LPF 1 (CC 74)", \exp],
+                        [\hpf1, "HPF 1 (CC 75)", \exp], [\pan1, "Pan 1 (CC 10)", \lin],
+                        [\min1, "Low Note", \int], [\max1, "High Note", \int]
+                    ]],
+                    ["ZONE 2 - DERRICK", [
+                        [\vol2, "Vol 2 (CC 20)", \lin], [\lpf2, "LPF 2 (CC 21)", \exp],
+                        [\hpf2, "HPF 2 (CC 22)", \exp], [\pan2, "Pan 2 (CC 23)", \lin],
+                        [\min2, "Low Note", \int], [\max2, "High Note", \int]
+                    ]],
+                    ["MASTER FX", [
+                        [\fxMix, "Mix (CC 91)", \lin], [\fxDecay, "Decay (CC 92)", \lin]
+                    ]]
+                ];
+                pages = Array.newClear(3);
+                pageButtons = Array.newClear(3);
+                win.layout = VLayout(
+                    HLayout(*Array.fill(3, { |i|
+                        Button().states_([[pageSpecs[i][0], Color.white, Color.gray(0.2)]]).action_({ |b|
+                            3.do { |j| pages[j].visible = (i == j) };
+                        })
+                    })),
+                    HLayout(*Array.fill(3, { |pageIdx|
+                        var view;
+                        view = View().background = dark;
+                        view.layout = VLayout(*pageSpecs[pageIdx][1].collect({ |spec, itemIdx|
+                            var key, title, shape, range, row, valueText, initial, slider;
+                            key = spec[0]; title = spec[1]; shape = spec[2];
+                            range = ~petroleoCentral[\ranges][key];
+                            valueText = StaticText().stringColor_(accent).fixedWidth_(90);
+                            initial = ~petroleoCentral[\ccVals][key];
+                            slider = Slider().orientation_(\horizontal).value_(
+                                if(shape == \exp) { (initial / range[0]).log / (range[1] / range[0]).log } {
+                                    (initial - range[0]) / (range[1] - range[0])
+                                }
+                            ).action_({ |sl|
+                                var mapped = if(shape == \exp) {
+                                    range[0] * ((range[1] / range[0]) ** sl.value)
+                                } { range[0] + (sl.value * (range[1] - range[0])) };
+                                if(shape == \int) { mapped = mapped.round(1) };
+                                ~petroleoCentral[\ccVals][key] = mapped;
+                                ~petroleoCentral[\buses][key].set(mapped);
+                                valueText.string = if(shape == \int) { mapped.asInteger.asString } { mapped.round(0.001).asString };
+                            });
+                            valueText.string = if(shape == \int) { initial.asInteger.asString } { initial.round(0.001).asString };
+                            row = HLayout(StaticText().string_(title).stringColor_(Color.white).fixedWidth_(145), slider, valueText);
+                            row
+                        }));
+                        pages[pageIdx] = view;
+                        view.visible = (pageIdx == 0);
+                        view
+                    })),
+                    StaticText().string_("Polyphonic | Zone 1: viscous bass | Zone 2: metallic pumps | Hardware MIDI with automatic fallback").stringColor_(Color.gray(0.75))
+                );
+                win.front;
+            };
+        };
+    };
+    ~petroleoCentral[\openGui].value;
+});
+)
+
+
+// Source: session_2026-12-03_07-45-41
+// MODE: design
+// THEME: Sintetizador de percussão metálico e também com peles.
+(
+~ferroPele = Event.new;
+~ferroPele[\cc] = (
+    vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
+    vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
+    fxMix: 91, fxDecay: 92
+);
+MIDIClient.init;
+~ferroPele[\inDevice] = nil;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
+    ~ferroPele[\uid] = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        ~ferroPele[\inDevice] = MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid };
+    };
+    if(~ferroPele[\inDevice].isNil and: { ~scPreferredMidiLabel.notNil }) {
+        ~ferroPele[\inDevice] = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(~ferroPele[\inDevice].isNil) {
+        ~ferroPele[\inDevice] = MIDIClient.sources.detect { |src|
+            var d;
+            d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not and: { d.contains("microsoft").not } and: { d.contains("wavetable").not }
+        };
+    };
+    if(~ferroPele[\inDevice].isNil) {
+        ~ferroPele[\inDevice] = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(~ferroPele[\inDevice].isNil and: { MIDIClient.sources.notEmpty }) {
+        ~ferroPele[\inDevice] = MIDIClient.sources.first;
+    };
+    if(~ferroPele[\inDevice].notNil) {
+        try { MIDIIn.connect(0, ~ferroPele[\inDevice]); } { MIDIIn.connectAll; };
+        ~ferroPele[\uid] = ~ferroPele[\inDevice].uid;
+    } {
+        MIDIIn.connectAll;
+        ~ferroPele[\uid] = nil;
+    };
+};
+
+s.waitForBoot({
+    ~ferroPele[\ccVals] = (
+        vol1: 0.38, lpf1: 8500, hpf1: 180, pan1: 0.0, min1: 36, max1: 96,
+        vol2: 0.42, lpf2: 4200, hpf2: 35, pan2: 0.0, min2: 24, max2: 84,
+        fxMix: 0.22, fxDecay: 2.8
+    );
+    ~ferroPele[\buses] = IdentityDictionary.new;
+    ~ferroPele[\ccVals].keysValuesDo { |k, v| ~ferroPele[\buses][k] = Bus.control(s, 1).set(v); };
+    ~ferroPele[\masterBus] = Bus.audio(s, 2);
+    ~ferroPele[\synthGroup] = Group.new(s);
+    ~ferroPele[\fxGroup] = Group.after(~ferroPele[\synthGroup]);
+    ~ferroPele[\notes] = Array.fill(2, { Array.newClear(128) });
+
+    // Zona 1: laminas, sinos e barras de metal com modos inarmonicos.
+    SynthDef(\ferroPeleMetal, { |out=0, freq=220, gate=1, vel=0.7, vol=0.38, lpf=8500, hpf=180, pan=0.0|
+        var env, exc, clang, ping, sig;
+        env = EnvGen.kr(Env.adsr(0.002, 0.75, 0.0, 1.5), gate, doneAction: 2);
+        exc = PinkNoise.ar(0.35) * Decay2.ar(Impulse.ar(0), 0.0004, 0.035);
+        clang = Klank.ar(Ref([
+            freq * [1.0, 2.01, 2.756, 4.07, 5.43, 6.79],
+            [1.0, 0.65, 0.48, 0.3, 0.2, 0.12],
+            [2.4, 1.7, 1.25, 0.85, 0.55, 0.35]
+        ]), exc);
+        clang = (clang * 7.0).tanh;
+        ping = SinOsc.ar(freq * 2.003) * Decay2.ar(Impulse.ar(0), 0.001, 0.22) * 0.35;
+        sig = ((clang * 0.65) + ping) * 0.72;
+        sig = RLPF.ar(sig, lpf.clip(40, 18000), 0.32.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.55.clip(0.05, 1.0));
+        Out.ar(out, Pan2.ar(sig, pan.clip(-1, 1)) * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol);
+    }).add;
+
+    // Zona 2: pele tensionada, modos de membrana, ataque e corpo grave.
+    SynthDef(\ferroPelePele, { |out=0, freq=110, gate=1, vel=0.7, vol=0.42, lpf=4200, hpf=35, pan=0.0|
+        var env, drop, f0, exc, modes, body, snap, sig;
+        env = EnvGen.kr(Env.adsr(0.001, 0.48, 0.0, 0.45), gate, doneAction: 2);
+        drop = EnvGen.kr(Env.perc(0.001, 0.085));
+        f0 = freq * (1 + (drop * 0.75));
+        exc = PinkNoise.ar(0.55) * Decay2.ar(Impulse.ar(0), 0.0005, 0.025);
+        modes = Klank.ar(Ref([
+            f0 * [1.0, 1.593, 2.136, 2.295, 2.653],
+            [1.0, 0.55, 0.34, 0.25, 0.16],
+            [0.75, 0.52, 0.34, 0.28, 0.18]
+        ]), exc);
+        modes = (modes * 6.0).tanh;
+        body = SinOsc.ar(f0) * Decay2.ar(Impulse.ar(0), 0.001, 0.38) * 0.8;
+        snap = BPF.ar(WhiteNoise.ar, (freq * 7).clip(40, 18000), 0.2.clip(0.05, 1.0));
+        snap = snap * Decay2.ar(Impulse.ar(0), 0.0003, 0.018) * 1.2;
+        sig = ((modes * 0.55) + body + snap) * 0.62;
+        sig = RLPF.ar(sig, lpf.clip(40, 18000), 0.4.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.65.clip(0.05, 1.0));
+        Out.ar(out, Pan2.ar(sig.tanh, pan.clip(-1, 1)) * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol);
+    }).add;
+
+    SynthDef(\ferroPeleMasterFx, { |inBus=0, out=0, fxMix=0.22, fxDecay=2.8|
+        var sig, wet, room;
+        sig = In.ar(inBus, 2);
+        room = (fxDecay / 4.5).clip(0.15, 0.92);
+        wet = FreeVerb2.ar(sig[0], sig[1], 0.9, room, 0.32);
+        wet = wet + CombC.ar(wet, 0.18, [0.071, 0.093], (fxDecay * 0.35).clip(0.1, 2.0), 0.18);
+        sig = (sig * (1 - fxMix.clip(0, 1))) + (wet * fxMix.clip(0, 1));
+        sig = LeakDC.ar(sig);
+        sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15);
+        sig = (sig * 1.15).tanh;
+        Out.ar(out, Limiter.ar(sig, 0.80, 0.01));
+    }).add;
+
+    s.sync;
+    ~ferroPele[\masterFx] = Synth.tail(~ferroPele[\fxGroup], \ferroPeleMasterFx, [
+        \inBus, ~ferroPele[\masterBus].index, \out, 0,
+        \fxMix, ~ferroPele[\buses][\fxMix].asMap,
+        \fxDecay, ~ferroPele[\buses][\fxDecay].asMap
+    ]);
+
+    ~ferroPele[\setParam] = { |key, value|
+        ~ferroPele[\ccVals][key] = value;
+        ~ferroPele[\buses][key].set(value);
+    };
+
+    MIDIdef.noteOn(\ferroPeleNoteOn, { |vel, num, chan, src|
+        var z, defName, old;
+        z = if(chan == 1) { 1 } { 0 };
+        if((num < ~ferroPele[\ccVals][if(z == 0) { \min1 } { \min2 }]) or:
+            { num > ~ferroPele[\ccVals][if(z == 0) { \max1 } { \max2 }] }) { z = 1 - z; };
+        if((num >= ~ferroPele[\ccVals][if(z == 0) { \min1 } { \min2 }]) and:
+            { num <= ~ferroPele[\ccVals][if(z == 0) { \max1 } { \max2 }] }) {
+            old = ~ferroPele[\notes][z][num];
+            if(old.notNil) { old.set(\gate, 0); };
+            defName = if(z == 0) { \ferroPeleMetal } { \ferroPelePele };
+            ~ferroPele[\notes][z][num] = Synth(defName, [
+                \out, ~ferroPele[\masterBus].index, \freq, num.midicps,
+                \vel, vel / 127, \gate, 1,
+                \vol, ~ferroPele[\buses][if(z == 0) { \vol1 } { \vol2 }].asMap,
+                \lpf, ~ferroPele[\buses][if(z == 0) { \lpf1 } { \lpf2 }].asMap,
+                \hpf, ~ferroPele[\buses][if(z == 0) { \hpf1 } { \hpf2 }].asMap,
+                \pan, ~ferroPele[\buses][if(z == 0) { \pan1 } { \pan2 }].asMap
+            ], ~ferroPele[\synthGroup]);
+        };
+    }, srcID: ~ferroPele[\uid]);
+
+    MIDIdef.noteOff(\ferroPeleNoteOff, { |vel, num, chan, src|
+        2.do { |z|
+            var note;
+            note = ~ferroPele[\notes][z][num];
+            if(note.notNil) {
+                note.set(\gate, 0);
+                ~ferroPele[\notes][z][num] = nil;
+            };
+        };
+    }, srcID: ~ferroPele[\uid]);
+
+    MIDIdef.cc(\ferroPeleCC, { |val, ccNum, chan, src|
+        var key, n, mapped;
+        key = ~ferroPele[\cc].findKeyForValue(ccNum);
+        if(key.notNil) {
+            n = val / 127;
+            mapped = switch(key,
+                \vol1, { n * 0.8 }, \vol2, { n * 0.8 },
+                \lpf1, { n.linexp(0, 1, 120, 16000) },
+                \lpf2, { n.linexp(0, 1, 100, 12000) },
+                \hpf1, { n.linexp(0, 1, 40, 4000) },
+                \hpf2, { n.linexp(0, 1, 20, 1200) },
+                \pan1, { n.linlin(0, 1, -1, 1) },
+                \pan2, { n.linlin(0, 1, -1, 1) },
+                \fxMix, { n }, \fxDecay, { n.linlin(0, 1, 0.3, 7.0) },
+                { n }
+            );
+            ~ferroPele[\setParam].value(key, mapped);
+            defer {
+                if(~ferroPele[\guiSliders].notNil and: { ~ferroPele[\guiSliders][key].notNil }) {
+                    ~ferroPele[\guiSliders][key].value_(~ferroPele[\guiSpecs][key].unmap(mapped));
+                    ~ferroPele[\guiValues][key].string_(mapped.round(0.01).asString);
+                };
+            };
+        };
+    }, srcID: ~ferroPele[\uid]);
+
+    ~ferroPele[\openGui] = {
+        defer {
+            var win, pages, makePage, z1, z2, fx, tabs, hint;
+            if(~ferroPele[\mainWin].notNil) { ~ferroPele[\mainWin].close; };
+            ~ferroPele[\guiSliders] = IdentityDictionary.new;
+            ~ferroPele[\guiValues] = IdentityDictionary.new;
+            ~ferroPele[\guiSpecs] = IdentityDictionary.new;
+            makePage = { |specs|
+                var view, grid;
+                view = CompositeView.new;
+                grid = GridLayout.new;
+                specs.do { |item, row|
+                    var key, text, cs, slider, valueText, ccNumber;
+                    key = item[0];
+                    ccNumber = ~ferroPele[\cc][key];
+                    text = item[1] ++ if(ccNumber.notNil) { " (CC " ++ ccNumber ++ ")" } { "" };
+                    cs = ControlSpec(item[2], item[3], item[4] ? \lin);
+                    ~ferroPele[\guiSpecs][key] = cs;
+                    slider = Slider.new.orientation_(\horizontal)
+                        .value_(cs.unmap(~ferroPele[\ccVals][key]));
+                    valueText = StaticText.new.string_(~ferroPele[\ccVals][key].round(0.01).asString)
+                        .fixedWidth_(68).stringColor_(Color(0.72, 0.9, 0.86));
+                    slider.action_({ |sl|
+                        var mapped;
+                        mapped = cs.map(sl.value);
+                        if((key == \min1) or: { key == \max1 } or: { key == \min2 } or: { key == \max2 }) {
+                            mapped = mapped.round(1);
+                        };
+                        ~ferroPele[\setParam].value(key, mapped);
+                        valueText.string_(mapped.round(0.01).asString);
+                    });
+                    ~ferroPele[\guiSliders][key] = slider;
+                    ~ferroPele[\guiValues][key] = valueText;
+                    grid.add(StaticText.new.string_(text).stringColor_(Color.white), row, 0);
+                    grid.add(slider, row, 1);
+                    grid.add(valueText, row, 2);
+                };
+                view.layout_(grid);
+                view
+            };
+            z1 = [[\vol1, "Metal volume", 0, 0.8], [\lpf1, "Metal brilho", 120, 16000, \exp],
+                [\hpf1, "Metal corpo", 40, 4000, \exp], [\pan1, "Metal panorama", -1, 1],
+                [\min1, "Nota minima", 0, 127], [\max1, "Nota maxima", 0, 127]];
+            z2 = [[\vol2, "Pele volume", 0, 0.8], [\lpf2, "Pele brilho", 100, 12000, \exp],
+                [\hpf2, "Pele corpo", 20, 1200, \exp], [\pan2, "Pele panorama", -1, 1],
+                [\min2, "Nota minima", 0, 127], [\max2, "Nota maxima", 0, 127]];
+            fx = [[\fxMix, "Mistura da sala", 0, 1], [\fxDecay, "Cauda da sala", 0.3, 7.0]];
+            pages = StackLayout.new;
+            pages.add(makePage.value(z1));
+            pages.add(makePage.value(z2));
+            pages.add(makePage.value(fx));
+            tabs = ["1 - METAIS", "2 - PELES", "3 - SALA"].collect { |name, i|
+                Button.new.states_([[name]]).action_({ pages.index_(i); });
+            };
+            hint = StaticText.new.string_("Canal MIDI 1: metais | Canal MIDI 2: peles | Altura define tensao e afinacao")
+                .stringColor_(Color(0.65, 0.72, 0.78));
+            win = Window("FERRO & PELE - Percussao MIDI", Rect(100, 100, 680, 355));
+            win.view.background_(Color.fromHexString("#1A1A24"));
+            win.layout_(VLayout(HLayout(*tabs), pages, hint));
+            ~ferroPele[\mainWin] = win;
+            win.front;
+        };
+    };
+    ~ferroPele[\openGui].value;
+});
+)
+
+
+// Source: session_2026-12-03_18-59-02
+// MODE: design
+// THEME: Depois de ver os quadros, sai-se triste, mas correnovar a coragem. Mas como seria isso possível?
+(
+~coragemRenovada = Event.new;
+~coragemRenovada[\cc] = (
+    vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
+    vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
+    fxMix: 91, fxDecay: 92
+);
+MIDIClient.init;
+~coragemInDevice = nil;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
+    ~coragemUid = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        if(MIDIClient.initialized.not) { MIDIClient.init(verbose: false) };
+~coragemInDevice = if(~scPreferredMidiUid.notNil) {
+    MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid }
+} ?? {
+    if(~scPreferredMidiLabel.notNil and: { ~scPreferredMidiLabel.asString.size > 0 }) {
+        var pref = ~scPreferredMidiLabel.asString.toLower;
+        MIDIClient.sources.detect { |src|
+            (src.device.asString ++ " " ++ src.name.asString).toLower.contains(pref)
+        }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("loopmidi")
+    }
+} ?? {
+    // Fallback 1: Arturia BeatStep Pro (skip secondary MIDIIN2 sysex port)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("beatstep") and: { label.contains("midiin2").not } and: { label.contains("midiin 2").not }
+    }
+} ?? {
+    // Fallback 2: Any real external/hardware MIDI device (skip virtual/bridge/system ports)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("bmt").not
+            and: { label.contains("bome").not }
+            and: { label.contains("midiin2").not }
+            and: { label.contains("midiin 2").not }
+            and: { label.contains("microsoft gs").not }
+            and: { label.contains("wavetable").not }
+            and: { label.contains("midi through").not }
+            and: { label.contains("iac ").not }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        (src.device.asString ++ " " ++ src.name.asString).toLower.contains("midiin2").not
+    }
+} ?? {
+    MIDIClient.sources.first
+};
+    };
+    if(~coragemInDevice.isNil and: { ~scPreferredMidiLabel.notNil }) {
+        ~coragemInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(~coragemInDevice.isNil) {
+        ~coragemInDevice = MIDIClient.sources.detect { |src|
+            var d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not and: { d.contains("microsoft").not } and: { d.contains("wavetable").not }
+        };
+    };
+    if(~coragemInDevice.isNil) {
+        ~coragemInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(~coragemInDevice.isNil and: { MIDIClient.sources.notEmpty }) {
+        ~coragemInDevice = MIDIClient.sources.first;
+    };
+    if(~coragemInDevice.notNil) {
+        try { MIDIIn.connect(0, ~coragemInDevice); } { MIDIIn.connectAll; };
+        ~coragemUid = ~coragemInDevice.uid;
+    } {
+        MIDIIn.connectAll;
+        ~coragemUid = nil;
+    };
+};
+
+s.waitForBoot({
+    ~coragemRenovada[\ccVals] = (
+        vol1: 0.35, lpf1: 3500, hpf1: 60, pan1: 0.0, min1: 24, max1: 84,
+        vol2: 0.30, lpf2: 4500, hpf2: 120, pan2: 0.0, min2: 36, max2: 96,
+        fxMix: 0.25, fxDecay: 2.5
+    );
+    ~coragemRenovada[\buses] = IdentityDictionary.new;
+    ~coragemRenovada[\ccVals].keysValuesDo { |k, v|
+        ~coragemRenovada[\buses][k] = Bus.control(s, 1).set(v);
+    };
+    ~coragemRenovada[\masterBus] = Bus.audio(s, 2);
+    ~coragemRenovada[\synthGroup] = Group.new(s);
+    ~coragemRenovada[\fxGroup] = Group.after(~coragemRenovada[\synthGroup]);
+
+    // Zone 1: sombra contida, cordas escuras e respiracao lenta.
+    SynthDef(\coragemRenovadaSombra, {
+        |out=0, freq=220, gate=1, vel=0.7, vol=0.35, lpf=3500, hpf=60, pan=0.0|
+        var env, drift, sig, chorus;
+        env = EnvGen.kr(Env.adsr(0.38, 0.45, 0.68, 2.8), gate, doneAction: 2);
+        drift = SinOsc.kr(0.19).range(0.994, 1.006);
+        sig = Saw.ar(freq * drift) + LFTri.ar(freq * 0.501) + Pulse.ar(freq * 1.003, 0.43);
+        sig = (sig / 3.sqrt) * 0.78;
+        sig = RLPF.ar(sig, lpf.clip(40, 18000), 0.48.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.7.clip(0.05, 1.0));
+        chorus = DelayC.ar(sig, 0.04, SinOsc.kr(0.31).range(0.008, 0.018));
+        sig = ((sig + chorus) * 0.62).tanh;
+        sig = sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol;
+        Out.ar(out, Pan2.ar(sig, pan.clip(-1.0, 1.0)));
+    }).add;
+
+    // Zone 2: impulso luminoso, metal sincronizado e octava nascente.
+    SynthDef(\coragemRenovadaCoragem, {
+        |out=0, freq=220, gate=1, vel=0.7, vol=0.30, lpf=4500, hpf=120, pan=0.0|
+        var env, sweep, sync, octave, air, sig;
+        env = EnvGen.kr(Env.adsr(0.018, 0.24, 0.48, 1.15), gate, doneAction: 2);
+        sweep = EnvGen.kr(Env([0.4, 1.8, 0.75], [0.08, 0.5], \exp), gate);
+        sync = SyncSaw.ar(freq, freq * sweep * 2.01);
+        octave = Pulse.ar(freq * 2.004, SinOsc.kr(0.7).range(0.3, 0.7));
+        air = BPF.ar(PinkNoise.ar(0.5), (freq * 5).clip(40, 18000), 0.35.clip(0.05, 1.0)) * 1.8;
+        sig = ((sync + octave + air) / 3.sqrt) * 0.9;
+        sig = MoogFF.ar(sig, lpf.clip(40, 18000), 0.7);
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.65.clip(0.05, 1.0));
+        sig = (sig * 1.25).tanh;
+        sig = sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol;
+        Out.ar(out, Pan2.ar(sig, pan.clip(-1.0, 1.0)));
+    }).add;
+
+    SynthDef(\coragemRenovadaMasterFx, {
+        |inBus=0, out=0, fxMix=0.25, fxDecay=2.5|
+        var dry, echo, wet, sig;
+        dry = In.ar(inBus, 2);
+        echo = CombC.ar(dry, 0.8, [0.273, 0.347], fxDecay.clip(0.2, 6.0));
+        wet = FreeVerb2.ar(echo[0], echo[1], 0.9, 0.78, 0.38);
+        sig = (dry * (1 - fxMix.clip(0, 0.85))) + (wet * fxMix.clip(0, 0.85));
+        sig = LeakDC.ar(sig);
+        sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15);
+        sig = (sig * 1.15).tanh;
+        Out.ar(out, Limiter.ar(sig, 0.80, 0.01));
+    }).add;
+
+    s.sync;
+    ~coragemRenovada[\masterFx] = Synth.tail(~coragemRenovada[\fxGroup], \coragemRenovadaMasterFx, [
+        \inBus, ~coragemRenovada[\masterBus].index, \out, 0,
+        \fxMix, ~coragemRenovada[\buses][\fxMix].asMap,
+        \fxDecay, ~coragemRenovada[\buses][\fxDecay].asMap
+    ]);
+    ~coragemRenovada[\notes] = Array.fill(2, { Array.newClear(128) });
+
+    MIDIdef.noteOn(\coragemRenovadaNoteOn, { |vel, num, chan, src|
+        [\coragemRenovadaSombra, \coragemRenovadaCoragem].do { |defName, z|
+            var old, syn, prefix;
+            prefix = (z + 1).asString;
+            if(num >= ~coragemRenovada[\ccVals][("min" ++ prefix).asSymbol] and: {
+                num <= ~coragemRenovada[\ccVals][("max" ++ prefix).asSymbol]
+            }) {
+                old = ~coragemRenovada[\notes][z][num];
+                if(old.notNil) { old.set(\gate, 0) };
+                syn = Synth(defName, [
+                    \out, ~coragemRenovada[\masterBus].index,
+                    \freq, num.midicps, \vel, vel / 127,
+                    \vol, ~coragemRenovada[\buses][("vol" ++ prefix).asSymbol].asMap,
+                    \lpf, ~coragemRenovada[\buses][("lpf" ++ prefix).asSymbol].asMap,
+                    \hpf, ~coragemRenovada[\buses][("hpf" ++ prefix).asSymbol].asMap,
+                    \pan, ~coragemRenovada[\buses][("pan" ++ prefix).asSymbol].asMap
+                ], ~coragemRenovada[\synthGroup]);
+                ~coragemRenovada[\notes][z][num] = syn;
+            };
+        };
+    }, srcID: ~coragemUid);
+
+    MIDIdef.noteOff(\coragemRenovadaNoteOff, { |vel, num, chan, src|
+        2.do { |z|
+            var syn = ~coragemRenovada[\notes][z][num];
+            if(syn.notNil) {
+                syn.set(\gate, 0);
+                ~coragemRenovada[\notes][z][num] = nil;
+            };
+        };
+    }, srcID: ~coragemUid);
+
+    MIDIdef.cc(\coragemRenovadaCC, { |val, ccNum|
+        var key, mapped, ui;
+        key = ~coragemRenovada[\cc].keys.detect { |k| ~coragemRenovada[\cc][k] == ccNum };
+        if(key.notNil) {
+            mapped = switch(key,
+                \vol1, { val.linlin(0, 127, 0, 0.8) },
+                \vol2, { val.linlin(0, 127, 0, 0.8) },
+                \lpf1, { val.linexp(0, 127, 80, 16000) },
+                \lpf2, { val.linexp(0, 127, 80, 16000) },
+                \hpf1, { val.linexp(0, 127, 20, 2000) },
+                \hpf2, { val.linexp(0, 127, 20, 2000) },
+                \pan1, { val.linlin(0, 127, -1, 1) },
+                \pan2, { val.linlin(0, 127, -1, 1) },
+                \fxMix, { val.linlin(0, 127, 0, 0.85) },
+                \fxDecay, { val.linlin(0, 127, 0.2, 6.0) }
+            );
+            ~coragemRenovada[\ccVals][key] = mapped;
+            ~coragemRenovada[\buses][key].set(mapped);
+            ui = ~coragemRenovada[\guiSliders];
+            if(ui.notNil and: { ui[key].notNil }) {
+                defer {
+                    ui[key][0].value = ui[key][1].unmap(mapped);
+                    ui[key][2].string = mapped.round(0.01).asString;
+                };
+            };
+        };
+    }, srcID: ~coragemUid);
+
+    ~coragemRenovada[\openGui] = {
+        defer {
+            var win, stack, specs, pages, pageButtons, dark, textColor;
+            if(~coragemRenovada[\mainWin].notNil and: { ~coragemRenovada[\mainWin].isClosed.not }) {
+                ~coragemRenovada[\mainWin].front;
+            } {
+                dark = Color.fromHexString("#1A1A24");
+                textColor = Color.fromHexString("#DDD8C8");
+                ~coragemRenovada[\guiSliders] = IdentityDictionary.new;
+                specs = [
+                    [
+                        [\vol1, "Sombra Vol (CC 7)", 0, 0.8, \lin],
+                        [\lpf1, "Sombra LPF (CC 74)", 80, 16000, \exp],
+                        [\hpf1, "Sombra HPF (CC 75)", 20, 2000, \exp],
+                        [\pan1, "Sombra Pan (CC 10)", -1, 1, \lin]
+                    ],
+                    [
+                        [\vol2, "Coragem Vol (CC 20)", 0, 0.8, \lin],
+                        [\lpf2, "Coragem LPF (CC 21)", 80, 16000, \exp],
+                        [\hpf2, "Coragem HPF (CC 22)", 20, 2000, \exp],
+                        [\pan2, "Coragem Pan (CC 23)", -1, 1, \lin]
+                    ],
+                    [
+                        [\fxMix, "Eco e Luz Mix (CC 91)", 0, 0.85, \lin],
+                        [\fxDecay, "Memoria Decay (CC 92)", 0.2, 6.0, \lin]
+                    ]
+                ];
+                pages = specs.collect { |pageSpecs, pageIndex|
+                    var page;
+                    page = CompositeView().background_(dark);
+                    page.layout = VLayout(
+                        StaticText().string_(["1 - A TRISTEZA", "2 - RENOVAR A CORAGEM", "3 - O ESPACO ENTRE AS DUAS"][pageIndex])
+                            .stringColor_(textColor),
+                        *pageSpecs.collect { |pSpec|
+                            var key, label, cs, slider, valueText, row;
+                            key = pSpec[0];
+                            label = pSpec[1];
+                            cs = ControlSpec(pSpec[2], pSpec[3], pSpec[4]);
+                            valueText = StaticText().string_(~coragemRenovada[\ccVals][key].round(0.01).asString)
+                                .stringColor_(textColor).fixedWidth_(70);
+                            slider = Slider().orientation_(\horizontal).value_(cs.unmap(~coragemRenovada[\ccVals][key]));
+                            slider.action = { |sl|
+                                var mapped = cs.map(sl.value);
+                                ~coragemRenovada[\ccVals][key] = mapped;
+                                ~coragemRenovada[\buses][key].set(mapped);
+                                valueText.string = mapped.round(0.01).asString;
+                            };
+                            ~coragemRenovada[\guiSliders][key] = [slider, cs, valueText];
+                            row = CompositeView().layout_(HLayout(
+                                StaticText().string_(label).stringColor_(textColor).fixedWidth_(190), slider, valueText
+                            ));
+                            row.fixedHeight = 48;
+                            row
+                        }
+                    );
+                    page
+                };
+                stack = StackLayout.new.mode_(\stackOne);
+                pages.do { |page| stack.add(page) };
+                pageButtons = ["Tristeza", "Coragem", "Master FX"].collect { |name, i|
+                    Button().states_([[name, textColor, Color.fromHexString("#343445")]])
+                        .action_({ stack.index = i });
+                };
+                win = Window("Depois dos quadros: Tristeza / Coragem Renovada", Rect(100, 100, 660, 390));
+                win.background = dark;
+                win.layout = VLayout(HLayout(*pageButtons), stack);
+                ~coragemRenovada[\mainWin] = win.front;
+            };
+        };
+    };
+    ~coragemRenovada[\openGui].value;
+});
+)
+
+
+// Source: session_2026-12-03_19-00-10
+// MODE: design
+// THEME: Tambores, arpas, clarone.
+(
+~tamborArpaClarone = Event.new;
+~tamborArpaClarone[\cc] = (
+    vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
+    vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
+    fxMix: 91, fxDecay: 92
+);
+MIDIClient.init;
+~tacInDevice = nil;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
+    ~tacUid = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        if(MIDIClient.initialized.not) { MIDIClient.init(verbose: false) };
+~tacInDevice = if(~scPreferredMidiUid.notNil) {
+    MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid }
+} ?? {
+    if(~scPreferredMidiLabel.notNil and: { ~scPreferredMidiLabel.asString.size > 0 }) {
+        var pref = ~scPreferredMidiLabel.asString.toLower;
+        MIDIClient.sources.detect { |src|
+            (src.device.asString ++ " " ++ src.name.asString).toLower.contains(pref)
+        }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("loopmidi")
+    }
+} ?? {
+    // Fallback 1: Arturia BeatStep Pro (skip secondary MIDIIN2 sysex port)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("beatstep") and: { label.contains("midiin2").not } and: { label.contains("midiin 2").not }
+    }
+} ?? {
+    // Fallback 2: Any real external/hardware MIDI device (skip virtual/bridge/system ports)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("bmt").not
+            and: { label.contains("bome").not }
+            and: { label.contains("midiin2").not }
+            and: { label.contains("midiin 2").not }
+            and: { label.contains("microsoft gs").not }
+            and: { label.contains("wavetable").not }
+            and: { label.contains("midi through").not }
+            and: { label.contains("iac ").not }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        (src.device.asString ++ " " ++ src.name.asString).toLower.contains("midiin2").not
+    }
+} ?? {
+    MIDIClient.sources.first
+};
+    };
+    if(~tacInDevice.isNil and: { ~scPreferredMidiLabel.notNil }) {
+        ~tacInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(~tacInDevice.isNil) {
+        ~tacInDevice = MIDIClient.sources.detect { |src|
+            var d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not and: { d.contains("microsoft").not } and: { d.contains("wavetable").not }
+        };
+    };
+    if(~tacInDevice.isNil) {
+        ~tacInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(~tacInDevice.isNil and: { MIDIClient.sources.notEmpty }) {
+        ~tacInDevice = MIDIClient.sources.first;
+    };
+    if(~tacInDevice.notNil) {
+        try { MIDIIn.connect(0, ~tacInDevice); } { MIDIIn.connectAll; };
+        ~tacUid = ~tacInDevice.uid;
+    } {
+        MIDIIn.connectAll;
+        ~tacUid = nil;
+    };
+};
+
+s.waitForBoot({
+    var ns = ~tamborArpaClarone;
+
+    ns[\ccVals] = (
+        vol1: 0.35, lpf1: 3500, hpf1: 45, pan1: 0.0, min1: 24, max1: 72,
+        vol2: 0.30, lpf2: 4800, hpf2: 90, pan2: 0.0, min2: 36, max2: 96,
+        fxMix: 0.28, fxDecay: 3.2
+    );
+    ns[\specs] = [
+        [[\vol1, "Tambores Vol (CC 7)", 0.0, 0.8, 0.001],
+         [\lpf1, "Tambores LPF (CC 74)", 120, 16000, 1],
+         [\hpf1, "Tambores HPF (CC 75)", 20, 1800, 1],
+         [\pan1, "Tambores Pan (CC 10)", -1.0, 1.0, 0.001],
+         [\min1, "Zona 1 Min", 0, 127, 1],
+         [\max1, "Zona 1 Max", 0, 127, 1]],
+        [[\vol2, "Arpa/Clarone Vol (CC 20)", 0.0, 0.8, 0.001],
+         [\lpf2, "Arpa/Clarone LPF (CC 21)", 120, 16000, 1],
+         [\hpf2, "Arpa/Clarone HPF (CC 22)", 20, 1800, 1],
+         [\pan2, "Arpa/Clarone Pan (CC 23)", -1.0, 1.0, 0.001],
+         [\min2, "Zona 2 Min", 0, 127, 1],
+         [\max2, "Zona 2 Max", 0, 127, 1]],
+        [[\fxMix, "Reverb Mix (CC 91)", 0.0, 0.85, 0.001],
+         [\fxDecay, "Reverb Decay (CC 92)", 0.3, 8.0, 0.01]]
+    ];
+    ns[\buses] = IdentityDictionary.new;
+    ns[\ccVals].keysValuesDo { |k, v| ns[\buses][k] = Bus.control(s, 1).set(v); };
+    ns[\masterBus] = Bus.audio(s, 2);
+    ns[\synthGroup] = Group.new(s);
+    ns[\fxGroup] = Group.after(ns[\synthGroup]);
+
+    SynthDef(\tacTamborMemoria, { |out=0, freq=110, gate=1, vel=0.7, vol=0.35, lpf=3500, hpf=45, pan=0.0|
+        var env, hitEnv, pitchEnv, skin, wood, rim, sig;
+        env = EnvGen.kr(Env.adsr(0.002, 0.10, 0.24, 0.30, 1, -4), gate, doneAction: 2);
+        hitEnv = EnvGen.kr(Env.perc(0.001, 0.065), gate);
+        pitchEnv = EnvGen.kr(Env([2.8, 1.08, 1.0], [0.018, 0.09], \exp), gate);
+        skin = SinOsc.ar(freq.clip(28, 900) * pitchEnv) * 0.85;
+        wood = Ringz.ar(PinkNoise.ar(0.7), freq.clip(35, 1200) * [1.51, 2.17], [0.08, 0.045]).sum * 0.8;
+        rim = HPF.ar(WhiteNoise.ar(0.65), 2400) * hitEnv;
+        sig = ((skin + wood + rim) / 2.2.sqrt).tanh * 0.72;
+        sig = RLPF.ar(sig, lpf.clip(40, 18000), 0.42.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.6.clip(0.05, 1.0));
+        sig = Pan2.ar(sig, pan.clip(-1, 1));
+        Out.ar(out, sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol);
+    }).add;
+
+    SynthDef(\tacArpaClarone, { |out=0, freq=220, gate=1, vel=0.7, vol=0.30, lpf=4800, hpf=90, pan=0.0|
+        var env, pluckEnv, f, arpa, clarone, breath, reed, drift, sig, stereo;
+        env = EnvGen.kr(Env.adsr(0.018, 0.32, 0.58, 1.15, 1, -3), gate, doneAction: 2);
+        pluckEnv = EnvGen.kr(Env.perc(0.002, 2.4, 1, -4), gate);
+        f = freq.clip(40, 2200);
+        drift = LFNoise1.kr(0.32).range(0.998, 1.002);
+        arpa = Pluck.ar(WhiteNoise.ar(0.7), gate, 0.08, (1 / f).clip(0.0004, 0.025), 2.8, 0.32) * 2.2;
+        arpa = arpa + (SinOsc.ar(f * 2.01) * pluckEnv * 0.13);
+        breath = BPF.ar(PinkNoise.ar(0.4), (f * 4).clip(100, 7000), 0.32) * 1.4;
+        reed = Pulse.ar(f * drift, SinOsc.kr(0.21).range(0.32, 0.52)) * 0.55;
+        reed = reed + (SinOsc.ar(f) * 0.55) + (SinOsc.ar(f * 3.003) * 0.17);
+        clarone = (reed + breath).tanh * 0.62;
+        sig = (arpa * pluckEnv) + (clarone * 0.58);
+        sig = (sig / 1.7).tanh * 0.85;
+        sig = RLPF.ar(sig, lpf.clip(40, 18000), 0.35.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.65.clip(0.05, 1.0));
+        stereo = sig + DelayC.ar(sig, 0.04, SinOsc.kr([0.31, 0.37]).range(0.008, 0.018));
+        stereo = Splay.ar(stereo) * 0.72;
+        stereo = if(stereo.isKindOf(Collection)) { Balance2.ar(stereo[0], stereo[1], pan.clip(-1, 1)) } { Pan2.ar(stereo, pan.clip(-1, 1)) };
+        Out.ar(out, stereo * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol);
+    }).add;
+
+    SynthDef(\tacMasterFx, { |inBus=0, out=0, fxMix=0.28, fxDecay=3.2|
+        var dry, wet, sig, mix;
+        dry = In.ar(inBus, 2);
+        wet = FreeVerb2.ar(dry[0], dry[1], 1.0, 0.82, 0.32);
+        wet = wet + AllpassC.ar(wet, 0.12, [0.037, 0.053], fxDecay.clip(0.3, 8.0) * 0.32);
+        mix = fxMix.clip(0.0, 0.85);
+        sig = (dry * (1 - mix)) + (wet * mix);
+        sig = LeakDC.ar(sig);
+        sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15);
+        sig = (sig * 1.15).tanh;
+        Out.ar(out, Limiter.ar(sig, 0.80, 0.01));
+    }).add;
+
+    s.sync;
+    ns[\masterFx] = Synth.tail(ns[\fxGroup], \tacMasterFx, [
+        \inBus, ns[\masterBus].index, \out, 0,
+        \fxMix, ns[\buses][\fxMix].asMap,
+        \fxDecay, ns[\buses][\fxDecay].asMap
+    ]);
+    ns[\notes] = Array.fill(2, { Array.newClear(128) });
+
+    MIDIdef.noteOn(\tacNoteOn, { |vel, num, chan, src|
+        var zones;
+        zones = if(chan == 0) { [0] } { if(chan == 1) { [1] } { [0, 1] } };
+        zones.do { |z|
+            var loKey, hiKey, defName;
+            loKey = if(z == 0) { \min1 } { \min2 };
+            hiKey = if(z == 0) { \max1 } { \max2 };
+            if(num >= ns[\ccVals][loKey] and: { num <= ns[\ccVals][hiKey] }) {
+                if(ns[\notes][z][num].notNil) { ns[\notes][z][num].set(\gate, 0); };
+                defName = if(z == 0) { \tacTamborMemoria } { \tacArpaClarone };
+                ns[\notes][z][num] = Synth(defName, [
+                    \out, ns[\masterBus].index, \freq, num.midicps,
+                    \vel, (vel / 127).clip(0.01, 1.0), \gate, 1,
+                    \vol, ns[\buses][if(z == 0) { \vol1 } { \vol2 }].asMap,
+                    \lpf, ns[\buses][if(z == 0) { \lpf1 } { \lpf2 }].asMap,
+                    \hpf, ns[\buses][if(z == 0) { \hpf1 } { \hpf2 }].asMap,
+                    \pan, ns[\buses][if(z == 0) { \pan1 } { \pan2 }].asMap
+                ], ns[\synthGroup]);
+            };
+        };
+    }, srcID: ~tacUid);
+
+    MIDIdef.noteOff(\tacNoteOff, { |vel, num, chan, src|
+        2.do { |z|
+            if(ns[\notes][z][num].notNil) {
+                ns[\notes][z][num].set(\gate, 0);
+                ns[\notes][z][num] = nil;
+            };
+        };
+    }, srcID: ~tacUid);
+
+    MIDIdef.cc(\tacCC, { |val, ccNum|
+        ns[\cc].keysValuesDo { |key, num|
+            var spec, v;
+            if(ccNum == num) {
+                spec = ns[\specs].flatten.detect { |sp| sp[0] == key };
+                v = spec[2] + ((val / 127) * (spec[3] - spec[2]));
+                if(spec[4] == 1) { v = v.round(1) };
+                ns[\ccVals][key] = v;
+                ns[\buses][key].set(v);
+                if(ns[\mainWin].notNil and: { ns[\mainWin].isClosed.not }) {
+                    defer {
+                        if(ns[\sliders][key].notNil) { ns[\sliders][key].value = v };
+                        if(ns[\valueLabels][key].notNil) {
+                            ns[\valueLabels][key].string = if(spec[4] == 1) { v.asInteger.asString } { v.round(0.001).asString };
+                        };
+                    };
+                };
+            };
+        };
+    }, srcID: ~tacUid);
+
+    ns[\openGui] = {
+        defer {
+            var win, pageStack, pageIndex, pageTitle, pages, names;
+            pages = Array.new;
+            names = ["Tambores", "Arpas e Clarone", "Espaco Master"];
+            pageIndex = 0;
+            ns[\sliders] = IdentityDictionary.new;
+            ns[\valueLabels] = IdentityDictionary.new;
+            win = Window("Tambores, Arpas, Clarone", Rect(120, 120, 650, 390));
+            win.background = Color.fromHexString("#1A1A24");
+            ns[\mainWin] = win;
+            win.layout = VLayout(
+                StaticText().string_("TAMBORES  /  ARPAS  /  CLARONE").align_(\center)
+                    .stringColor_(Color.fromHexString("#E7C891")).font_(Font("Helvetica", 18, true)),
+                HLayout(
+                    Button().states_([["< Pagina"]]).action_({
+                        pageIndex = (pageIndex + 2) % 3;
+                        pageStack.index = pageIndex;
+                        pageTitle.string = names[pageIndex];
+                    }),
+                    [pageTitle = StaticText().string_(names[0]).align_(\center)
+                        .stringColor_(Color.white).font_(Font("Helvetica", 14)), stretch: 1],
+                    Button().states_([["Pagina >"]]).action_({
+                        pageIndex = (pageIndex + 1) % 3;
+                        pageStack.index = pageIndex;
+                        pageTitle.string = names[pageIndex];
+                    })
+                ),
+                View().layout_(StackLayout())
+            );
+            pageStack = win.view.children.last.layout;
+            3.do { |pIdx|
+                var page;
+                page = View().layout_(VLayout());
+                ns[\specs][pIdx].do { |spec|
+                    var k, label, slider, valueLabel, row;
+                    k = spec[0];
+                    row = HLayout();
+                    label = StaticText().string_(spec[1]).stringColor_(Color.fromHexString("#D8D8E4"))
+                        .font_(Font("Helvetica", 12)).fixedWidth_(230);
+                    slider = Slider().orientation_(\horizontal)
+                        .background_(Color.fromHexString("#303044"))
+                        .knobColor_(Color.fromHexString("#D99A5B"));
+                    slider.minWidth = 270;
+                    slider.value = ns[\ccVals][k];
+                    valueLabel = StaticText().fixedWidth_(80).align_(\right).stringColor_(Color.white);
+                    valueLabel.string = if(spec[4] == 1) { ns[\ccVals][k].asInteger.asString } { ns[\ccVals][k].round(0.001).asString };
+                    slider.action = { |sl|
+                        var v;
+                        v = sl.value;
+                        if(spec[4] == 1) { v = v.round(1); sl.value = v };
+                        ns[\ccVals][k] = v;
+                        ns[\buses][k].set(v);
+                        valueLabel.string = if(spec[4] == 1) { v.asInteger.asString } { v.round(0.001).asString };
+                    };
+                    row.add(label); row.add(slider, 1); row.add(valueLabel);
+                    page.layout.add(row);
+                    ns[\sliders][k] = slider;
+                    ns[\valueLabels][k] = valueLabel;
+                };
+                page.layout.add(nil, 1);
+                pageStack.add(page);
+            };
+            pageStack.index = 0;
+            win.front;
+        };
+    };
+    ns[\openGui].value;
+});
+)
+
+
+// Source: session_2026-12-03_19-06-56
+// MODE: design
+// THEME: Ataque percussivo e corpo extremamente expressivo.
+(
+~corpoAtaque = Event.new;
+~corpoAtaque[\cc] = (
+    vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
+    vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
+    fxMix: 91, fxDecay: 92
+);
+MIDIClient.init;
+~corpoAtaqueInDevice = nil;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
+    ~corpoAtaqueUid = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        if(MIDIClient.initialized.not) { MIDIClient.init(verbose: false) };
+~corpoAtaqueInDevice = if(~scPreferredMidiUid.notNil) {
+    MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid }
+} ?? {
+    if(~scPreferredMidiLabel.notNil and: { ~scPreferredMidiLabel.asString.size > 0 }) {
+        var pref = ~scPreferredMidiLabel.asString.toLower;
+        MIDIClient.sources.detect { |src|
+            (src.device.asString ++ " " ++ src.name.asString).toLower.contains(pref)
+        }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("loopmidi")
+    }
+} ?? {
+    // Fallback 1: Arturia BeatStep Pro (skip secondary MIDIIN2 sysex port)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("beatstep") and: { label.contains("midiin2").not } and: { label.contains("midiin 2").not }
+    }
+} ?? {
+    // Fallback 2: Any real external/hardware MIDI device (skip virtual/bridge/system ports)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("bmt").not
+            and: { label.contains("bome").not }
+            and: { label.contains("midiin2").not }
+            and: { label.contains("midiin 2").not }
+            and: { label.contains("microsoft gs").not }
+            and: { label.contains("wavetable").not }
+            and: { label.contains("midi through").not }
+            and: { label.contains("iac ").not }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        (src.device.asString ++ " " ++ src.name.asString).toLower.contains("midiin2").not
+    }
+} ?? {
+    MIDIClient.sources.first
+};
+    };
+    if(~corpoAtaqueInDevice.isNil and: { ~scPreferredMidiLabel.notNil }) {
+        ~corpoAtaqueInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(~corpoAtaqueInDevice.isNil) {
+        ~corpoAtaqueInDevice = MIDIClient.sources.detect { |src|
+            var d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not and: { d.contains("microsoft").not } and: { d.contains("wavetable").not }
+        };
+    };
+    if(~corpoAtaqueInDevice.isNil) {
+        ~corpoAtaqueInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(~corpoAtaqueInDevice.isNil and: { MIDIClient.sources.notEmpty }) {
+        ~corpoAtaqueInDevice = MIDIClient.sources.first;
+    };
+    if(~corpoAtaqueInDevice.notNil) {
+        try { MIDIIn.connect(0, ~corpoAtaqueInDevice); } { MIDIIn.connectAll; };
+        ~corpoAtaqueUid = ~corpoAtaqueInDevice.uid;
+    } {
+        MIDIIn.connectAll;
+        ~corpoAtaqueUid = nil;
+    };
+};
+
+s.waitForBoot({
+    ~corpoAtaque[\ccVals] = (
+        vol1: 0.35, lpf1: 3500, hpf1: 60, pan1: 0.0, min1: 24, max1: 84,
+        vol2: 0.30, lpf2: 4500, hpf2: 120, pan2: 0.0, min2: 36, max2: 96,
+        fxMix: 0.25, fxDecay: 2.5
+    );
+    ~corpoAtaque[\buses] = IdentityDictionary.new;
+    ~corpoAtaque[\ccVals].keysValuesDo { |k, v|
+        ~corpoAtaque[\buses][k] = Bus.control(s, 1).set(v);
+    };
+    ~corpoAtaque[\masterBus] = Bus.audio(s, 2);
+    ~corpoAtaque[\synthGroup] = Group.new(s);
+    ~corpoAtaque[\fxGroup] = Group.after(~corpoAtaque[\synthGroup]);
+    ~corpoAtaque[\notes] = Array.fill(2, { Array.newClear(128) });
+
+    SynthDef(\corpoAtaquePele, { |out=0, freq=220, gate=1, vel=0.7, vol=0.35, lpf=3500, hpf=60, pan=0.0|
+        var env, pluck, snap, thump, sig, cut, pitchEnv;
+        env = EnvGen.kr(Env.adsr(0.002, 0.16, 0.52, 1.25, 1, -3), gate, doneAction: 2);
+        pitchEnv = EnvGen.kr(Env([2.5, 1], [0.045], \exp));
+        pluck = Pluck.ar(
+            WhiteNoise.ar(0.8), 1, 0.08,
+            freq.reciprocal.clip(0.0005, 0.08),
+            0.7 + (vel * 3.2),
+            (0.18 + (vel * 0.52)).clip(-0.95, 0.95)
+        );
+        snap = BPF.ar(WhiteNoise.ar, (freq * 13).clip(80, 16000), 0.28.clip(0.05, 1.0)) * 5;
+        snap = snap * EnvGen.kr(Env.perc(0.001, 0.055));
+        thump = SinOsc.ar(freq * pitchEnv) * EnvGen.kr(Env.perc(0.001, 0.20));
+        sig = ((pluck * 1.35) + (snap * 0.32) + (thump * 0.65)).tanh;
+        cut = (lpf * (0.55 + (vel * 0.9))).clip(40, 18000);
+        sig = RLPF.ar(sig, cut, (0.48 - (vel * 0.20)).clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.7.clip(0.05, 1.0));
+        sig = sig * 0.62 * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol;
+        Out.ar(out, Pan2.ar(sig, pan.clip(-1, 1)));
+    }).add;
+
+    SynthDef(\corpoAtaqueCarne, { |out=0, freq=220, gate=1, vel=0.7, vol=0.30, lpf=4500, hpf=120, pan=0.0|
+        var env, hit, exc, modes, mod, carrier, sig, cut;
+        env = EnvGen.kr(Env.adsr(0.003, 0.24, 0.62, 1.8, 1, -2), gate, doneAction: 2);
+        hit = EnvGen.kr(Env.perc(0.001, 0.12));
+        exc = WhiteNoise.ar * Decay2.ar(Impulse.ar(0), 0.001, 0.045);
+        modes = DynKlank.ar(
+            Ref([[1, 2.02, 3.91, 5.43], [0.5, 0.27, 0.14, 0.08], [1.2, 0.85, 0.55, 0.32]]),
+            exc, freq
+        ) * 3.2;
+        mod = SinOsc.ar(freq * (1.5 + vel)) * freq * (0.25 + (vel * 1.7)) * (0.3 + hit);
+        carrier = SinOsc.ar(freq + mod);
+        sig = ((carrier * 0.7) + (modes * 0.8) + (hit * carrier * 0.35)).tanh;
+        cut = (lpf * (0.45 + (vel * 1.1)) * (1 + (hit * 0.8))).clip(40, 18000);
+        sig = RLPF.ar(sig, cut, (0.38 - (vel * 0.16)).clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.65.clip(0.05, 1.0));
+        sig = sig * 0.58 * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol;
+        Out.ar(out, Pan2.ar(sig, pan.clip(-1, 1)));
+    }).add;
+
+    SynthDef(\corpoAtaqueMasterFx, { |inBus=0, out=0, fxMix=0.25, fxDecay=2.5|
+        var sig, wet;
+        sig = In.ar(inBus, 2);
+        wet = FreeVerb2.ar(sig[0], sig[1], 1, (fxDecay / 6).clip(0.15, 0.95), 0.28);
+        sig = (sig * (1 - fxMix.clip(0, 0.9))) + (wet * fxMix.clip(0, 0.9));
+        sig = LeakDC.ar(sig);
+        sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15);
+        sig = (sig * 1.15).tanh;
+        Out.ar(out, Limiter.ar(sig, 0.80, 0.01));
+    }).add;
+    s.sync;
+
+    ~corpoAtaque[\masterFx] = Synth.tail(~corpoAtaque[\fxGroup], \corpoAtaqueMasterFx, [
+        \inBus, ~corpoAtaque[\masterBus].index, \out, 0,
+        \fxMix, ~corpoAtaque[\buses][\fxMix].asMap,
+        \fxDecay, ~corpoAtaque[\buses][\fxDecay].asMap
+    ]);
+
+    MIDIdef.noteOn(\corpoAtaqueNoteOn, { |vel, num, chan, src|
+        var v, zone;
+        v = vel / 127;
+        if(vel == 0) {
+            2.do { |z|
+                if(~corpoAtaque[\notes][z][num].notNil) {
+                    ~corpoAtaque[\notes][z][num].set(\gate, 0);
+                    ~corpoAtaque[\notes][z][num] = nil;
+                };
+            };
+        } {
+            if(num >= ~corpoAtaque[\ccVals][\min1] and: { num <= ~corpoAtaque[\ccVals][\max1] }) {
+                zone = 0;
+                if(~corpoAtaque[\notes][zone][num].notNil) { ~corpoAtaque[\notes][zone][num].set(\gate, 0); };
+                ~corpoAtaque[\notes][zone][num] = Synth(\corpoAtaquePele, [
+                    \out, ~corpoAtaque[\masterBus], \freq, num.midicps, \vel, v,
+                    \vol, ~corpoAtaque[\buses][\vol1].asMap, \lpf, ~corpoAtaque[\buses][\lpf1].asMap,
+                    \hpf, ~corpoAtaque[\buses][\hpf1].asMap, \pan, ~corpoAtaque[\buses][\pan1].asMap
+                ], ~corpoAtaque[\synthGroup]);
+            };
+            if(num >= ~corpoAtaque[\ccVals][\min2] and: { num <= ~corpoAtaque[\ccVals][\max2] }) {
+                zone = 1;
+                if(~corpoAtaque[\notes][zone][num].notNil) { ~corpoAtaque[\notes][zone][num].set(\gate, 0); };
+                ~corpoAtaque[\notes][zone][num] = Synth(\corpoAtaqueCarne, [
+                    \out, ~corpoAtaque[\masterBus], \freq, num.midicps, \vel, v,
+                    \vol, ~corpoAtaque[\buses][\vol2].asMap, \lpf, ~corpoAtaque[\buses][\lpf2].asMap,
+                    \hpf, ~corpoAtaque[\buses][\hpf2].asMap, \pan, ~corpoAtaque[\buses][\pan2].asMap
+                ], ~corpoAtaque[\synthGroup]);
+            };
+        };
+    }, srcID: ~corpoAtaqueUid);
+
+    MIDIdef.noteOff(\corpoAtaqueNoteOff, { |vel, num, chan, src|
+        2.do { |z|
+            if(~corpoAtaque[\notes][z][num].notNil) {
+                ~corpoAtaque[\notes][z][num].set(\gate, 0);
+                ~corpoAtaque[\notes][z][num] = nil;
+            };
+        };
+    }, srcID: ~corpoAtaqueUid);
+
+    MIDIdef.cc(\corpoAtaqueCC, { |val, ccNum|
+        var key, norm, mapped;
+        key = ~corpoAtaque[\cc].findKeyForValue(ccNum);
+        if(key.notNil) {
+            norm = val / 127;
+            mapped = case
+            { key.asString.contains("vol") } { norm * 0.8 }
+            { key.asString.contains("lpf") } { norm.linexp(0, 1, 80, 14000) }
+            { key.asString.contains("hpf") } { norm.linexp(0, 1, 20, 3000) }
+            { key.asString.contains("pan") } { norm.linlin(0, 1, -1, 1) }
+            { key == \fxMix } { norm * 0.85 }
+            { key == \fxDecay } { norm.linlin(0, 1, 0.3, 6.0) }
+            { norm };
+            ~corpoAtaque[\ccVals][key] = mapped;
+            ~corpoAtaque[\buses][key].set(mapped);
+        };
+    }, srcID: ~corpoAtaqueUid);
+
+    ~corpoAtaque[\openGui] = {
+        defer {
+            var win, pages, stack, pageLabel, specs, buildPage, pageIndex;
+            if(~corpoAtaque[\mainWin].notNil and: { ~corpoAtaque[\mainWin].isClosed.not }) {
+                ~corpoAtaque[\mainWin].front;
+            } {
+                specs = [
+                    [\vol1, "Pele Vol (CC 7)", 0.0, 0.8, \lin], [\lpf1, "Pele LPF (CC 74)", 80, 14000, \exp],
+                    [\hpf1, "Pele HPF (CC 75)", 20, 3000, \exp], [\pan1, "Pele Pan (CC 10)", -1, 1, \lin],
+                    [\min1, "Pele Nota Min", 0, 127, \lin], [\max1, "Pele Nota Max", 0, 127, \lin],
+                    [\vol2, "Carne Vol (CC 20)", 0.0, 0.8, \lin], [\lpf2, "Carne LPF (CC 21)", 80, 14000, \exp],
+                    [\hpf2, "Carne HPF (CC 22)", 20, 3000, \exp], [\pan2, "Carne Pan (CC 23)", -1, 1, \lin],
+                    [\min2, "Carne Nota Min", 0, 127, \lin], [\max2, "Carne Nota Max", 0, 127, \lin],
+                    [\fxMix, "Reverb Mix (CC 91)", 0, 0.85, \lin], [\fxDecay, "Reverb Decay (CC 92)", 0.3, 6, \lin]
+                ];
+                buildPage = { |items|
+                    var view;
+                    view = View();
+                    view.layout = VLayout();
+                    items.do { |spec|
+                        var key, label, cs, row, readout, slider;
+                        key = spec[0]; label = spec[1];
+                        cs = ControlSpec(spec[2], spec[3], spec[4]);
+                        row = View(); readout = StaticText().fixedWidth_(76);
+                        slider = Slider().orientation_(\horizontal).value_(cs.unmap(~corpoAtaque[\ccVals][key]));
+                        readout.string = if(~corpoAtaque[\ccVals][key] >= 100) {
+                            ~corpoAtaque[\ccVals][key].round(1).asString
+                        } { ~corpoAtaque[\ccVals][key].round(0.001).asString };
+                        slider.action = { |widget|
+                            var value;
+                            value = cs.map(widget.value);
+                            if([\min1, \max1, \min2, \max2].includes(key)) { value = value.round(1); };
+                            ~corpoAtaque[\ccVals][key] = value;
+                            ~corpoAtaque[\buses][key].set(value);
+                            readout.string = if(value >= 100) { value.round(1).asString } { value.round(0.001).asString };
+                        };
+                        row.layout = HLayout(StaticText().string_(label).fixedWidth_(190), slider, readout);
+                        view.layout.add(row);
+                    };
+                    view.layout.add(nil, 1);
+                    view
+                };
+                pages = [buildPage.(specs[0..5]), buildPage.(specs[6..11]), buildPage.(specs[12..13])];
+                pageIndex = 0;
+                win = Window("Corpo Ataque | Percussao Expressiva", Rect(100, 100, 650, 360));
+                win.background = Color.fromHexString("#1A1A24");
+                stack = StackLayout(pages[0], pages[1], pages[2]);
+                pageLabel = StaticText().string_("1 / 3  PELE").align_(\center).stringColor_(Color.white);
+                win.layout = VLayout(
+                    StaticText().string_("ATAQUE PERCUSSIVO / CORPO EXTREMAMENTE EXPRESSIVO").align_(\center).stringColor_(Color.fromHexString("#E8B86D")),
+                    HLayout(
+                        Button().states_([["<"]]).action = {
+                            pageIndex = (pageIndex - 1).wrap(0, 2); stack.index = pageIndex;
+                            pageLabel.string = (pageIndex + 1).asString ++ " / 3  " ++ ["PELE", "CARNE", "MASTER FX"][pageIndex];
+                        },
+                        pageLabel,
+                        Button().states_([[">"]]).action = {
+                            pageIndex = (pageIndex + 1).wrap(0, 2); stack.index = pageIndex;
+                            pageLabel.string = (pageIndex + 1).asString ++ " / 3  " ++ ["PELE", "CARNE", "MASTER FX"][pageIndex];
+                        }
+                    ),
+                    stack
+                );
+                ~corpoAtaque[\mainWin] = win;
+                win.front;
+            };
+        };
+    };
+    ~corpoAtaque[\openGui].value;
+});
+)
+
+
+// Source: session_2026-12-04_16-51-46
+// MODE: design
+// THEME: Qual era o assunto da ópera que você planejou com Dylan Thomas? Não penso que se possa dizer que o projeto jamais foi além da escolha de um assunto, mas Dyla...
+(
+// An opera that remained a beautiful subject: tidal chorus and glass bell.
+~operaDylan = Event.new;
+~operaDylan[\cc] = (
+    vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
+    vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
+    fxMix: 91, fxDecay: 92
+);
+MIDIClient.init;
+~operaInDevice = nil;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
+    ~operaUid = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        if(MIDIClient.initialized.not) { MIDIClient.init(verbose: false) };
+~operaInDevice = if(~scPreferredMidiUid.notNil) {
+    MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid }
+} ?? {
+    if(~scPreferredMidiLabel.notNil and: { ~scPreferredMidiLabel.asString.size > 0 }) {
+        var pref = ~scPreferredMidiLabel.asString.toLower;
+        MIDIClient.sources.detect { |src|
+            (src.device.asString ++ " " ++ src.name.asString).toLower.contains(pref)
+        }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("loopmidi")
+    }
+} ?? {
+    // Fallback 1: Arturia BeatStep Pro (skip secondary MIDIIN2 sysex port)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("beatstep") and: { label.contains("midiin2").not } and: { label.contains("midiin 2").not }
+    }
+} ?? {
+    // Fallback 2: Any real external/hardware MIDI device (skip virtual/bridge/system ports)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("bmt").not
+            and: { label.contains("bome").not }
+            and: { label.contains("midiin2").not }
+            and: { label.contains("midiin 2").not }
+            and: { label.contains("microsoft gs").not }
+            and: { label.contains("wavetable").not }
+            and: { label.contains("midi through").not }
+            and: { label.contains("iac ").not }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        (src.device.asString ++ " " ++ src.name.asString).toLower.contains("midiin2").not
+    }
+} ?? {
+    MIDIClient.sources.first
+};
+    };
+    if(~operaInDevice.isNil and: { ~scPreferredMidiLabel.notNil }) {
+        ~operaInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(~operaInDevice.isNil) {
+        ~operaInDevice = MIDIClient.sources.detect { |src|
+            var d;
+            d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not and: { d.contains("microsoft").not } and: { d.contains("wavetable").not }
+        };
+    };
+    if(~operaInDevice.isNil) {
+        ~operaInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(~operaInDevice.isNil and: { MIDIClient.sources.notEmpty }) {
+        ~operaInDevice = MIDIClient.sources.first;
+    };
+    if(~operaInDevice.notNil) {
+        try { MIDIIn.connect(0, ~operaInDevice); } { MIDIIn.connectAll; };
+        ~operaUid = ~operaInDevice.uid;
+    } {
+        MIDIIn.connectAll;
+        ~operaUid = nil;
+    };
+};
+s.waitForBoot({
+    ~operaDylan[\ccVals] = (
+        vol1: 0.35, lpf1: 3500, hpf1: 60, pan1: 0.0, min1: 24, max1: 84,
+        vol2: 0.30, lpf2: 4500, hpf2: 120, pan2: 0.0, min2: 36, max2: 96,
+        fxMix: 0.25, fxDecay: 2.5
+    );
+    ~operaDylan[\buses] = IdentityDictionary.new;
+    ~operaDylan[\ccVals].keysValuesDo { |k, v| ~operaDylan[\buses][k] = Bus.control(s, 1).set(v); };
+    ~operaDylan[\masterBus] = Bus.audio(s, 2);
+    ~operaDylan[\synthGroup] = Group.new(s);
+    ~operaDylan[\fxGroup] = Group.after(~operaDylan[\synthGroup]);
+
+    SynthDef(\operaDylanVoice1, { |out=0, freq=220, gate=1, vel=0.7, vol=0.35, lpf=3500, hpf=60, pan=0.0|
+        var env, vibrato, reed, breath, sig;
+        env = EnvGen.kr(Env.adsr(0.035, 0.22, 0.72, 0.7), gate, doneAction: 2);
+        vibrato = SinOsc.kr(LFNoise1.kr(0.25).range(4.4, 6.1)).range(0.996, 1.004);
+        reed = (Saw.ar(freq * vibrato * [0.997, 1.003]) + Pulse.ar(freq * vibrato * 0.5, 0.42)).sum / 3.sqrt;
+        breath = BPF.ar(PinkNoise.ar, (freq * 3).clip(100, 7000), 0.45) * 0.22;
+        sig = RLPF.ar(reed + breath, lpf.clip(40, 18000), 0.38.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.7.clip(0.05, 1.0));
+        sig = Pan2.ar((sig * 1.2).tanh * 0.5, pan.clip(-1.0, 1.0));
+        Out.ar(out, sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol);
+    }).add;
+
+    SynthDef(\operaDylanVoice2, { |out=0, freq=220, gate=1, vel=0.7, vol=0.30, lpf=4500, hpf=120, pan=0.0|
+        var env, indexEnv, mod, bell, halo, sig;
+        env = EnvGen.kr(Env.adsr(0.008, 0.45, 0.48, 1.4), gate, doneAction: 2);
+        indexEnv = EnvGen.kr(Env([1.0, 0.32, 0.12], [0.35, 2.4]), gate);
+        mod = SinOsc.ar(freq * 2.01) * (freq * 1.8 * indexEnv);
+        bell = SinOsc.ar(freq + mod) + (SinOsc.ar(freq * 1.005 + (mod * 0.35)) * 0.65);
+        halo = Resonz.ar(WhiteNoise.ar(0.08), freq * 3.98, 0.18) * indexEnv * 0.7;
+        sig = RLPF.ar((bell / 1.65.sqrt) + halo, lpf.clip(40, 18000), 0.3.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.7.clip(0.05, 1.0));
+        sig = Pan2.ar((sig * 1.4).tanh * 0.5, pan.clip(-1.0, 1.0));
+        Out.ar(out, sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol);
+    }).add;
+
+    SynthDef(\operaDylanMasterFx, { |inBus=0, out=0, fxMix=0.25, fxDecay=2.5|
+        var dry, early, wet, sig;
+        dry = In.ar(inBus, 2);
+        early = CombC.ar(dry, 0.12, [0.037, 0.043], fxDecay.clip(0.2, 8.0) * 0.28) * 0.32;
+        wet = FreeVerb2.ar(dry[0] + early[0], dry[1] + early[1], 1.0, fxDecay.linlin(0.2, 8.0, 0.45, 0.96), 0.28);
+        sig = (dry * (1.0 - fxMix.clip(0.0, 1.0))) + (wet * fxMix.clip(0.0, 1.0));
+        sig = LeakDC.ar(sig);
+        sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15);
+        sig = (sig * 1.15).tanh;
+        Out.ar(out, Limiter.ar(sig, 0.80, 0.01));
+    }).add;
+
+    s.sync;
+    ~operaDylan[\masterFx] = Synth.tail(~operaDylan[\fxGroup], \operaDylanMasterFx, [
+        \inBus, ~operaDylan[\masterBus].index, \out, 0,
+        \fxMix, ~operaDylan[\buses][\fxMix].asMap,
+        \fxDecay, ~operaDylan[\buses][\fxDecay].asMap
+    ]);
+    ~operaDylan[\notes] = Array.fill(2, { Array.newClear(128) });
+
+    MIDIdef.noteOn(\operaDylanNoteOn, { |vel, num, chan, src|
+        var f, v, defs, ranges;
+        f = num.midicps;
+        v = (vel / 127).max(0.01);
+        defs = [\operaDylanVoice1, \operaDylanVoice2];
+        ranges = [[\min1, \max1, 1], [\min2, \max2, 2]];
+        ranges.do { |r, z|
+            if(num >= ~operaDylan[\ccVals][r[0]] and: { num <= ~operaDylan[\ccVals][r[1]] }) {
+                if(~operaDylan[\notes][z][num].notNil) { ~operaDylan[\notes][z][num].set(\gate, 0); };
+                ~operaDylan[\notes][z][num] = Synth(defs[z], [
+                    \out, ~operaDylan[\masterBus], \freq, f, \vel, v,
+                    \vol, ~operaDylan[\buses][("vol" ++ r[2]).asSymbol].asMap,
+                    \lpf, ~operaDylan[\buses][("lpf" ++ r[2]).asSymbol].asMap,
+                    \hpf, ~operaDylan[\buses][("hpf" ++ r[2]).asSymbol].asMap,
+                    \pan, ~operaDylan[\buses][("pan" ++ r[2]).asSymbol].asMap
+                ], ~operaDylan[\synthGroup]);
+            };
+        };
+    }, srcID: ~operaUid);
+
+    MIDIdef.noteOff(\operaDylanNoteOff, { |vel, num, chan, src|
+        2.do { |z|
+            if(~operaDylan[\notes][z][num].notNil) {
+                ~operaDylan[\notes][z][num].set(\gate, 0);
+                ~operaDylan[\notes][z][num] = nil;
+            };
+        };
+    }, srcID: ~operaUid);
+
+    MIDIdef.cc(\operaDylanCC, { |val, ccNum|
+        var key, newVal;
+        key = ~operaDylan[\cc].findKeyForValue(ccNum);
+        if(key.notNil) {
+            newVal = switch(key,
+                \vol1, { val / 127 * 0.8 }, \vol2, { val / 127 * 0.8 },
+                \lpf1, { val.linexp(0, 127, 100, 12000) }, \lpf2, { val.linexp(0, 127, 100, 14000) },
+                \hpf1, { val.linexp(0, 127, 30, 1800) }, \hpf2, { val.linexp(0, 127, 40, 2400) },
+                \pan1, { val.linlin(0, 127, -1.0, 1.0) }, \pan2, { val.linlin(0, 127, -1.0, 1.0) },
+                \fxMix, { val / 127 }, \fxDecay, { val.linlin(0, 127, 0.2, 8.0) }, { val / 127 }
+            );
+            ~operaDylan[\ccVals][key] = newVal;
+            ~operaDylan[\buses][key].set(newVal);
+        };
+    }, srcID: ~operaUid);
+
+    ~operaDylan[\openGui] = {
+        defer {
+            var win, pages, specs, sliders, valueLabels;
+            sliders = IdentityDictionary.new;
+            valueLabels = IdentityDictionary.new;
+            ~operaDylan[\sliders] = sliders;
+            win = Window("The Unwritten Opera - Dylan Thomas", Rect(100, 100, 650, 370)).front;
+            ~operaDylan[\mainWin] = win;
+            win.background_(Color.fromHexString("#1A1A24"));
+            pages = Array.fill(3, { View().background_(Color.fromHexString("#1A1A24")).layout_(VLayout()) });
+            specs = [
+                [\vol1, "I. Tidal Chorus - Volume (CC 7)", 0.0, 0.8, 0],
+                [\lpf1, "Chorus - Lowpass (CC 74)", 100, 12000, 0],
+                [\hpf1, "Chorus - Highpass (CC 75)", 30, 1800, 0],
+                [\pan1, "Chorus - Pan (CC 10)", -1.0, 1.0, 0],
+                [\vol2, "II. Glass Bell - Volume (CC 20)", 0.0, 0.8, 1],
+                [\lpf2, "Bell - Lowpass (CC 21)", 100, 14000, 1],
+                [\hpf2, "Bell - Highpass (CC 22)", 40, 2400, 1],
+                [\pan2, "Bell - Pan (CC 23)", -1.0, 1.0, 1],
+                [\fxMix, "III. Maritime Reverie - Mix (CC 91)", 0.0, 1.0, 2],
+                [\fxDecay, "Reverie - Decay (CC 92)", 0.2, 8.0, 2]
+            ];
+            specs.do { |sp|
+                var k, title, lo, hi, p, lab, readout, sl;
+                k = sp[0]; title = sp[1]; lo = sp[2]; hi = sp[3]; p = sp[4];
+                lab = StaticText().string_(title).stringColor_(Color.fromHexString("#DDD6C8"));
+                readout = StaticText().string_(~operaDylan[\ccVals][k].asFloat.round(0.01).asString).stringColor_(Color.fromHexString("#8FCACA"));
+                sl = Slider().orientation_(\horizontal).value_((~operaDylan[\ccVals][k] - lo) / (hi - lo));
+                sl.action_({ |view|
+                    var v;
+                    v = view.value.linlin(0, 1, lo, hi);
+                    ~operaDylan[\ccVals][k] = v;
+                    ~operaDylan[\buses][k].set(v);
+                    readout.string_(v.round(0.01).asString);
+                });
+                sliders[k] = sl; valueLabels[k] = readout;
+                pages[p].layout.add(lab); pages[p].layout.add(sl); pages[p].layout.add(readout);
+            };
+            win.layout_(VLayout(
+                HLayout(
+                    ["I  CHORUS", "II  BELLS", "III  REVERIE"].collect { |name, i|
+                        Button().states_([[name, Color.white, Color.fromHexString("#344454")]]).action_({
+                            pages.do { |pg, j| pg.visible_(i == j); };
+                        });
+                    }
+                ),
+                StaticText().string_("A libretto heard only at the edge of the sea").align_(\center).stringColor_(Color.fromHexString("#C5B896")),
+                pages[0], pages[1], pages[2]
+            ));
+            pages.do { |pg, i| pg.visible_(i == 0); };
+        };
+    };
+    ~operaDylan[\openGui].value;
+});
+)
+
+
+// Source: session_2026-12-04_16-52-01
+// MODE: design
+// THEME: A boa fortuna e o infortúnio, o arrependimento e a humilhação surgem do movimento.
+(
+~movimentoSorte = Event.new;
+~movimentoSorte[\cc] = (
+    vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
+    vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
+    fxMix: 91, fxDecay: 92
+);
+MIDIClient.init;
+~movimentoSorteInDevice = nil;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
+    ~movimentoSorteUid = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        if(MIDIClient.initialized.not) { MIDIClient.init(verbose: false) };
+~movimentoSorteInDevice = if(~scPreferredMidiUid.notNil) {
+    MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid }
+} ?? {
+    if(~scPreferredMidiLabel.notNil and: { ~scPreferredMidiLabel.asString.size > 0 }) {
+        var pref = ~scPreferredMidiLabel.asString.toLower;
+        MIDIClient.sources.detect { |src|
+            (src.device.asString ++ " " ++ src.name.asString).toLower.contains(pref)
+        }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("loopmidi")
+    }
+} ?? {
+    // Fallback 1: Arturia BeatStep Pro (skip secondary MIDIIN2 sysex port)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("beatstep") and: { label.contains("midiin2").not } and: { label.contains("midiin 2").not }
+    }
+} ?? {
+    // Fallback 2: Any real external/hardware MIDI device (skip virtual/bridge/system ports)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("bmt").not
+            and: { label.contains("bome").not }
+            and: { label.contains("midiin2").not }
+            and: { label.contains("midiin 2").not }
+            and: { label.contains("microsoft gs").not }
+            and: { label.contains("wavetable").not }
+            and: { label.contains("midi through").not }
+            and: { label.contains("iac ").not }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        (src.device.asString ++ " " ++ src.name.asString).toLower.contains("midiin2").not
+    }
+} ?? {
+    MIDIClient.sources.first
+};
+    };
+    if(~movimentoSorteInDevice.isNil and: { ~scPreferredMidiLabel.notNil }) {
+        ~movimentoSorteInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(~movimentoSorteInDevice.isNil) {
+        ~movimentoSorteInDevice = MIDIClient.sources.detect { |src|
+            var d;
+            d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not and: { d.contains("microsoft").not } and: { d.contains("wavetable").not }
+        };
+    };
+    if(~movimentoSorteInDevice.isNil) {
+        ~movimentoSorteInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(~movimentoSorteInDevice.isNil and: { MIDIClient.sources.notEmpty }) {
+        ~movimentoSorteInDevice = MIDIClient.sources.first;
+    };
+    if(~movimentoSorteInDevice.notNil) {
+        try { MIDIIn.connect(0, ~movimentoSorteInDevice); } { MIDIIn.connectAll; };
+        ~movimentoSorteUid = ~movimentoSorteInDevice.uid;
+    } {
+        MIDIIn.connectAll;
+        ~movimentoSorteUid = nil;
+    };
+};
+
+s.waitForBoot({
+    ~movimentoSorte[\ccVals] = (
+        vol1: 0.35, lpf1: 3500, hpf1: 60, pan1: 0.0, min1: 24, max1: 84,
+        vol2: 0.30, lpf2: 4500, hpf2: 120, pan2: 0.0, min2: 36, max2: 96,
+        fxMix: 0.25, fxDecay: 2.5
+    );
+    ~movimentoSorte[\buses] = IdentityDictionary.new;
+    ~movimentoSorte[\ccVals].keysValuesDo { |k, v|
+        ~movimentoSorte[\buses][k] = Bus.control(s, 1).set(v);
+    };
+    ~movimentoSorte[\masterBus] = Bus.audio(s, 2);
+    ~movimentoSorte[\synthGroup] = Group.new(s);
+    ~movimentoSorte[\fxGroup] = Group.after(~movimentoSorte[\synthGroup]);
+
+    SynthDef(\movimentoSorteVoice1, {
+        |out=0, freq=220, gate=1, vel=0.7, vol=0.35, lpf=3500, hpf=60, pan=0.0|
+        var env, motion, drift, oscA, oscB, sig, cutoff;
+        env = EnvGen.kr(Env.adsr(0.035, 0.24, 0.68, 1.4), gate, doneAction: 2);
+        motion = SinOsc.kr(0.19).range(0.72, 1.28);
+        drift = SinOsc.kr(5.1, 0, freq * 0.0025);
+        oscA = Pulse.ar(freq + drift, SinOsc.kr(0.31).range(0.22, 0.78));
+        oscB = LFTri.ar((freq * 1.006) - drift);
+        sig = (oscA + oscB + (SinOsc.ar(freq * 0.5) * 0.65)) / 2.65.sqrt;
+        cutoff = (lpf * motion * env.range(0.55, 1.35)).clip(40, 18000);
+        sig = RLPF.ar(sig, cutoff, 0.32.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.7);
+        sig = sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol;
+        Out.ar(out, Pan2.ar(sig, pan.clip(-1, 1)));
+    }).add;
+
+    SynthDef(\movimentoSorteVoice2, {
+        |out=0, freq=220, gate=1, vel=0.7, vol=0.30, lpf=4500, hpf=120, pan=0.0|
+        var env, strike, motion, plucked, metal, sig, cutoff;
+        env = EnvGen.kr(Env.adsr(0.006, 0.45, 0.32, 1.8), gate, doneAction: 2);
+        strike = EnvGen.kr(Env.perc(0.001, 0.16), gate);
+        motion = SinOsc.kr(0.27).range(0.8, 1.2);
+        plucked = Pluck.ar(
+            PinkNoise.ar(0.8), Impulse.kr(0), 0.08,
+            freq.reciprocal.clip(0.0001, 0.05), 3.8, 0.62
+        );
+        metal = SinOsc.ar(freq * 2.01, SinOsc.ar(freq * 0.51) * strike * 1.8);
+        sig = ((plucked * 0.95) + (metal * 0.3)) / 1.25.sqrt;
+        cutoff = (lpf * motion * (0.6 + (strike * 0.8))).clip(40, 18000);
+        sig = RLPF.ar(sig, cutoff, 0.24.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.65);
+        sig = sig.tanh * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol;
+        Out.ar(out, Pan2.ar(sig, pan.clip(-1, 1)));
+    }).add;
+
+    SynthDef(\movimentoSorteMasterFx, {
+        |inBus=0, out=0, fxMix=0.25, fxDecay=2.5|
+        var dry, echo, verb, sig;
+        dry = In.ar(inBus, 2);
+        echo = CombC.ar(dry, 0.8, [0.293, 0.397], fxDecay.clip(0.2, 8.0), 0.34);
+        verb = FreeVerb2.ar(
+            echo[0] + dry[0], echo[1] + dry[1],
+            1.0, 0.82, 0.38
+        );
+        sig = XFade2.ar(dry, verb, (fxMix.clip(0, 1) * 2) - 1);
+        sig = LeakDC.ar(sig);
+        sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15);
+        sig = (sig * 1.15).tanh;
+        Out.ar(out, Limiter.ar(sig, 0.80, 0.01));
+    }).add;
+
+    s.sync;
+    ~movimentoSorte[\masterFx] = Synth.tail(~movimentoSorte[\fxGroup], \movimentoSorteMasterFx, [
+        \inBus, ~movimentoSorte[\masterBus].index, \out, 0,
+        \fxMix, ~movimentoSorte[\buses][\fxMix].asMap,
+        \fxDecay, ~movimentoSorte[\buses][\fxDecay].asMap
+    ]);
+    ~movimentoSorte[\notes] = Array.fill(2, { Array.newClear(128) });
+
+    MIDIdef.noteOn(\movimentoSorteNoteOn, { |vel, num, chan, src|
+        var defs, mins, maxs, amp;
+        defs = [\movimentoSorteVoice1, \movimentoSorteVoice2];
+        mins = [\min1, \min2];
+        maxs = [\max1, \max2];
+        amp = vel.max(1) / 127;
+        2.do { |z|
+            var n, old;
+            n = z + 1;
+            if((num >= ~movimentoSorte[\ccVals][mins[z]]) and: {
+                num <= ~movimentoSorte[\ccVals][maxs[z]]
+            }) {
+                old = ~movimentoSorte[\notes][z][num];
+                if(old.notNil) { old.set(\gate, 0); };
+                ~movimentoSorte[\notes][z][num] = Synth(defs[z], [
+                    \out, ~movimentoSorte[\masterBus].index,
+                    \freq, num.midicps, \gate, 1, \vel, amp,
+                    \vol, ~movimentoSorte[\buses][("vol" ++ n).asSymbol].asMap,
+                    \lpf, ~movimentoSorte[\buses][("lpf" ++ n).asSymbol].asMap,
+                    \hpf, ~movimentoSorte[\buses][("hpf" ++ n).asSymbol].asMap,
+                    \pan, ~movimentoSorte[\buses][("pan" ++ n).asSymbol].asMap
+                ], ~movimentoSorte[\synthGroup]);
+            };
+        };
+    }, srcID: ~movimentoSorteUid);
+
+    MIDIdef.noteOff(\movimentoSorteNoteOff, { |vel, num, chan, src|
+        2.do { |z|
+            var old;
+            old = ~movimentoSorte[\notes][z][num];
+            if(old.notNil) {
+                old.set(\gate, 0);
+                ~movimentoSorte[\notes][z][num] = nil;
+            };
+        };
+    }, srcID: ~movimentoSorteUid);
+
+    MIDIdef.cc(\movimentoSorteCC, { |val, ccNum, chan, src|
+        ~movimentoSorte[\cc].keysValuesDo { |key, number|
+            var v;
+            if(ccNum == number) {
+                v = val / 127;
+                if(key.asString.beginsWith("vol")) { v = v * 0.8; };
+                if(key.asString.beginsWith("lpf")) { v = v.linexp(0, 1, 40, 18000); };
+                if(key.asString.beginsWith("hpf")) { v = v.linexp(0, 1, 20, 5000); };
+                if(key.asString.beginsWith("pan")) { v = v.linlin(0, 1, -1, 1); };
+                if(key == \fxDecay) { v = v.linlin(0, 1, 0.2, 8.0); };
+                ~movimentoSorte[\ccVals][key] = v;
+                ~movimentoSorte[\buses][key].set(v);
+            };
+        };
+    }, srcID: ~movimentoSorteUid);
+
+    ~movimentoSorte[\openGui] = {
+        defer {
+            var w, pages, pageViews, specs;
+            if(~movimentoSorte[\mainWin].notNil) {
+                ~movimentoSorte[\mainWin].front;
+            } {
+                specs = [
+                    [
+                        [\vol1, "Fortuna / Volume (CC 7)", 0.0, 0.8],
+                        [\lpf1, "Abertura do ceu (CC 74)", 40, 18000],
+                        [\hpf1, "Peso da terra (CC 75)", 20, 5000],
+                        [\pan1, "Oscilacao (CC 10)", -1.0, 1.0],
+                        [\min1, "Nota minima", 0, 127],
+                        [\max1, "Nota maxima", 0, 127]
+                    ],
+                    [
+                        [\vol2, "Infortunio / Volume (CC 20)", 0.0, 0.8],
+                        [\lpf2, "Brilho do arrependimento (CC 21)", 40, 18000],
+                        [\hpf2, "Corpo da corda (CC 22)", 20, 5000],
+                        [\pan2, "Deslocamento (CC 23)", -1.0, 1.0],
+                        [\min2, "Nota minima", 0, 127],
+                        [\max2, "Nota maxima", 0, 127]
+                    ],
+                    [
+                        [\fxMix, "Movimento / FX Mix (CC 91)", 0.0, 1.0],
+                        [\fxDecay, "Memoria / Decay (CC 92)", 0.2, 8.0]
+                    ]
+                ];
+                w = Window("Movimento: fortuna e infortunio", Rect(100, 100, 660, 410));
+                w.background_(Color.fromHexString("#1A1A24"));
+                ~movimentoSorte[\mainWin] = w;
+                StaticText(w, Rect(20, 12, 620, 34))
+                    .string_("A sorte nasce do movimento  |  MIDI polifonico em duas zonas")
+                    .stringColor_(Color.fromHexString("#E7D7A8"))
+                    .font_(Font("Helvetica", 16, true));
+                pages = ["I  Fortuna", "II  Infortunio", "III  Destino"];
+                pageViews = Array.newClear(3);
+                pages.do { |name, i|
+                    Button(w, Rect(20 + (i * 205), 54, 195, 30))
+                        .states_([[name, Color.white, Color.fromHexString("#45445C")]])
+                        .action_({
+                            pageViews.do { |view, j| view.visible_(i == j); };
+                        });
+                };
+                specs.do { |pageSpec, pageIdx|
+                    var view;
+                    view = View(w, Rect(20, 96, 620, 292));
+                    view.visible_(pageIdx == 0);
+                    pageViews[pageIdx] = view;
+                    pageSpec.do { |spec, row|
+                        var key, title, minV, maxV, y, slider, valueText;
+                        key = spec[0];
+                        title = spec[1];
+                        minV = spec[2];
+                        maxV = spec[3];
+                        y = 8 + (row * 45);
+                        StaticText(view, Rect(0, y, 330, 24))
+                            .string_(title)
+                            .stringColor_(Color.fromHexString("#C8C8D8"));
+                        valueText = StaticText(view, Rect(500, y, 110, 24))
+                            .string_(~movimentoSorte[\ccVals][key].round(0.01).asString)
+                            .stringColor_(Color.fromHexString("#E7D7A8"));
+                        slider = Slider(view, Rect(335, y + 3, 155, 20))
+                            .value_((~movimentoSorte[\ccVals][key] - minV) / (maxV - minV));
+                        slider.action_({ |sl|
+                            var v;
+                            v = sl.value.linlin(0, 1, minV, maxV);
+                            if((key == \min1) or: { key == \max1 } or: { key == \min2 } or: { key == \max2 }) {
+                                v = v.round(1);
+                            };
+                            ~movimentoSorte[\ccVals][key] = v;
+                            ~movimentoSorte[\buses][key].set(v);
+                            valueText.string_(v.round(0.01).asString);
+                        });
+                    };
+                };
+                w.onClose_({ ~movimentoSorte[\mainWin] = nil; });
+                w.front;
+            };
+        };
+    };
+    ~movimentoSorte[\openGui].value;
+});
+)
+
+
+// Source: session_2026-12-04_16-55-02
+// MODE: design
+// THEME: Vamos chamar esse mecanismo de reconhecimento de processador central de alturas. A principal função dessa unidade neural é transformar o padrão de atividade ...
+(
+~nucleoAlturas = Event.new;
+~nucleoAlturas[\cc] = (
+    vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
+    vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
+    fxMix: 91, fxDecay: 92
+);
+MIDIClient.init;
+~nucleoAlturasInDevice = nil;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
+    ~nucleoAlturasUid = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        if(MIDIClient.initialized.not) { MIDIClient.init(verbose: false) };
+~nucleoAlturasInDevice = if(~scPreferredMidiUid.notNil) {
+    MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid }
+} ?? {
+    if(~scPreferredMidiLabel.notNil and: { ~scPreferredMidiLabel.asString.size > 0 }) {
+        var pref = ~scPreferredMidiLabel.asString.toLower;
+        MIDIClient.sources.detect { |src|
+            (src.device.asString ++ " " ++ src.name.asString).toLower.contains(pref)
+        }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("loopmidi")
+    }
+} ?? {
+    // Fallback 1: Arturia BeatStep Pro (skip secondary MIDIIN2 sysex port)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("beatstep") and: { label.contains("midiin2").not } and: { label.contains("midiin 2").not }
+    }
+} ?? {
+    // Fallback 2: Any real external/hardware MIDI device (skip virtual/bridge/system ports)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("bmt").not
+            and: { label.contains("bome").not }
+            and: { label.contains("midiin2").not }
+            and: { label.contains("midiin 2").not }
+            and: { label.contains("microsoft gs").not }
+            and: { label.contains("wavetable").not }
+            and: { label.contains("midi through").not }
+            and: { label.contains("iac ").not }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        (src.device.asString ++ " " ++ src.name.asString).toLower.contains("midiin2").not
+    }
+} ?? {
+    MIDIClient.sources.first
+};
+    };
+    if(~nucleoAlturasInDevice.isNil and: { ~scPreferredMidiLabel.notNil }) {
+        ~nucleoAlturasInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(~nucleoAlturasInDevice.isNil) {
+        ~nucleoAlturasInDevice = MIDIClient.sources.detect { |src|
+            var d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not and: { d.contains("microsoft").not } and: { d.contains("wavetable").not }
+        };
+    };
+    if(~nucleoAlturasInDevice.isNil) {
+        ~nucleoAlturasInDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(~nucleoAlturasInDevice.isNil and: { MIDIClient.sources.notEmpty }) {
+        ~nucleoAlturasInDevice = MIDIClient.sources.first;
+    };
+    if(~nucleoAlturasInDevice.notNil) {
+        try { MIDIIn.connect(0, ~nucleoAlturasInDevice); } { MIDIIn.connectAll; };
+        ~nucleoAlturasUid = ~nucleoAlturasInDevice.uid;
+    } {
+        MIDIIn.connectAll;
+        ~nucleoAlturasUid = nil;
+    };
+};
+s.waitForBoot({
+    ~nucleoAlturas[\ccVals] = (
+        vol1: 0.35, lpf1: 3500, hpf1: 60, pan1: 0.0, min1: 24, max1: 84,
+        vol2: 0.30, lpf2: 4500, hpf2: 120, pan2: 0.0, min2: 36, max2: 96,
+        fxMix: 0.25, fxDecay: 2.5
+    );
+    ~nucleoAlturas[\buses] = IdentityDictionary.new;
+    ~nucleoAlturas[\ccVals].keysValuesDo { |k, v|
+        ~nucleoAlturas[\buses][k] = Bus.control(s, 1).set(v);
+    };
+    ~nucleoAlturas[\masterBus] = Bus.audio(s, 2);
+    ~nucleoAlturas[\synthGroup] = Group.new(s);
+    ~nucleoAlturas[\fxGroup] = Group.after(~nucleoAlturas[\synthGroup]);
+    SynthDef(\nucleoAlturasPeriferica, { |out=0, freq=220, gate=1, vel=0.7, vol=0.35, lpf=3500, hpf=60, pan=0.0|
+        var f = Lag.kr(freq, 0.025);
+        var cut = Lag.kr(lpf, 0.04).clip(40, 18000);
+        var high = Lag.kr(hpf, 0.04).clip(40, 18000);
+        var env = EnvGen.kr(Env.adsr(0.012, 0.18, 0.68, 1.15), gate, doneAction: 2);
+        var src = Mix([Saw.ar(f * [0.994, 1.0, 1.006]), Pulse.ar(f * 0.5, 0.38)]) / 2;
+        var neural = BPF.ar(src + (PinkNoise.ar(0.12)), (f * 4).clip(80, 12000), 0.16.clip(0.05, 1.0)) * 2.4;
+        var sig = RLPF.ar(src + (neural * 0.28), cut, 0.32.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, high, 0.7.clip(0.05, 1.0));
+        sig = (sig * 0.72).tanh * 0.5;
+        sig = sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol;
+        Out.ar(out, Pan2.ar(sig, Lag.kr(pan, 0.03)));
+    }).add;
+    SynthDef(\nucleoAlturasCentral, { |out=0, freq=220, gate=1, vel=0.7, vol=0.30, lpf=4500, hpf=120, pan=0.0|
+        var f = Lag.kr(freq, 0.035);
+        var env = EnvGen.kr(Env.adsr(0.06, 0.35, 0.58, 2.2), gate, doneAction: 2);
+        var pattern = SinOsc.kr(0.37).range(0.25, 1.0);
+        var mod = SinOsc.ar(f * 1.5) * f * (0.45 + pattern);
+        var src = Mix([
+            SinOsc.ar(f + mod),
+            SinOsc.ar((f * 2.01) + (mod * 0.35)),
+            LFTri.ar(f * 0.5),
+            Pulse.ar(f * 3.005, 0.22) * 0.22
+        ]) / 2;
+        var sig = RLPF.ar(src, Lag.kr(lpf, 0.05).clip(40, 18000), 0.38.clip(0.05, 1.0));
+        sig = RHPF.ar(sig, Lag.kr(hpf, 0.05).clip(40, 18000), 0.7.clip(0.05, 1.0));
+        sig = (sig * 0.8).tanh * 0.5;
+        sig = sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol;
+        Out.ar(out, Pan2.ar(sig, Lag.kr(pan, 0.03)));
+    }).add;
+    SynthDef(\nucleoAlturasMasterFx, { |inBus=0, out=0, fxMix=0.25, fxDecay=2.5|
+        var sig = In.ar(inBus, 2);
+        var dry = sig;
+        var echo = CombC.ar(sig, 0.6, [0.173, 0.229], fxDecay.clip(0.2, 6.0)) * 0.45;
+        var wet = FreeVerb2.ar(sig[0] + echo[0], sig[1] + echo[1], 1, 0.82, 0.28);
+        sig = (dry * (1 - fxMix)) + (wet * fxMix * 0.75);
+        sig = LeakDC.ar(sig);
+        sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15);
+        sig = (sig * 1.15).tanh;
+        Out.ar(out, Limiter.ar(sig, 0.80, 0.01));
+    }).add;
+    s.sync;
+    ~nucleoAlturas[\masterFx] = Synth.tail(~nucleoAlturas[\fxGroup], \nucleoAlturasMasterFx, [
+        \inBus, ~nucleoAlturas[\masterBus].index, \out, 0,
+        \fxMix, ~nucleoAlturas[\buses][\fxMix].asMap,
+        \fxDecay, ~nucleoAlturas[\buses][\fxDecay].asMap
+    ]);
+    ~nucleoAlturas[\notes] = Array.fill(2, { Array.newClear(128) });
+    MIDIdef.noteOn(\nucleoAlturasNoteOn, { |vel, num, chan, src|
+        var zone = nil;
+        var defName;
+        var args;
+        if(vel == 0) {
+            2.do { |z|
+                if(~nucleoAlturas[\notes][z][num].notNil) {
+                    ~nucleoAlturas[\notes][z][num].set(\gate, 0);
+                    ~nucleoAlturas[\notes][z][num] = nil;
+                };
+            };
+        } {
+            if((num >= ~nucleoAlturas[\ccVals][\min1]) and: { num <= ~nucleoAlturas[\ccVals][\max1] }) { zone = 0 } {
+                if((num >= ~nucleoAlturas[\ccVals][\min2]) and: { num <= ~nucleoAlturas[\ccVals][\max2] }) { zone = 1 };
+            };
+            if(zone.notNil) {
+                if(~nucleoAlturas[\notes][zone][num].notNil) { ~nucleoAlturas[\notes][zone][num].set(\gate, 0) };
+                defName = if(zone == 0) { \nucleoAlturasPeriferica } { \nucleoAlturasCentral };
+                args = [
+                    \out, ~nucleoAlturas[\masterBus].index, \freq, num.midicps, \vel, vel / 127,
+                    \vol, ~nucleoAlturas[\buses][if(zone == 0) { \vol1 } { \vol2 }].asMap,
+                    \lpf, ~nucleoAlturas[\buses][if(zone == 0) { \lpf1 } { \lpf2 }].asMap,
+                    \hpf, ~nucleoAlturas[\buses][if(zone == 0) { \hpf1 } { \hpf2 }].asMap,
+                    \pan, ~nucleoAlturas[\buses][if(zone == 0) { \pan1 } { \pan2 }].asMap
+                ];
+                ~nucleoAlturas[\notes][zone][num] = Synth(defName, args, ~nucleoAlturas[\synthGroup]);
+            };
+        };
+    }, srcID: ~nucleoAlturasUid);
+    MIDIdef.noteOff(\nucleoAlturasNoteOff, { |vel, num, chan, src|
+        2.do { |z|
+            if(~nucleoAlturas[\notes][z][num].notNil) {
+                ~nucleoAlturas[\notes][z][num].set(\gate, 0);
+                ~nucleoAlturas[\notes][z][num] = nil;
+            };
+        };
+    }, srcID: ~nucleoAlturasUid);
+    MIDIdef.cc(\nucleoAlturasCC, { |val, ccNum, chan, src|
+        var key = nil;
+        var v;
+        ~nucleoAlturas[\cc].keysValuesDo { |k, n| if(n == ccNum) { key = k } };
+        if(key.notNil) {
+            v = switch(key,
+                \vol1, { val.linlin(0, 127, 0.0, 0.8) }, \vol2, { val.linlin(0, 127, 0.0, 0.8) },
+                \lpf1, { val.linexp(0, 127, 80, 12000) }, \lpf2, { val.linexp(0, 127, 80, 12000) },
+                \hpf1, { val.linexp(0, 127, 20, 4000) }, \hpf2, { val.linexp(0, 127, 20, 4000) },
+                \pan1, { val.linlin(0, 127, -1.0, 1.0) }, \pan2, { val.linlin(0, 127, -1.0, 1.0) },
+                \fxMix, { val.linlin(0, 127, 0.0, 0.85) }, \fxDecay, { val.linexp(0, 127, 0.2, 6.0) }
+            );
+            ~nucleoAlturas[\ccVals][key] = v;
+            ~nucleoAlturas[\buses][key].set(v);
+            defer {
+                if(~nucleoAlturas[\mainWin].notNil and: { ~nucleoAlturas[\mainWin].isClosed.not }) {
+                    if(~nucleoAlturas[\guiSliders][key].notNil) {
+                        ~nucleoAlturas[\guiSliders][key].value = ~nucleoAlturas[\guiSpecs][key].unmap(v);
+                        ~nucleoAlturas[\guiLabels][key].string = v.round(0.01).asString;
+                    };
+                };
+            };
+        };
+    }, srcID: ~nucleoAlturasUid);
+    ~nucleoAlturas[\openGui] = {
+        defer {
+            var win, pages, stack, nav, pageViews;
+            if(~nucleoAlturas[\mainWin].notNil and: { ~nucleoAlturas[\mainWin].isClosed.not }) {
+                ~nucleoAlturas[\mainWin].front;
+            } {
+                ~nucleoAlturas[\guiSliders] = IdentityDictionary.new;
+                ~nucleoAlturas[\guiLabels] = IdentityDictionary.new;
+                ~nucleoAlturas[\guiSpecs] = IdentityDictionary.new;
+                pages = [
+                    ["1 - Peripheral Pattern", [
+                        [\vol1, "Vol 1 (CC 7)", 0.0, 0.8, \lin, 0], [\lpf1, "LPF 1 (CC 74)", 80, 12000, \exp, 0],
+                        [\hpf1, "HPF 1 (CC 75)", 20, 4000, \exp, 0], [\pan1, "Pan 1 (CC 10)", -1, 1, \lin, 0],
+                        [\min1, "Lowest note", 0, 127, \lin, 1], [\max1, "Highest note", 0, 127, \lin, 1]
+                    ]],
+                    ["2 - Central Transform", [
+                        [\vol2, "Vol 2 (CC 20)", 0.0, 0.8, \lin, 0], [\lpf2, "LPF 2 (CC 21)", 80, 12000, \exp, 0],
+                        [\hpf2, "HPF 2 (CC 22)", 20, 4000, \exp, 0], [\pan2, "Pan 2 (CC 23)", -1, 1, \lin, 0],
+                        [\min2, "Lowest note", 0, 127, \lin, 1], [\max2, "Highest note", 0, 127, \lin, 1]
+                    ]],
+                    ["3 - Recognition Space", [
+                        [\fxMix, "FX Mix (CC 91)", 0.0, 0.85, \lin, 0],
+                        [\fxDecay, "FX Decay (CC 92)", 0.2, 6.0, \exp, 0]
+                    ]]
+                ];
+                win = Window("Central Pitch Recognition Processor", Rect(100, 100, 620, 360));
+                win.background = Color.fromHexString("#1A1A24");
+                ~nucleoAlturas[\mainWin] = win;
+                pageViews = pages.collect { |page, pageIndex|
+                    var view = View.new;
+                    var rows = [StaticText.new.string_(page[0]).stringColor_(Color.fromHexString("#8FE8D0")).font_(Font("Helvetica", 16, true))];
+                    page[1].do { |spec|
+                        var key = spec[0];
+                        var cs = ControlSpec(spec[2], spec[3], spec[4], spec[5]);
+                        var val = ~nucleoAlturas[\ccVals][key];
+                        var valueLabel = StaticText.new.string_(val.round(0.01).asString).stringColor_(Color.white).fixedWidth_(62);
+                        var slider = Slider.new.orientation_(\horizontal).value_(cs.unmap(val));
+                        slider.action = { |sl|
+                            var mapped = cs.map(sl.value);
+                            ~nucleoAlturas[\ccVals][key] = mapped;
+                            ~nucleoAlturas[\buses][key].set(mapped);
+                            valueLabel.string = mapped.round(0.01).asString;
+                        };
+                        ~nucleoAlturas[\guiSpecs][key] = cs;
+                        ~nucleoAlturas[\guiSliders][key] = slider;
+                        ~nucleoAlturas[\guiLabels][key] = valueLabel;
+                        rows = rows.add(HLayout(
+                            StaticText.new.string_(spec[1]).stringColor_(Color.fromHexString("#D8D8E4")).fixedWidth_(150),
+                            slider, valueLabel
+                        ));
+                    };
+                    view.layout_(VLayout(*(rows ++ [nil])));
+                    view;
+                };
+                stack = StackLayout(pageViews[0], pageViews[1], pageViews[2]);
+                nav = HLayout(*pageViews.collect { |view, i|
+                    Button.new.states_([[pages[i][0].split($-)[0], Color.white, Color.fromHexString("#343449")]]).action_({ stack.index = i })
+                });
+                win.layout_(VLayout(
+                    StaticText.new.string_("Peripheral activity -> central harmonic pattern").stringColor_(Color.fromHexString("#B9A9FF")),
+                    nav, stack
+                ));
+                win.front;
+            };
+        };
+    };
+    ~nucleoAlturas[\openGui].value;
+});
+)
+
+
+// Source: session_2026-12-04_16-58-52
+// MODE: design
+// THEME: Percussão atonal.
+(
+var uid = nil, inDevice = nil;
+~percussaoAtonal = Event.new;
+~percussaoAtonal[\cc] = (
+    vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
+    vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
+    fxMix: 91, fxDecay: 92
+);
+MIDIClient.init;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
+    uid = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        if(MIDIClient.initialized.not) { MIDIClient.init(verbose: false) };
+inDevice = if(~scPreferredMidiUid.notNil) {
+    MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid }
+} ?? {
+    if(~scPreferredMidiLabel.notNil and: { ~scPreferredMidiLabel.asString.size > 0 }) {
+        var pref = ~scPreferredMidiLabel.asString.toLower;
+        MIDIClient.sources.detect { |src|
+            (src.device.asString ++ " " ++ src.name.asString).toLower.contains(pref)
+        }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("loopmidi")
+    }
+} ?? {
+    // Fallback 1: Arturia BeatStep Pro (skip secondary MIDIIN2 sysex port)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("beatstep") and: { label.contains("midiin2").not } and: { label.contains("midiin 2").not }
+    }
+} ?? {
+    // Fallback 2: Any real external/hardware MIDI device (skip virtual/bridge/system ports)
+    MIDIClient.sources.detect { |src|
+        var label = (src.device.asString ++ " " ++ src.name.asString).toLower;
+        label.contains("bmt").not
+            and: { label.contains("bome").not }
+            and: { label.contains("midiin2").not }
+            and: { label.contains("midiin 2").not }
+            and: { label.contains("microsoft gs").not }
+            and: { label.contains("wavetable").not }
+            and: { label.contains("midi through").not }
+            and: { label.contains("iac ").not }
+    }
+} ?? {
+    MIDIClient.sources.detect { |src|
+        (src.device.asString ++ " " ++ src.name.asString).toLower.contains("midiin2").not
+    }
+} ?? {
+    MIDIClient.sources.first
+};
+    };
+    if(inDevice.isNil and: { ~scPreferredMidiLabel.notNil }) {
+        inDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(inDevice.isNil) {
+        inDevice = MIDIClient.sources.detect { |src|
+            var d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not and: { d.contains("microsoft").not } and: { d.contains("wavetable").not }
+        };
+    };
+    if(inDevice.isNil) {
+        inDevice = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(inDevice.isNil and: { MIDIClient.sources.notEmpty }) { inDevice = MIDIClient.sources.first };
+    if(inDevice.notNil) {
+        try { MIDIIn.connect(0, inDevice) } { MIDIIn.connectAll };
+        uid = inDevice.uid;
+    } {
+        MIDIIn.connectAll;
+        uid = nil;
+    };
+};
+
+s.waitForBoot({
+    ~percussaoAtonal[\ccVals] = (
+        vol1: 0.35, lpf1: 5200, hpf1: 90, pan1: -0.18, min1: 24, max1: 60,
+        vol2: 0.32, lpf2: 6800, hpf2: 300, pan2: 0.18, min2: 61, max2: 96,
+        fxMix: 0.28, fxDecay: 1.8
+    );
+    ~percussaoAtonal[\buses] = IdentityDictionary.new;
+    ~percussaoAtonal[\ccVals].keysValuesDo { |k, v|
+        ~percussaoAtonal[\buses][k] = Bus.control(s, 1).set(v);
+    };
+    ~percussaoAtonal[\masterBus] = Bus.audio(s, 2);
+    ~percussaoAtonal[\synthGroup] = Group.new(s);
+    ~percussaoAtonal[\fxGroup] = Group.after(~percussaoAtonal[\synthGroup]);
+    ~percussaoAtonal[\notes] = Array.fill(2, { Array.newClear(128) });
+    ~percussaoAtonal[\views] = IdentityDictionary.new;
+    ~percussaoAtonal[\readouts] = IdentityDictionary.new;
+
+    SynthDef(\percussaoAtonalPele, { |out=0, freq=220, gate=1, vel=0.7, vol=0.35, lpf=5200, hpf=90, pan=0.0|
+        var env, exc, skin, grit, sig;
+        env = EnvGen.kr(Env.adsr(0.001, 0.16, 0.18, 0.22), gate, doneAction: 2);
+        exc = PinkNoise.ar * EnvGen.kr(Env.perc(0.001, 0.055));
+        skin = Pluck.ar(exc, Impulse.ar(0), 0.08, (freq * 1.013).reciprocal.clip(0.0001, 0.08), 3.2, 0.32);
+        grit = Resonz.ar(exc, (freq * [2.173, 3.731]).clip(40, 18000), 0.22).sum * 1.8;
+        sig = ((skin * 1.4) + grit).tanh / 2.sqrt;
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.8);
+        sig = RLPF.ar(sig, lpf.clip(40, 18000), 0.65.clip(0.05, 1.0));
+        sig = Pan2.ar(sig * 0.72, pan);
+        Out.ar(out, sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol);
+    }).add;
+
+    SynthDef(\percussaoAtonalMetal, { |out=0, freq=220, gate=1, vel=0.7, vol=0.32, lpf=6800, hpf=300, pan=0.0|
+        var env, exc, metal, click, sig;
+        env = EnvGen.kr(Env.adsr(0.001, 0.24, 0.12, 0.35), gate, doneAction: 2);
+        exc = LPF.ar(WhiteNoise.ar, 9000) * EnvGen.kr(Env.perc(0.0005, 0.025));
+        metal = DynKlank.ar(`[
+            [freq, freq * 1.417, freq * 2.319, freq * 3.871, freq * 5.113],
+            [1.0, 0.72, 0.5, 0.32, 0.18],
+            [0.75, 0.58, 0.42, 0.29, 0.18]
+        ], exc);
+        click = Ringz.ar(exc, (freq * 7.117).clip(40, 18000), 0.045) * 2.0;
+        sig = ((metal * 3.4) + click).tanh;
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.7);
+        sig = RLPF.ar(sig, lpf.clip(40, 18000), 0.5.clip(0.05, 1.0));
+        sig = Pan2.ar(sig * 0.58, pan + LFNoise0.kr(9).range(-0.06, 0.06));
+        Out.ar(out, sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol);
+    }).add;
+
+    SynthDef(\percussaoAtonalMasterFx, { |inBus=0, out=0, fxMix=0.28, fxDecay=1.8|
+        var sig, wet, echoes;
+        sig = In.ar(inBus, 2);
+        echoes = CombC.ar(sig, 0.7, [0.173, 0.229], fxDecay.clip(0.1, 5.0));
+        wet = FreeVerb2.ar(echoes[0], echoes[1], 0.72, 0.78, 0.32);
+        sig = (sig * (1 - fxMix)) + (wet * fxMix * 0.8);
+        sig = LeakDC.ar(sig);
+        sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15);
+        sig = (sig * 1.15).tanh;
+        Out.ar(out, Limiter.ar(sig, 0.80, 0.01));
+    }).add;
+
+    s.sync;
+    ~percussaoAtonal[\masterFx] = Synth.tail(~percussaoAtonal[\fxGroup], \percussaoAtonalMasterFx, [
+        \inBus, ~percussaoAtonal[\masterBus].index, \out, 0,
+        \fxMix, ~percussaoAtonal[\buses][\fxMix].asMap,
+        \fxDecay, ~percussaoAtonal[\buses][\fxDecay].asMap
+    ]);
+
+    MIDIdef.noteOn(\percussaoAtonalNoteOn, { |vel, num, chan, src|
+        var zone, amp;
+        amp = vel.max(1) / 127;
+        zone = if((num >= ~percussaoAtonal[\ccVals][\min1]) and: { num <= ~percussaoAtonal[\ccVals][\max1] }) { 0 } { -1 };
+        if(zone < 0 and: { (num >= ~percussaoAtonal[\ccVals][\min2]) and: { num <= ~percussaoAtonal[\ccVals][\max2] } }) { zone = 1 };
+        if(zone >= 0) {
+            if(~percussaoAtonal[\notes][zone][num].notNil) { ~percussaoAtonal[\notes][zone][num].set(\gate, 0) };
+            ~percussaoAtonal[\notes][zone][num] = Synth(
+                [\percussaoAtonalPele, \percussaoAtonalMetal][zone],
+                [\out, ~percussaoAtonal[\masterBus].index, \freq, num.midicps, \vel, amp,
+                    \vol, ~percussaoAtonal[\buses][[\vol1, \vol2][zone]].asMap,
+                    \lpf, ~percussaoAtonal[\buses][[\lpf1, \lpf2][zone]].asMap,
+                    \hpf, ~percussaoAtonal[\buses][[\hpf1, \hpf2][zone]].asMap,
+                    \pan, ~percussaoAtonal[\buses][[\pan1, \pan2][zone]].asMap],
+                ~percussaoAtonal[\synthGroup]
+            );
+        };
+    }, srcID: uid);
+
+    MIDIdef.noteOff(\percussaoAtonalNoteOff, { |vel, num, chan, src|
+        2.do { |zone|
+            if(~percussaoAtonal[\notes][zone][num].notNil) {
+                ~percussaoAtonal[\notes][zone][num].set(\gate, 0);
+                ~percussaoAtonal[\notes][zone][num] = nil;
+            };
+        };
+    }, srcID: uid);
+
+    MIDIdef.cc(\percussaoAtonalCC, { |val, ccNum|
+        var k, v, spec;
+        k = ~percussaoAtonal[\cc].findKeyForValue(ccNum);
+        if(k.notNil) {
+            spec = case
+                { k.asString.beginsWith("vol") } { [0, 0.8] }
+                { k.asString.beginsWith("lpf") } { [120, 14000, \exp] }
+                { k.asString.beginsWith("hpf") } { [30, 5000, \exp] }
+                { k.asString.beginsWith("pan") } { [-1, 1] }
+                { k == \fxMix } { [0, 1] }
+                { [0.2, 4.0, \exp] };
+            v = if(spec[2] == \exp) { val.linexp(0, 127, spec[0], spec[1]) } { val.linlin(0, 127, spec[0], spec[1]) };
+            ~percussaoAtonal[\ccVals][k] = v;
+            ~percussaoAtonal[\buses][k].set(v);
+            defer {
+                if(~percussaoAtonal[\views][k].notNil) {
+                    ~percussaoAtonal[\views][k].value_(v);
+                    ~percussaoAtonal[\readouts][k].string_(v.round(0.01).asString);
+                };
+            };
+        };
+    }, srcID: uid);
+
+    ~percussaoAtonal[\openGui] = {
+        defer {
+            var win, pages, pageLabel, pageIndex = 0, showPage;
+            var specs = [
+                [[\vol1, "Pele Vol / CC7", 0, 0.8], [\lpf1, "Pele LPF / CC74", 120, 14000], [\hpf1, "Pele HPF / CC75", 30, 5000], [\pan1, "Pele Pan / CC10", -1, 1], [\min1, "Pele Min MIDI", 0, 127], [\max1, "Pele Max MIDI", 0, 127]],
+                [[\vol2, "Metal Vol / CC20", 0, 0.8], [\lpf2, "Metal LPF / CC21", 120, 14000], [\hpf2, "Metal HPF / CC22", 30, 5000], [\pan2, "Metal Pan / CC23", -1, 1], [\min2, "Metal Min MIDI", 0, 127], [\max2, "Metal Max MIDI", 0, 127]],
+                [[\fxMix, "Eco Mix / CC91", 0, 1], [\fxDecay, "Eco Decay / CC92", 0.2, 4.0]]
+            ];
+            win = Window("Percussao Atonal - golpes sem altura fixa", Rect(120, 120, 650, 390));
+            win.background = Color.fromHexString("#1A1A24");
+            ~percussaoAtonal[\mainWin] = win;
+            pageLabel = StaticText().stringColor_(Color.fromHexString("#E8C98A")).align_(\center);
+            pages = specs.collect { |pageSpecs, pageNum|
+                var view;
+                view = CompositeView().background_(Color.fromHexString("#22222E"));
+                view.layout_(VLayout(
+                    *(pageSpecs.collect { |sp|
+                        var k, title, lo, hi, readout, slider;
+                        k = sp[0]; title = sp[1]; lo = sp[2]; hi = sp[3];
+                        readout = StaticText().stringColor_(Color.white).fixedWidth_(70);
+                        slider = Slider().orientation_(\horizontal).background_(Color.fromHexString("#353548"));
+                        ~percussaoAtonal[\views][k] = slider;
+                        ~percussaoAtonal[\readouts][k] = readout;
+                        slider.value_(~percussaoAtonal[\ccVals][k]);
+                        readout.string_(~percussaoAtonal[\ccVals][k].round(0.01).asString);
+                        slider.action_({ |sl|
+                            var v = sl.value.clip(lo, hi);
+                            if(k.asString.beginsWith("min") or: { k.asString.beginsWith("max") }) { v = v.round(1) };
+                            ~percussaoAtonal[\ccVals][k] = v;
+                            ~percussaoAtonal[\buses][k].set(v);
+                            readout.string_(v.round(0.01).asString);
+                        });
+                        HLayout(StaticText().string_(title).stringColor_(Color.white).fixedWidth_(180), slider, readout)
+                    })
+                ));
+                view
+            };
+            showPage = { |idx|
+                pageIndex = idx.wrap(0, pages.size - 1);
+                pages.do { |pg, i| pg.visible_(i == pageIndex) };
+                pageLabel.string_(["1 / 3  PELE - zona grave", "2 / 3  METAL - zona aguda", "3 / 3  ESPACO - ecos difusos"][pageIndex]);
+            };
+            win.layout_(VLayout(
+                StaticText().string_("MIDI polifonico: pele nas notas graves, metal nas agudas").stringColor_(Color.white),
+                pageLabel,
+                HLayout(*pages),
+                HLayout(
+                    Button().states_([["< Anterior", Color.white, Color.gray(0.22)]]).action_({ showPage.(pageIndex - 1) }),
+                    Button().states_([["Proxima >", Color.white, Color.gray(0.22)]]).action_({ showPage.(pageIndex + 1) })
+                )
+            ));
+            showPage.(0);
+            win.front;
+        };
+    };
+    ~percussaoAtonal[\openGui].value;
+});
+)
+
+
+// Source: session_2026-12-04_17-06-14
+// MODE: design
+// THEME: Orgão.
+(
+~orgaoVivo = Event.new;
+~orgaoVivo[\cc] = (
+    vol1: 7, lpf1: 74, hpf1: 75, pan1: 10,
+    vol2: 20, lpf2: 21, hpf2: 22, pan2: 23,
+    fxMix: 91, fxDecay: 92
+);
+MIDIClient.init;
+~orgaoVivo[\inDevice] = nil;
+if(~scPreferredMidiOmni == true) {
+    MIDIIn.connectAll;
+    ~orgaoVivo[\uid] = nil;
+} {
+    if(~scPreferredMidiUid.notNil) {
+        ~orgaoVivo[\inDevice] = MIDIClient.sources.detect { |src| src.uid == ~scPreferredMidiUid };
+    };
+    if(~orgaoVivo[\inDevice].isNil and: { ~scPreferredMidiLabel.notNil }) {
+        ~orgaoVivo[\inDevice] = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi(~scPreferredMidiLabel.asString)
+        };
+    };
+    if(~orgaoVivo[\inDevice].isNil) {
+        ~orgaoVivo[\inDevice] = MIDIClient.sources.detect { |src|
+            var d = ((src.device ? "") ++ " " ++ (src.name ? "")).toLower;
+            d.contains("loopmidi").not and: { d.contains("microsoft").not } and: { d.contains("wavetable").not }
+        };
+    };
+    if(~orgaoVivo[\inDevice].isNil) {
+        ~orgaoVivo[\inDevice] = MIDIClient.sources.detect { |src|
+            ((src.device ? "") ++ " " ++ (src.name ? "")).containsi("loopMIDI")
+        };
+    };
+    if(~orgaoVivo[\inDevice].isNil and: { MIDIClient.sources.notEmpty }) {
+        ~orgaoVivo[\inDevice] = MIDIClient.sources.first;
+    };
+    if(~orgaoVivo[\inDevice].notNil) {
+        try { MIDIIn.connect(0, ~orgaoVivo[\inDevice]); } { MIDIIn.connectAll; };
+        ~orgaoVivo[\uid] = ~orgaoVivo[\inDevice].uid;
+    } {
+        MIDIIn.connectAll;
+        ~orgaoVivo[\uid] = nil;
+    };
+};
+s.waitForBoot({
+    ~orgaoVivo[\ccVals] = (
+        vol1: 0.35, lpf1: 5200, hpf1: 55, pan1: -0.18, min1: 24, max1: 84,
+        vol2: 0.30, lpf2: 6500, hpf2: 35, pan2: 0.18, min2: 36, max2: 96,
+        fxMix: 0.28, fxDecay: 2.8
+    );
+    ~orgaoVivo[\buses] = IdentityDictionary.new;
+    ~orgaoVivo[\ccVals].keysValuesDo { |k, v| ~orgaoVivo[\buses][k] = Bus.control(s, 1).set(v); };
+    ~orgaoVivo[\masterBus] = Bus.audio(s, 2);
+    ~orgaoVivo[\synthGroup] = Group.new(s);
+    ~orgaoVivo[\fxGroup] = Group.after(~orgaoVivo[\synthGroup]);
+    ~orgaoVivo[\notes] = Array.fill(2, { Array.newClear(128) });
+
+    SynthDef(\orgaoVivoFarfisa, { |out=0, freq=220, gate=1, vel=0.7, vol=0.35, lpf=5200, hpf=55, pan=0|
+        var env, vib, reeds, sig;
+        env = EnvGen.kr(Env.adsr(0.008, 0.08, 0.88, 0.22), gate, doneAction: 2);
+        vib = SinOsc.kr(6.2, 0, 2.4) + LFNoise2.kr(0.7, 0.35);
+        reeds = Pulse.ar((freq + vib) * [0.5, 1, 2, 4], [0.5, 0.12, 0.5, 0.25], [0.42, 0.72, 0.30, 0.13]).sum;
+        sig = RLPF.ar(reeds / 1.57.sqrt, lpf.clip(40, 18000), 0.48);
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.7);
+        sig = (sig * 1.15).tanh * 0.5;
+        Out.ar(out, Pan2.ar(sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol, pan.clip(-1, 1)));
+    }).add;
+
+    SynthDef(\orgaoVivoTubos, { |out=0, freq=220, gate=1, vel=0.7, vol=0.30, lpf=6500, hpf=35, pan=0|
+        var env, pipes, chiff, sig;
+        env = EnvGen.kr(Env.adsr(0.045, 0.16, 0.9, 0.75), gate, doneAction: 2);
+        pipes = SinOsc.ar(freq * [0.5, 1, 2, 3, 4, 8], 0, [0.45, 0.70, 0.30, 0.16, 0.12, 0.06]).sum;
+        chiff = BPF.ar(PinkNoise.ar, (freq * 4).clip(80, 12000), 0.35, 0.10) * EnvGen.kr(Env.perc(0.002, 0.09), gate);
+        sig = ((pipes / 1.79) + chiff) * 0.58;
+        sig = RLPF.ar(sig, lpf.clip(40, 18000), 0.62);
+        sig = RHPF.ar(sig, hpf.clip(40, 18000), 0.75).tanh * 0.5;
+        Out.ar(out, Pan2.ar(sig * env * vel.linexp(0.01, 1.0, 0.25, 1.0) * vol, pan.clip(-1, 1)));
+    }).add;
+
+    SynthDef(\orgaoVivoMasterFx, { |inBus=0, out=0, fxMix=0.28, fxDecay=2.8|
+        var dry, wet, sig;
+        dry = In.ar(inBus, 2);
+        wet = FreeVerb2.ar(dry[0], dry[1], 1.0, 0.88, 0.30);
+        wet = AllpassC.ar(wet, 0.16, [0.071, 0.093], fxDecay.clip(0.05, 6.0));
+        sig = XFade2.ar(dry, wet, fxMix.clip(0, 1) * 2 - 1);
+        sig = LeakDC.ar(sig);
+        sig = Compander.ar(sig, sig, 0.35, 1.0, 0.35, 0.01, 0.15);
+        sig = (sig * 1.15).tanh;
+        Out.ar(out, Limiter.ar(sig, 0.80, 0.01));
+    }).add;
+    s.sync;
+
+    ~orgaoVivo[\masterFx] = Synth.tail(~orgaoVivo[\fxGroup], \orgaoVivoMasterFx, [
+        \inBus, ~orgaoVivo[\masterBus].index, \out, 0,
+        \fxMix, ~orgaoVivo[\buses][\fxMix].asMap,
+        \fxDecay, ~orgaoVivo[\buses][\fxDecay].asMap
+    ]);
+
+    MIDIdef.noteOn(\orgaoVivoNoteOn, { |vel, num, chan, src|
+        var defs, ranges;
+        defs = [\orgaoVivoFarfisa, \orgaoVivoTubos];
+        ranges = [[\min1, \max1], [\min2, \max2]];
+        2.do { |z|
+            var lo, hi, old, args;
+            lo = ~orgaoVivo[\ccVals][ranges[z][0]];
+            hi = ~orgaoVivo[\ccVals][ranges[z][1]];
+            if(num >= lo and: { num <= hi }) {
+                old = ~orgaoVivo[\notes][z][num];
+                if(old.notNil) { old.set(\gate, 0); };
+                args = [
+                    \out, ~orgaoVivo[\masterBus].index, \freq, num.midicps,
+                    \vel, vel / 127,
+                    \vol, ~orgaoVivo[\buses][("vol" ++ (z + 1)).asSymbol].asMap,
+                    \lpf, ~orgaoVivo[\buses][("lpf" ++ (z + 1)).asSymbol].asMap,
+                    \hpf, ~orgaoVivo[\buses][("hpf" ++ (z + 1)).asSymbol].asMap,
+                    \pan, ~orgaoVivo[\buses][("pan" ++ (z + 1)).asSymbol].asMap
+                ];
+                ~orgaoVivo[\notes][z][num] = Synth(defs[z], args, ~orgaoVivo[\synthGroup]);
+            };
+        };
+    }, srcID: ~orgaoVivo[\uid]);
+
+    MIDIdef.noteOff(\orgaoVivoNoteOff, { |vel, num, chan, src|
+        2.do { |z|
+            var note;
+            note = ~orgaoVivo[\notes][z][num];
+            if(note.notNil) {
+                note.set(\gate, 0);
+                ~orgaoVivo[\notes][z][num] = nil;
+            };
+        };
+    }, srcID: ~orgaoVivo[\uid]);
+
+    MIDIdef.cc(\orgaoVivoCC, { |val, ccNum|
+        ~orgaoVivo[\cc].keysValuesDo { |key, num|
+            var mapped;
+            if(num == ccNum) {
+                mapped = case
+                    { key.asString.beginsWith("vol") } { val / 127 * 0.8 }
+                    { key.asString.beginsWith("lpf") } { val.linexp(0, 127, 120, 16000) }
+                    { key.asString.beginsWith("hpf") } { val.linexp(0, 127, 25, 2400) }
+                    { key.asString.beginsWith("pan") } { val.linlin(0, 127, -1, 1) }
+                    { key == \fxMix } { val / 127 }
+                    { val.linexp(0, 127, 0.2, 6.0) };
+                ~orgaoVivo[\ccVals][key] = mapped;
+                ~orgaoVivo[\buses][key].set(mapped);
+            };
+        };
+    }, srcID: ~orgaoVivo[\uid]);
+
+    ~orgaoVivo[\openGui] = {
+        defer {
+            var win, header, title, prev, next, pageLabel, body, pages, specs, pageViews, currentPage, showPage;
+            var bg = Color.fromHexString("#1A1A24");
+            var fg = Color.fromHexString("#E8DFC8");
+            win = Window("Orgao Vivo - Farfisa e Tubos", Rect(100, 100, 680, 410)).background_(bg);
+            ~orgaoVivo[\mainWin] = win;
+            title = StaticText().string_("ORGAO VIVO  |  MIDI polifonico, duas zonas sobrepostas").stringColor_(fg);
+            prev = Button().states_([["<"]]);
+            next = Button().states_([[">"]]);
+            pageLabel = StaticText().stringColor_(fg).align_(\center);
+            header = HLayout(prev, title, pageLabel, next);
+            body = CompositeView().background_(bg);
+            pages = ["Zone 1 - Farfisa", "Zone 2 - Tubos", "Master FX"];
+            specs = [
+                [
+                    [\vol1, "Volume / CC 7", 0.0, 0.8], [\lpf1, "Brilho / CC 74", 120, 16000],
+                    [\hpf1, "Corpo / CC 75", 25, 2400], [\pan1, "Pan / CC 10", -1, 1],
+                    [\min1, "Nota minima", 0, 127], [\max1, "Nota maxima", 0, 127]
+                ],
+                [
+                    [\vol2, "Volume / CC 20", 0.0, 0.8], [\lpf2, "Brilho / CC 21", 120, 16000],
+                    [\hpf2, "Corpo / CC 22", 25, 2400], [\pan2, "Pan / CC 23", -1, 1],
+                    [\min2, "Nota minima", 0, 127], [\max2, "Nota maxima", 0, 127]
+                ],
+                [[\fxMix, "Nave reverb / CC 91", 0.0, 1.0], [\fxDecay, "Cauda / CC 92", 0.2, 6.0]]
+            ];
+            pageViews = specs.collect { |pageSpecs, pageIdx|
+                var view;
+                view = CompositeView(body, body.bounds).background_(bg);
+                view.layout_(VLayout(*pageSpecs.collect { |spec|
+                    var key, name, lo, hi, slider, valueText, raw;
+                    key = spec[0]; name = spec[1]; lo = spec[2]; hi = spec[3];
+                    raw = ~orgaoVivo[\ccVals][key];
+                    valueText = StaticText().string_(raw.round(0.01).asString).stringColor_(fg).minWidth_(70);
+                    slider = Slider().orientation_(\horizontal).value_(raw.linlin(lo, hi, 0, 1));
+                    slider.action = { |sl|
+                        var value;
+                        value = sl.value.linlin(0, 1, lo, hi);
+                        if(key.asString.beginsWith("min") or: { key.asString.beginsWith("max") }) {
+                            value = value.round(1).asInteger;
+                        };
+                        ~orgaoVivo[\ccVals][key] = value;
+                        ~orgaoVivo[\buses][key].set(value);
+                        valueText.string_(value.round(0.01).asString);
+                    };
+                    HLayout(StaticText().string_(name).stringColor_(fg).minWidth_(170), slider, valueText)
+                }));
+                view.visible_(pageIdx == 0);
+                view
+            };
+            currentPage = 0;
+            showPage = { |idx|
+                currentPage = idx.wrap(0, pageViews.size - 1);
+                pageViews.do { |view, i| view.visible_(i == currentPage); };
+                pageLabel.string_(pages[currentPage]);
+            };
+            prev.action = { showPage.value(currentPage - 1); };
+            next.action = { showPage.value(currentPage + 1); };
+            win.layout_(VLayout(header, body));
+            win.onClose = { ~orgaoVivo[\mainWin] = nil; };
+            showPage.value(0);
+            win.front;
+        };
+    };
+    ~orgaoVivo[\openGui].value;
+});
+)

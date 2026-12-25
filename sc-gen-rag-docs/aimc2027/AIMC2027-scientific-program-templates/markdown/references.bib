@@ -1,0 +1,50 @@
+% Example references for the AIMC 2027 templates.
+% The class formats them in APA style (7th edition) with biblatex-apa.
+% Tips for clean APA output:
+%  - doi: give only the DOI itself (10.xxxx/...), not the https://doi.org/ link;
+%    when a DOI is present, leave out the url field.
+%  - Titles can be typed in Title Case: the style turns article and book
+%    titles into sentence case. Protect proper nouns (names, conference
+%    names, acronyms) with braces, e.g. {Joint Conference on AI Music Creativity}.
+%  - For a paper in conference proceedings, give the editor(s) if known: the
+%    reference then reads "In E. E. Editor (Ed.), Proceedings ... (pp. 1-500)".
+%  - Page ranges use two hyphens: 42--84.
+%  - Use the right entry type, so the reference is formatted correctly:
+%      @article        journal article
+%      @book           whole book
+%      @incollection   chapter in an edited book
+%      @inproceedings  paper in conference proceedings
+%      @online         web page or blog post
+%      @software       software (add version = {...})
+%      @dataset        dataset
+%      @thesis         thesis or dissertation (add type = {phdthesis} or {mathesis})
+%  - Write authors as "Last, First and Last, First" (use "and" between names).
+
+@article{artiexample,
+  author   = {Person, Some and Else, Some O.},
+  title    = {An Exemplary Journal Paper},
+  journal  = {Journal of Science and Stuff},
+  volume   = {50},
+  number   = {10},
+  pages    = {42--84},
+  year     = {2023},
+  doi      = {10.9999/a.fake.doi},
+  keywords = {journal, science},
+}
+
+@book{bookexample,
+  author    = {Author, First A. and Mous, Anthony},
+  title     = {The book of Books},
+  year      = {2020},
+  publisher = {Penguin},
+}
+
+@inproceedings{confexample,
+  author    = {Author, First A. and Mous, Anthony},
+  title     = {A good conference paper},
+  booktitle = {Proceedings of the 2020 {Joint Conference on AI Music Creativity}},
+  editor    = {Editor, Edith E.},
+  pages     = {1--500},
+  year      = {2020},
+  publisher = {AIMC},
+}

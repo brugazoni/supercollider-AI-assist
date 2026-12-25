@@ -1,0 +1,1242 @@
+{
+    "alignment_mode": "leading_silence_from_t0",
+    "exported_at": "2026-12-04T17:10:32",
+    "step_seq_trace_file": "step_seq_trace.json",
+    "stt_provenance": {
+        "device": "cuda",
+        "language": "pt",
+        "mic_index": 17,
+        "mic_mode": "auto",
+        "mic_name": "Microphone Array (Realtek(R) Au",
+        "model": "large-v3-turbo",
+        "noise_reduction": "concert",
+        "noise_reduction_backend": "gtcrn_onnx",
+        "session_id": 1
+    },
+    "tracks": [
+        {
+            "channels": 2,
+            "duration_sec": 1162.1413387999999,
+            "file": "00_master_mix.wav",
+            "kind": "master",
+            "label": "master_mix",
+            "offset_sec": 1.1199999988775744e-05,
+            "sample_rate": 44100,
+            "track_id": "master_mix"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 183.87813559999998,
+            "file": "01_A1_relogioEpigenetico.wav",
+            "kind": "ndef",
+            "label": "relogioEpigenetico",
+            "offset_sec": 13.2075897,
+            "sample_rate": 44100,
+            "track_id": "ndef:relogioEpigenetico"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 159.08906609999997,
+            "file": "02_A2_manhaAcrilica.wav",
+            "kind": "ndef",
+            "label": "manhaAcrilica",
+            "offset_sec": 37.9960787,
+            "sample_rate": 44100,
+            "track_id": "ndef:manhaAcrilica"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.0011648999999920306,
+            "file": "03_A3_castanhaFermentada.wav",
+            "kind": "ndef",
+            "label": "castanhaFermentada",
+            "offset_sec": 67.7761485,
+            "sample_rate": 44100,
+            "track_id": "ndef:castanhaFermentada"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 129.3069942,
+            "file": "04_A3_castanhaFermentada.wav",
+            "kind": "ndef",
+            "label": "castanhaFermentada",
+            "offset_sec": 67.77753129999999,
+            "sample_rate": 44100,
+            "track_id": "ndef:castanhaFermentada"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.05925860000002103,
+            "file": "05_operaDylan.wav",
+            "kind": "design",
+            "label": "operaDylan",
+            "offset_sec": 153.8940215,
+            "sample_rate": 44100,
+            "track_id": "design:operaDylan"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.0016360000000190666,
+            "file": "06_D4_operaDylanMasterFx.wav",
+            "kind": "design",
+            "label": "operaDylanMasterFx",
+            "offset_sec": 153.95369290000002,
+            "sample_rate": 44100,
+            "track_id": "design:operaDylanMasterFx"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 62.055641800000046,
+            "file": "07_D4_operaDylanMasterFx.wav",
+            "kind": "design",
+            "label": "operaDylanMasterFx",
+            "offset_sec": 153.95567720000003,
+            "sample_rate": 44100,
+            "track_id": "design:operaDylanMasterFx"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 47.489553,
+            "file": "08_D5_movimentoSorteMasterFx.wav",
+            "kind": "design",
+            "label": "movimentoSorteMasterFx",
+            "offset_sec": 168.96215189999998,
+            "sample_rate": 44100,
+            "track_id": "design:movimentoSorteMasterFx"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 334.0042878,
+            "file": "09_A8_goyaPrisma.wav",
+            "kind": "ndef",
+            "label": "goyaPrisma",
+            "offset_sec": 203.60824330000003,
+            "sample_rate": 44100,
+            "track_id": "ndef:goyaPrisma"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.0014985000000251603,
+            "file": "10_A9_tratoMucosa.wav",
+            "kind": "ndef",
+            "label": "tratoMucosa",
+            "offset_sec": 206.69385620000003,
+            "sample_rate": 44100,
+            "track_id": "ndef:tratoMucosa"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 330.919034,
+            "file": "11_A9_tratoMucosa.wav",
+            "kind": "ndef",
+            "label": "tratoMucosa",
+            "offset_sec": 206.69562259999998,
+            "sample_rate": 44100,
+            "track_id": "ndef:tratoMucosa"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 281.7218808,
+            "file": "12_A10_conflitoInterior.wav",
+            "kind": "ndef",
+            "label": "conflitoInterior",
+            "offset_sec": 255.88923340000002,
+            "sample_rate": 44100,
+            "track_id": "ndef:conflitoInterior"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 195.58716370000002,
+            "file": "13_A11_virtudeFirme.wav",
+            "kind": "ndef",
+            "label": "virtudeFirme",
+            "offset_sec": 342.0279467,
+            "sample_rate": 44100,
+            "track_id": "ndef:virtudeFirme"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 193.34384899999998,
+            "file": "14_D12_nucleoAlturasMasterFx.wav",
+            "kind": "design",
+            "label": "nucleoAlturasMasterFx",
+            "offset_sec": 350.4426337,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturasMasterFx"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.0017705000000205473,
+            "file": "15_A13_peoniasVinho.wav",
+            "kind": "ndef",
+            "label": "peoniasVinho",
+            "offset_sec": 363.73362260000005,
+            "sample_rate": 44100,
+            "track_id": "ndef:peoniasVinho"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 173.87759990000006,
+            "file": "16_A13_peoniasVinho.wav",
+            "kind": "ndef",
+            "label": "peoniasVinho",
+            "offset_sec": 363.73563759999996,
+            "sample_rate": 44100,
+            "track_id": "ndef:peoniasVinho"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 158.41415440000003,
+            "file": "17_A14_sentinelaEscarlate.wav",
+            "kind": "ndef",
+            "label": "sentinelaEscarlate",
+            "offset_sec": 379.1998107,
+            "sample_rate": 44100,
+            "track_id": "ndef:sentinelaEscarlate"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 144.84845929999994,
+            "file": "18_A15_faiscaSolar.wav",
+            "kind": "ndef",
+            "label": "faiscaSolar",
+            "offset_sec": 392.76355729999995,
+            "sample_rate": 44100,
+            "track_id": "ndef:faiscaSolar"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 33.669743700000026,
+            "file": "19_C16_safetyLimiter.wav",
+            "kind": "ndef",
+            "label": "safetyLimiter",
+            "offset_sec": 409.09010299999994,
+            "sample_rate": 44100,
+            "track_id": "ndef:safetyLimiter"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 31.669881000000032,
+            "file": "20_C16_eAiCalor.wav",
+            "kind": "ndef",
+            "label": "eAiCalor",
+            "offset_sec": 409.09067769999996,
+            "sample_rate": 44100,
+            "track_id": "ndef:eAiCalor"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 26.081359299999917,
+            "file": "21_C16_eAiChamadaSeq.wav",
+            "kind": "pbindef",
+            "label": "eAiChamadaSeq",
+            "offset_sec": 409.86469500000004,
+            "sample_rate": 44100,
+            "track_id": "pbindef:eAiChamadaSeq"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 18.168747499999995,
+            "file": "22_C16_eAiTapaSeq.wav",
+            "kind": "pbindef",
+            "label": "eAiTapaSeq",
+            "offset_sec": 417.77720430000005,
+            "sample_rate": 44100,
+            "track_id": "pbindef:eAiTapaSeq"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 19.982318599999985,
+            "file": "23_C16_eAiRespostaSeq.wav",
+            "kind": "pbindef",
+            "label": "eAiRespostaSeq",
+            "offset_sec": 417.7780764,
+            "sample_rate": 44100,
+            "track_id": "pbindef:eAiRespostaSeq"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.0023135999999794876,
+            "file": "24_A17_cinzaBrutal.wav",
+            "kind": "ndef",
+            "label": "cinzaBrutal",
+            "offset_sec": 498.80906009999995,
+            "sample_rate": 44100,
+            "track_id": "ndef:cinzaBrutal"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 38.79861349999999,
+            "file": "25_A17_cinzaBrutal.wav",
+            "kind": "ndef",
+            "label": "cinzaBrutal",
+            "offset_sec": 498.81166149999996,
+            "sample_rate": 44100,
+            "track_id": "ndef:cinzaBrutal"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25419669999996586,
+            "file": "26_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 543.7869631000001,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2523713000000498,
+            "file": "27_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 544.0414470000001,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2637353999999732,
+            "file": "28_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 544.2940277,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25247780000006514,
+            "file": "29_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 544.5579571999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2619961999999987,
+            "file": "30_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 544.8107265000001,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2529645999999275,
+            "file": "31_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 545.0729756999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25250149999999394,
+            "file": "32_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 545.326317,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.26551740000002155,
+            "file": "33_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 545.5791909,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2600671999999804,
+            "file": "34_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 545.8449645999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.26195799999993596,
+            "file": "35_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 546.1054491,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25315360000001874,
+            "file": "36_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 546.3678378,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2516604999999572,
+            "file": "37_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 546.6212687,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25156330000004345,
+            "file": "38_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 546.8732419,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25256050000007235,
+            "file": "39_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 547.1251964999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.26081729999998515,
+            "file": "40_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 547.3780592,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25263139999992745,
+            "file": "41_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 547.6391994,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25177670000005037,
+            "file": "42_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 547.8921378,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25482339999996384,
+            "file": "43_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 548.1442302999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25841620000005605,
+            "file": "44_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 548.3992942,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2604152000000113,
+            "file": "45_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 548.6579955,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2518953999999667,
+            "file": "46_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 548.9188650000001,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2625385000000051,
+            "file": "47_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 549.1712531000001,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2530424999999923,
+            "file": "48_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 549.4341691,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2608447000000069,
+            "file": "49_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 549.6874068,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25197320000006584,
+            "file": "50_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 549.9484287,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25344140000004245,
+            "file": "51_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 550.2007897999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.26269409999997606,
+            "file": "52_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 550.4545665999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.26190220000000863,
+            "file": "53_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 550.7175084,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2524686000000429,
+            "file": "54_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 550.9797518,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.26281650000009904,
+            "file": "55_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 551.2324570000001,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25748749999991105,
+            "file": "56_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 551.4954433,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25754200000005767,
+            "file": "57_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 551.7532881,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2526900000000296,
+            "file": "58_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 552.0111821,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25218580000000657,
+            "file": "59_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 552.2641645000001,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2648046000000477,
+            "file": "60_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 552.5165896999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2521854000000303,
+            "file": "61_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 552.7816917,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25716849999992064,
+            "file": "62_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 553.0342043999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.26732849999996233,
+            "file": "63_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 553.2916688,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.26390619999995124,
+            "file": "64_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 553.5593813,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2527794999999742,
+            "file": "65_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 553.8236423000001,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.26499250000006214,
+            "file": "66_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 554.0768018000001,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2523009000000229,
+            "file": "67_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 554.3422046999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2626297000000477,
+            "file": "68_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 554.5948541,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25197909999997137,
+            "file": "69_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 554.8579033999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.26536399999997684,
+            "file": "70_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 555.1101710999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25296270000001186,
+            "file": "71_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 555.3759565,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.254688299999998,
+            "file": "72_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 555.6292820000001,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25223829999993086,
+            "file": "73_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 555.8842144,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25307630000008885,
+            "file": "74_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 556.1367828,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.26062420000005204,
+            "file": "75_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 556.3902284999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2667569000000185,
+            "file": "76_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 556.6511896,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2530052000000751,
+            "file": "77_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 556.9182114,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2609022000000323,
+            "file": "78_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 557.1714098,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25167800000008356,
+            "file": "79_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 557.4326461,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2527033000000074,
+            "file": "80_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 557.6846541,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.021231400000033318,
+            "file": "81_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 557.9377018,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 348.18119790000003,
+            "file": "82_A20_fantasiaLeve.wav",
+            "kind": "ndef",
+            "label": "fantasiaLeve",
+            "offset_sec": 557.9388114999999,
+            "sample_rate": 44100,
+            "track_id": "ndef:fantasiaLeve"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.0021299999999655483,
+            "file": "83_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 557.9592743000001,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.23660480000000916,
+            "file": "84_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 557.9616450000001,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2647761000000628,
+            "file": "85_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 558.1985883,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25238770000009936,
+            "file": "86_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 558.4636728,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25393610000003264,
+            "file": "87_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 558.7164605999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25914449999993394,
+            "file": "88_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 558.9707653,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2530373999999256,
+            "file": "89_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 559.2302502,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2619504000000461,
+            "file": "90_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 559.4835232999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2530834000000368,
+            "file": "91_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 559.7457093999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25282289999995555,
+            "file": "92_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 559.9989754000001,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2587459999999737,
+            "file": "93_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 560.2520457,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25265649999994366,
+            "file": "94_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 560.5110924,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.25333820000003016,
+            "file": "95_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 560.7639933,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.26012200000002395,
+            "file": "96_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 561.0175181,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2520727999999508,
+            "file": "97_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 561.2778421999999,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        },
+        {
+            "channels": 2,
+            "duration_sec": 0.2622868999999355,
+            "file": "98_nucleoAlturas.wav",
+            "kind": "design",
+            "label": "nucleoAlturas",
+            "offset_sec": 561.5301751,
+            "sample_rate": 44100,
+            "track_id": "design:nucleoAlturas"
+        }
+    ],
+    "transcripts": [
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 26.091,
+            "text": "Manhã de quarta-feira, o Acha Acrílico sobre tela."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 56.996,
+            "text": "Pasta de castanha de caju fermentada, 200g de castanha de caju crua, 1 quarto de limão espremido, 1 colher de café de sal e meio dente de alho."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 85.925,
+            "text": "Qual era o assunto da ópera que você planejou com Dylan Thomas? Não penso que se possa dizer que o projeto jamais foi além da escolha de um assunto, mas Dylan Thomas tinha uma ideia muito bonita."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 106.077,
+            "text": "A boa fortuna e o infortúnio, o arrependimento e a humilhação surgem do movimento."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 179.784,
+            "text": "Transforme as texturas em percussão latonal."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 189.37,
+            "text": "Obrigado."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 240.937,
+            "text": "Mas contra quem? Contra qualquer pessoa, qualquer guerra, externa ou interna."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 306.518,
+            "text": "Vamos chamar esse mecanismo de reconhecimento de processador central de alturas. A principal função dessa unidade neural é transformar o padrão de atividade periférica em outro padrão."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 316.571,
+            "text": "E aí."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 329.985,
+            "text": "Da crueldade, parece-me que a virtude é coisa diferente e mais nobre do que as inclinações para a bondade que nascem em nós."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 351.546,
+            "text": "Entre as peônias, um jarro de vinho. Eu bebo, vejo, bebo até o vermelho."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 365.139,
+            "text": "Na velha torre cinza, uma guarita e a sentinela de escarlate a marchar de um lado ao outro como quem se aprula."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 373.318,
+            "text": "Maneja o fuzil como a fim de que faísque ao sol vermelho."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 487.371,
+            "text": "Percussão cinza, fuzil, crueldade."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 502.751,
+            "text": "Todas as camadas em nuvem."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 518.971,
+            "text": "Obrigado."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 548.183,
+            "text": "Percussão atonal."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 636.564,
+            "text": "Grandes acordes expansivos."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 675.516,
+            "text": "Em geral, as sonoridades de 11ª e 13ª são criadas por pedais ou pela ornamentação melódica de tríades e acordes de sétimo."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 795.135,
+            "text": "Chuva forte."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 817.869,
+            "text": "Trovões."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 849.068,
+            "text": "Trovões próximos e violentos."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 896.226,
+            "text": "Tudo mais rápido."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 903.502,
+            "text": "Obrigado."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 946.333,
+            "text": "Minha incerteza e meu senso de dever são igualmente grandes neste momento que procuro encontrar palavras para pensamentos que não são meus."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 953.87,
+            "text": "Orgão."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 982.364,
+            "text": "Obrigado."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 1012.165,
+            "text": "E aí."
+        },
+        {
+            "language": "pt",
+            "mic_index": 17,
+            "mic_name": "Microphone Array (Realtek(R) Au",
+            "model": "large-v3-turbo",
+            "offset_sec": 1036.208,
+            "text": "E aí."
+        }
+    ]
+}

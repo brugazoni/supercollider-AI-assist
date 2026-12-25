@@ -271,14 +271,14 @@ def parse_state_to_dict(previous_state: str | dict) -> dict:
                     for md in re.findall(r'\\(\w+)', m_md.group(1)):
                         if md not in state["design"]["mididefs"]:
                             state["design"]["mididefs"].append(md)
-                m_gr = re.search(r'groups=\[([^\]]*)\]', rest)
+                m_gr = re.search(r'groups=\[(.*?)\](?:;|$)', rest)
                 if m_gr:
-                    for gr in re.findall(r'(~[a-zA-Z_]\w*)', m_gr.group(1)):
+                    for gr in re.findall(r'(~[a-zA-Z_]\w*(?:\[\\\w+\])?)', m_gr.group(1)):
                         if gr not in state["design"]["groups"]:
                             state["design"]["groups"].append(gr)
-                m_wn = re.search(r'windows=\[([^\]]*)\]', rest)
+                m_wn = re.search(r'windows=\[(.*?)\](?:;|$)', rest)
                 if m_wn:
-                    for wn in re.findall(r'(~[a-zA-Z_]\w*)', m_wn.group(1)):
+                    for wn in re.findall(r'(~[a-zA-Z_]\w*(?:\[\\\w+\])?)', m_wn.group(1)):
                         if wn not in state["design"]["gui_vars"]:
                             state["design"]["gui_vars"].append(wn)
             continue
@@ -354,11 +354,11 @@ def parse_state_to_dict(previous_state: str | dict) -> dict:
                     if md not in state["design"]["mididefs"]:
                         state["design"]["mididefs"].append(md)
             elif line.startswith("- Groups:"):
-                for gr in re.findall(r'(~[a-zA-Z_]\w*)', line):
+                for gr in re.findall(r'(~[a-zA-Z_]\w*(?:\[\\\w+\])?)', line):
                     if gr not in state["design"]["groups"]:
                         state["design"]["groups"].append(gr)
             elif line.startswith("- Windows:"):
-                for wn in re.findall(r'(~[a-zA-Z_]\w*)', line):
+                for wn in re.findall(r'(~[a-zA-Z_]\w*(?:\[\\\w+\])?)', line):
                     if wn not in state["design"]["gui_vars"]:
                         state["design"]["gui_vars"].append(wn)
             elif line.startswith("- CC/Bus params:"):
@@ -452,33 +452,44 @@ def apply_code_to_patch_state(state: dict, new_code: str) -> dict:
         # Only parse definitions that appear AFTER MIDIdef.freeAll if MIDIdef.freeAll was a pre-block teardown
         # unless definitions occurred before a trailing cleanup.
 
-    # Detect whether this block is a Design synthesizer block
+    # Detect whether this block is a Design synthesizer block (supports both top-level and namespaced ~ns[\key] synths)
     design_mididefs = [
         m.group(1)
         for m in re.finditer(r'\bMIDIdef\.(?:noteOn|noteOff|cc|polytouch|bend|program)\s*\(\s*\\(\w+)', clean_code)
         if m.start() > last_global_midi_clear
     ]
-    design_groups = [
-        m.group(1)
-        for m in re.finditer(r'(~(?:synthGroup|fxGroup|masterGroup|sourceGroup))\s*=\s*Group\.', clean_code)
-        if m.start() > last_global_midi_clear
-    ]
-    design_wins = [
-        m.group(1)
-        for m in re.finditer(r'(~[a-zA-Z_]\w*(?:Win|win|Window|Gui|gui))\s*=\s*Window(?:\.new)?\s*\(', clean_code)
-        if m.start() > last_global_midi_clear
-    ]
-    m_cc = re.search(r'~ccVals\s*=\s*\(', clean_code)
+    design_groups = []
+    for m in re.finditer(
+        r'(~[a-zA-Z_]\w*\[\s*\\(?:synthGroup|fxGroup|masterGroup|sourceGroup|voiceGroup)\s*\]|~(?:synthGroup|fxGroup|masterGroup|sourceGroup|voiceGroup))\s*=\s*Group\.',
+        clean_code,
+    ):
+        if m.start() > last_global_midi_clear:
+            grp_expr = re.sub(r'\s+', '', m.group(1))
+            if grp_expr not in design_groups:
+                design_groups.append(grp_expr)
+
+    design_wins = []
+    for m in re.finditer(
+        r'(~[a-zA-Z_]\w*\[\s*\\(?:mainWin|win|window|guiWin|synthWin|designWin|surWin)\s*\]|~[a-zA-Z_]\w*(?:Win|win|Window|Gui|gui))\s*=\s*(?:Window(?:\.new)?\s*\(|win\b)',
+        clean_code,
+    ):
+        if m.start() > last_global_midi_clear:
+            win_expr = re.sub(r'\s+', '', m.group(1))
+            if win_expr not in design_wins:
+                design_wins.append(win_expr)
+
+    m_cc = re.search(r'(?:~[a-zA-Z_]\w*\[\s*\\ccVals\s*\]|~ccVals)\s*=\s*\(', clean_code)
     if m_cc and m_cc.start() < last_global_midi_clear:
         m_cc = None
+
+    has_cc_dict = bool(re.search(r'(?:~[a-zA-Z_]\w*\[\s*\\(?:cc|buses)\s*\]|~(?:cc|buses))\s*=', clean_code[max(0, last_global_midi_clear):]))
 
     is_design_block = bool(
         design_mididefs
         or design_groups
         or design_wins
         or m_cc
-        or ("~cc =" in clean_code and clean_code.rfind("~cc =") > last_global_midi_clear)
-        or ("~buses =" in clean_code and clean_code.rfind("~buses =") > last_global_midi_clear)
+        or has_cc_dict
     )
 
     # 1. Ndef(\name, { ... }) definitions
@@ -629,12 +640,12 @@ def apply_code_to_patch_state(state: dict, new_code: str) -> dict:
         state["tdefs"][tname] = {"playing": True}
         tdef_additions[tname] = m.end()
 
-    # 8. Shared audio buses: ~varName = Bus.audio(...)
+    # 8. Shared audio buses: ~varName = Bus.audio(...) or ~ns[\masterBus] = Bus.audio(...)
     bus_additions = {}
-    for m in re.finditer(r'(~[a-zA-Z_]\w*)\s*=\s*Bus\.audio\s*\(', clean_code):
+    for m in re.finditer(r'(~[a-zA-Z_]\w*(?:\[\s*\\\w+\s*\])?)\s*=\s*Bus\.audio\s*\(', clean_code):
         if last_global_midi_clear != -1 and m.start() < last_global_midi_clear:
             continue
-        bvar = m.group(1)
+        bvar = re.sub(r'\s+', '', m.group(1))
         if bvar not in state["buses"]:
             state["buses"].append(bvar)
         bus_additions[bvar] = m.end()
@@ -643,10 +654,18 @@ def apply_code_to_patch_state(state: dict, new_code: str) -> dict:
             if bvar not in state["design"]["buses"]:
                 state["design"]["buses"].append(bvar)
 
-    for m in re.finditer(r'(~[a-zA-Z_]\w*)\.free\b', clean_code):
-        bvar = m.group(1)
+    for m in re.finditer(r'(~[a-zA-Z_]\w*(?:\[\s*\\\w+\s*\])?)\.free\b', clean_code):
+        bvar = re.sub(r'\s+', '', m.group(1))
         if bvar in state["buses"] and (bvar not in bus_additions or m.end() > bus_additions[bvar]):
             state["buses"].remove(bvar)
+        if bvar in state["design"].get("groups", []) and bvar not in design_groups:
+            state["design"]["groups"].remove(bvar)
+
+    # Individual MIDIdef(\name).free removals
+    for m in re.finditer(r'\bMIDIdef\(\s*\\(\w+)\s*\)\.free\b', clean_code):
+        md_name = m.group(1)
+        if md_name in state["design"].get("mididefs", []) and md_name not in design_mididefs:
+            state["design"]["mididefs"].remove(md_name)
 
     # 9. Design synthesizer resources (MIDIdefs, Groups, Windows, ~cc / ~ccVals)
     for md in design_mididefs:

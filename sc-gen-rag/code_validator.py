@@ -1139,11 +1139,118 @@ def validate_and_fix(code: str) -> tuple[str, list[str]]:
             code = pattern_limiter.sub(r'\1\n\ts.sync;\2', code, count=1)
             fixes.append("inserted s.sync immediately after SynthDef(\\safetyLimiter).add before Synth.tail")
 
+    # 8c. Fix swapped Synth(targetGroup, defName, [args...]) -> Synth(defName, [args...], targetGroup)
+    #     (LLM trap where Synth.new(defName, args, target) has targetGroup passed first,
+    #     passing static validation but failing silently on every MIDI noteOn!)
+    code, swapped_synth_count = _fix_swapped_synth_group_args(code)
+    if swapped_synth_count > 0:
+        fixes.append(f"fixed {swapped_synth_count} swapped Synth(targetGroup, defName, args) call(s)")
+
     # 9. Bracket check
     if not _check_balanced_brackets(code):
         fixes.append("WARNING: brackets are unbalanced")
         
     return code, fixes
+
+
+def _fix_swapped_synth_group_args(code: str) -> tuple[str, int]:
+    """Rewrite `Synth(targetGroup, defName, [args...])` -> `Synth(defName, [args...], targetGroup)`."""
+    if "Synth(" not in code and "Synth.new(" not in code:
+        return code, 0
+
+    group_arg_re = re.compile(
+        r'(?:~[A-Za-z0-9_]+(?:\[\s*\\[A-Za-z0-9_]*[Gg]roup[A-Za-z0-9_]*\s*\])?'
+        r'|[A-Za-z_][A-Za-z0-9_]*(?:\[\s*\\[A-Za-z0-9_]*[Gg]roup[A-Za-z0-9_]*\s*\]|\.[A-Za-z0-9_]*[Gg]roup[A-Za-z0-9_]*)'
+        r'|[A-Za-z_][A-Za-z0-9_]*[Gg]roup[A-Za-z0-9_]*)$'
+    )
+    out = []
+    pos = 0
+    count = 0
+    n = len(code)
+    for m in re.finditer(r'\bSynth(?:\.new)?\s*\(', code):
+        if m.start() < pos:
+            continue
+        open_idx = m.end() - 1
+        # Split top-level comma-separated args inside Synth(...)
+        args = []
+        arg_start = open_idx + 1
+        depth_p = depth_b = depth_c = 0
+        in_str = in_chr = esc = False
+        i = open_idx + 1
+        close_idx = -1
+        while i < n:
+            ch = code[i]
+            if esc:
+                esc = False
+            elif in_str:
+                if ch == '\\':
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+            elif in_chr:
+                if ch == '\\':
+                    esc = True
+                elif ch == "'":
+                    in_chr = False
+            else:
+                if ch == '/' and i + 1 < n and code[i + 1] == '/':
+                    nl = code.find('\n', i)
+                    i = n if nl == -1 else nl
+                    continue
+                if ch == '"':
+                    in_str = True
+                elif ch == "'":
+                    in_chr = True
+                elif ch == '(':
+                    depth_p += 1
+                elif ch == ')':
+                    if depth_p == 0 and depth_b == 0 and depth_c == 0:
+                        args.append(code[arg_start:i])
+                        close_idx = i
+                        break
+                    depth_p -= 1
+                elif ch == '[':
+                    depth_b += 1
+                elif ch == ']':
+                    depth_b -= 1
+                elif ch == '{':
+                    depth_c += 1
+                elif ch == '}':
+                    depth_c -= 1
+                elif ch == ',' and depth_p == 0 and depth_b == 0 and depth_c == 0:
+                    args.append(code[arg_start:i])
+                    arg_start = i + 1
+            i += 1
+
+        if close_idx == -1 or len(args) < 3:
+            continue
+
+        a0 = args[0].strip()
+        a1 = args[1].strip()
+        a2 = args[2].strip()
+        # Only rewrite when arg0 is clearly a group expression (and NOT a symbol/string defName)
+        # and arg2 is the [...] parameter array.
+        if (
+            a0
+            and not a0.startswith(('\\', '"', "'"))
+            and ("group" in a0.lower())
+            and group_arg_re.match(a0)
+            and a2.startswith('[')
+            and a1
+            and not a1.startswith('[')
+        ):
+            out.append(code[pos : open_idx + 1])
+            rest = args[3:]
+            reordered = [a1, a2, a0] + [r.strip() for r in rest]
+            out.append(", ".join(reordered))
+            out.append(")")
+            pos = close_idx + 1
+            count += 1
+
+    if count == 0:
+        return code, 0
+    out.append(code[pos:])
+    return "".join(out), count
 
 
 def _extract_top_level_blocks_and_segments(code: str) -> list[dict]:

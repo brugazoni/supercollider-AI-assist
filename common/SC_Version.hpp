@@ -48,7 +48,7 @@ static constexpr uint32_t SC_VersionPatch = 0;
 static constexpr char SC_VersionTweak[] = "-dev";
 static constexpr char SC_RefType[] = "branch";
 static constexpr char SC_BranchOrTag[] = "develop";
-static constexpr char SC_CommitHash[] = "84cbcb671";
+static constexpr char SC_CommitHash[] = "f33716cb5";
 
 static constexpr SemanticVersion SC_Version {SC_VersionMajor, SC_VersionMinor, SC_VersionPatch};
 

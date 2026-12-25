@@ -60,6 +60,7 @@ public slots:
     void onSelectDesignMidiFromOutside(const QString& spec);
     void refreshDesignMidiControllers();
     void refreshAudioInputDevices();
+    void onPerformerVoiceStateChanged(bool enabled, float volumeDb, int inputChannel);
     void logPerformanceTraceEvent(const QString& eventType, const QJsonObject& data,
                                   const QString& markdownSummary = QString(), bool writeMarkdownNote = false);
 
@@ -70,6 +71,9 @@ signals:
     void xAppendMultitrackRecRequested();
     void designMidiSourcesUpdated(const QList<QPair<QString, QString>>& items, const QString& selectedSpec);
     void designMidiControllerSelected(const QString& spec);
+    void performerVoiceEnabledRequested(bool enabled);
+    void performerVoiceVolumeDbRequested(float db);
+    void performerVoiceInputChannelRequested(int ch);
 
 public slots:
     void setLastEvaluatedCode(const QString& code);
@@ -642,6 +646,60 @@ private:
     int mActiveRequestId = 0;
     QHash<int, std::function<void(const QJsonObject&)>> mPriorityCallbacks;
 
+    // Two-Lane Parallel API Processing (Strategy B: TTFT-First Live Editor Stream + RAM Buffer)
+    struct ParallelDaemonJob {
+        int reqId = 0;
+        QString command;
+        QString lane;          // "heavy" (compose/design/generate) or "fast" (append)
+        QString mode;
+        QString prompt;
+        QString model;
+        QString previewHeader;
+        QString stageStatus;
+        qint64 startedAtMs = 0;
+        int ttftMs = -1;
+        QString streamBuffer;  // RAM buffer while another job holds the live editor stream
+        int streamedChars = 0;
+        bool ownsEditorStream = false;
+        std::function<void(const QJsonObject&, bool /*ownsEditorStream*/, int /*ttftMs*/, qint64 /*startedAtMs*/)> callback;
+    };
+    QHash<int, ParallelDaemonJob> mParallelJobs;
+    int mHeavyLaneReqId = 0;
+    int mFastLaneReqId = 0;
+    int mActiveEditorStreamReqId = 0;
+
+    // Finished parallel API results waiting for the short (~0.5s) serialized validation/eval phase
+    struct PendingXCommit {
+        QJsonObject result;
+        QString mode;
+        QString prompt;
+        QString model;
+        QString okTag;
+        bool useLeanPrompt = false;
+        bool ownedStream = false;
+        int ttftMs = -1;
+        qint64 startedAtMs = 0;
+    };
+    QQueue<PendingXCommit> mPendingXCommitQueue;
+    void finalizeParallelCrossAppendResult(const PendingXCommit& commit);
+    void drainPendingXCommits();
+
+    static bool isHeavyXAppendMode(const QString& mode);
+    bool isXAppendLaneFree(const QString& mode) const;
+    int runParallelBackendCommand(
+        const QString& command,
+        const QJsonObject& data,
+        const QString& lane,
+        const QString& mode,
+        const QString& prompt,
+        const QString& model,
+        const QString& previewHeader,
+        std::function<void(const QJsonObject&, bool, int, qint64)> callback);
+    void handleParallelStreamDelta(const QString& targetStr, int reqId, const QString& delta);
+    void promoteBufferedStreamToEditor();
+    void cancelParallelJob(int reqId);
+    void updateParallelStatusText();
+
     // Cosmetic token streaming (plan textbox + SC code editor preview)
     enum class StreamTarget { None, Plan, Code };
     StreamTarget mStreamTarget = StreamTarget::None;
@@ -673,6 +731,12 @@ private:
     void clearActiveStreamPreview();
     void flashFailedBlockRedAndRemove(Document* doc, int startPos, int length,
                                       std::function<void()> onRemoved);
+
+    // X-Append persistent Performer Voice live audio output controls
+    QPushButton* mXVoiceOutBtn = nullptr;
+    QSlider* mXVoiceVolSlider = nullptr;
+    QLabel* mXVoiceDbLabel = nullptr;
+    QComboBox* mXVoiceInCombo = nullptr;
 };
 
 } // namespace ScIDE

@@ -247,8 +247,8 @@ def test_cpp_dictation_routing_and_transcription_safety_invariants():
     # 4. RAG-Feeder log distinguishes verified vs pending shutdown validation
     assert 'qRes["val_server_verified"].toBool(false)' in cpp
 
-    # 5. Design fallback passes preserve_non_design so running Append voices are never wiped from context
-    assert 'cmd["preserve_non_design"] = (mode == QStringLiteral("design"));' in cpp
+    # 5. Design/Fast RAG fallback passes preserve_non_design so running Append voices are never wiped from context
+    assert 'cmd["preserve_non_design"] = true;' in cpp
 
 
 def test_design_failsafe_preserves_running_append_voices_in_composition_state():

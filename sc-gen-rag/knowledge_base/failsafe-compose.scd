@@ -19647,3 +19647,1221 @@ Tdef(\masterScore, {
 	1.5.wait;
 }).play;
 )
+
+
+// Source: session_2026-12-01_16-44-32
+// MODE: compose
+// THEME: Imagem industrial dramática do interior de um alto-forno siderúrgico, onde uma torrente incandescente de aço líquido alaranjado é despejada de um cadinho gig...
+(
+// ALTO-FORNO: torrente de aco liquido, chuva de fagulhas douradas, vigas negras
+if(~synthBus.isNil or: { ~synthBus.index.isNil }) { ~synthBus = Bus.audio(s, 2); };
+
+// --- Fagulhas: pings FM agudos e curtos ---
+SynthDef(\altoFornoSpark, { |out=0, freq=3000, amp=0.2, pan=0, atk=0.001, rel=0.3, bright=1|
+	var env, mod, sig;
+	env = EnvGen.ar(Env.perc(atk, rel, 1, -6), doneAction: 2);
+	mod = SinOsc.ar(freq * 1.41) * freq * 0.8 * bright * env;
+	sig = SinOsc.ar(freq + mod) + (BPF.ar(WhiteNoise.ar, (freq * 1.5).clip(40, 18000), 0.3) * 2.0);
+	sig = HPF.ar(sig / 2.sqrt, 1200);
+	Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- Golpe metalico nas vigas: Klank ressonante ---
+SynthDef(\altoFornoClang, { |out=0, freq=110, amp=0.2, pan=0, atk=0.002, rel=2.5|
+	var env, exc, sig;
+	env = EnvGen.ar(Env([0, 1, 1, 0], [atk, 0.01, rel], -4), doneAction: 2);
+	exc = Decay2.ar(Impulse.ar(0), 0.001, 0.06) * PinkNoise.ar(0.6);
+	sig = Klank.ar(Ref([freq * [1, 2.76, 5.4, 8.93, 13.3], [1, 0.6, 0.4, 0.25, 0.15], [1.8, 1.2, 0.8, 0.5, 0.3]]), exc);
+	sig = (sig * 1.5).tanh;
+	sig = RLPF.ar(sig, (freq * 30).clip(40, 18000), 0.6);
+	Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- Ronco grave da fornalha ---
+SynthDef(\altoFornoRumble, { |out=0, freq=55, amp=0.2, pan=0, atk=0.5, rel=3.0, cutoff=400|
+	var env, sig;
+	env = EnvGen.ar(Env.perc(atk, rel, 1, -3), doneAction: 2);
+	sig = Mix([Saw.ar(freq), Saw.ar(freq * 1.006), Pulse.ar(freq * 0.5, 0.4)]) / 3.sqrt;
+	sig = MoogFF.ar(sig, (cutoff * (1 + env)).clip(40, 18000), 2.2);
+	sig = (sig * 1.5).tanh;
+	Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- Textura continua: metal fundido escorrendo e borbulhando ---
+Ndef(\altoFornoMolten, { |amp=0.18, heat=0.4, roar=600|
+	var noise, lfo, sig, bubbles, hiss, right;
+	noise = BrownNoise.ar(0.6) + PinkNoise.ar(0.3);
+	lfo = LFNoise1.kr(0.3).range(0.6, 1.0);
+	sig = RLPF.ar(noise, (roar * LFNoise1.kr(0.2).range(0.6, 1.6)).clip(40, 18000), 0.4);
+	bubbles = Ringz.ar(Dust.ar((heat * 6) + 1) * 0.3, LFNoise0.kr(8).exprange(80, 300), 0.15) * 0.25;
+	hiss = HPF.ar(WhiteNoise.ar(0.05), 5000) * heat;
+	sig = ((sig * lfo) + bubbles + hiss) * 1.2;
+	sig = sig.tanh;
+	right = DelayC.ar(sig, 0.03, LFNoise1.kr(0.2).range(0.005, 0.025));
+	[sig, right] * amp;
+});
+
+// --- Textura continua: brasas e faiscas dispersas ---
+Ndef(\altoFornoEmbers, { |amp=0.16, density=6|
+	var trig, sig;
+	trig = Dust.ar([density, density * 0.9]);
+	sig = Ringz.ar(trig * 0.2, LFNoise0.kr([13, 11]).exprange(2500, 9000), 0.04);
+	sig = (sig * 2).tanh;
+	sig * amp;
+});
+
+// --- Submix com espacializacao (galpao industrial) ---
+Ndef(\pieceMix_altoForno, {
+	var dry, tex, sig, verb;
+	dry = In.ar(~synthBus, 2);
+	tex = Ndef.ar(\altoFornoMolten, 2) + Ndef.ar(\altoFornoEmbers, 2);
+	sig = dry + tex;
+	verb = FreeVerb2.ar(sig[0], sig[1], 0.35, 0.85, 0.4);
+	sig = Compander.ar(verb, verb, 0.35, 1.0, 0.4, 0.01, 0.15);
+	sig;
+});
+
+// --- Limiter de seguranca na saida de hardware ---
+Ndef(\safetyLimiter, {
+	var sig;
+	sig = Ndef.ar(\pieceMix_altoForno, 2);
+	Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play(0);
+
+Tdef(\masterScore, {
+	s.sync;
+	Ndef(\altoFornoMolten).fadeTime = 3.0;
+	Ndef(\altoFornoEmbers).fadeTime = 3.0;
+	Ndef(\pieceMix_altoForno).wakeUp;
+	Ndef(\altoFornoMolten).wakeUp;
+	Ndef(\altoFornoEmbers).wakeUp;
+
+	// SECAO 1: a fornalha desperta
+	Pbindef(\altoFornoRumbleSeq,
+		\instrument, \altoFornoRumble, \out, ~synthBus,
+		\dur, Pseq([4, 3.5, 4.5], inf),
+		\freq, Pseq([41.2, 36.71, 43.65], inf),
+		\cutoff, Pseq([300, 450, 380], inf),
+		\atk, 0.8, \rel, 4.0,
+		\amp, 0.2, \pan, Pwhite(-0.3, 0.3, inf)
+	).play;
+	Pbindef(\altoFornoSparkSeq,
+		\instrument, \altoFornoSpark, \out, ~synthBus,
+		\dur, Pwhite(0.15, 0.5, inf),
+		\freq, Pexprand(2500, 9000, inf),
+		\rel, Pexprand(0.05, 0.3, inf),
+		\amp, Pexprand(0.03, 0.08, inf),
+		\pan, Pwhite(-0.9, 0.9, inf)
+	).play;
+	8.wait;
+
+	// SECAO 2: o cadinho tomba - torrente incandescente e explosao de fagulhas
+	Ndef(\altoFornoMolten).xset(\heat, 0.95, \roar, 1100, \amp, 0.21);
+	Ndef(\altoFornoEmbers).xset(\density, 28);
+	Pbindef(\altoFornoSparkSeq, \dur, Pwhite(0.015, 0.08, inf), \amp, Pexprand(0.05, 0.14, inf), \rel, Pexprand(0.08, 0.5, inf));
+	Pbindef(\altoFornoClangSeq,
+		\instrument, \altoFornoClang, \out, ~synthBus,
+		\dur, Pseq([2, 1.5, 2.5, 1], inf),
+		\freq, Pseq([110, 82.41, 98, 73.42], inf),
+		\rel, Pwhite(1.8, 3.0, inf),
+		\amp, Pwhite(0.14, 0.2, inf),
+		\pan, Pwhite(-0.6, 0.6, inf)
+	).play;
+	10.wait;
+
+	// SECAO 3: o metal assenta, brasas resfriam sob as vigas negras
+	Ndef(\altoFornoMolten).xset(\heat, 0.3, \roar, 450, \amp, 0.17);
+	Ndef(\altoFornoEmbers).xset(\density, 4);
+	Pbindef(\altoFornoSparkSeq, \dur, Pwhite(0.3, 0.9, inf), \amp, Pexprand(0.02, 0.06, inf));
+	Pbindef(\altoFornoClangSeq, \dur, Pseq([3, 4], inf), \amp, 0.1);
+	8.wait;
+
+	// Encerramento
+	Pbindef(\altoFornoSparkSeq).stop;
+	Pbindef(\altoFornoClangSeq).stop;
+	Pbindef(\altoFornoRumbleSeq).stop;
+	3.wait;
+	Ndef(\altoFornoEmbers).clear(6);
+	Ndef(\altoFornoMolten).clear(6);
+	Ndef(\pieceMix_altoForno).clear(8);
+	Ndef(\safetyLimiter).clear(10);
+	10.wait;
+}).play;
+)
+
+
+// Source: session_2026-12-02_07-31-49
+// MODE: compose
+// THEME: Capítulo 24. Uma mesma linha de conduta pode levar a diversos resultados.
+(
+// Capitulo 24 - "Uma mesma linha de conduta pode levar a diversos resultados."
+// One single melodic line (the same "conduct", a fixed sequence of degrees) passes
+// through three different worlds: different modes, tempi, registers and timbres.
+// The rule never changes. Only the results diverge.
+var linha;
+linha = [0, 2, 4, 3, 5, 4, 7, 6];
+
+if(~synthBus.isNil or: { ~synthBus.index.isNil }) { ~synthBus = Bus.audio(s, 2); };
+
+// --- VOICE 1: plucked string (the line taken literally) ---
+SynthDef(\condutaPluck, { |out=0, freq=220, amp=0.20, pan=0, atk=0.005, rel=1.6, coef=0.3, cutoff=4200|
+    var exc, sig, env;
+    exc = WhiteNoise.ar * EnvGen.ar(Env.perc(0.001, 0.012));
+    sig = Pluck.ar(exc, Impulse.ar(0), 0.05, freq.clip(30, 4000).reciprocal, rel * 2, coef.clip(-0.9, 0.9));
+    sig = RLPF.ar(sig, cutoff.clip(40, 18000), 0.5.clip(0.05, 1.0)) * 2.8;
+    env = EnvGen.ar(Env.perc(atk, rel, 1, -4), doneAction: 2);
+    Out.ar(out, Pan2.ar(sig.tanh, pan) * env * amp);
+}).add;
+
+// --- VOICE 2: FM bell (the same line, refracted) ---
+SynthDef(\condutaBell, { |out=0, freq=440, amp=0.20, pan=0, atk=0.01, rel=2.0, ratio=1.41, index=2.5|
+    var modEnv, mod, sig, env;
+    modEnv = EnvGen.ar(Env.perc(0.005, rel * 0.4));
+    mod = SinOsc.ar(freq * ratio) * freq * index * modEnv;
+    sig = SinOsc.ar((freq + mod).clip(20, 18000));
+    sig = (sig + (SinOsc.ar(freq * 2.003) * 0.25)) / 2.sqrt;
+    env = EnvGen.ar(Env.perc(atk, rel, 1, -5), doneAction: 2);
+    Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- VOICE 3: low reed (the same line, augmented and darkened) ---
+SynthDef(\condutaReed, { |out=0, freq=110, amp=0.20, pan=0, atk=0.15, rel=2.5, cutoff=1400, rq=0.35|
+    var sig, fEnv, env;
+    sig = Mix(Saw.ar(freq * [1, 1.004, 0.997])) / 3.sqrt;
+    fEnv = EnvGen.ar(Env.perc(atk, rel * 0.8, 1, -3));
+    sig = RLPF.ar(sig, (cutoff * (0.4 + fEnv)).clip(40, 18000), rq.clip(0.05, 1.0));
+    env = EnvGen.ar(Env.perc(atk, rel, 1, -2), doneAction: 2);
+    Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- Continuous texture: a drone that forks (branch 0 = pure sines, 1 = rough saws) ---
+Ndef(\condutaDrone, { |amp=0.18, branch=0, cutoff=900|
+    var freqs, pure, rough, sig, br;
+    br = branch.lag(4).clip(0, 1);
+    freqs = [73.42, 110, 146.83, 220.5];
+    pure = freqs.collect({ |f, i| SinOsc.ar(f * LFNoise1.kr(0.1 + (i * 0.03)).range(0.998, 1.002)) });
+    rough = freqs.collect({ |f, i| RLPF.ar(Saw.ar(f * [1, 1.006].wrapAt(i)), (cutoff.lag(3) * (1 + (i * 0.3))).clip(40, 18000), 0.4) });
+    sig = Splay.ar(pure, 0.7) * (1 - br) + (Splay.ar(rough, 0.9) * br * 0.6);
+    sig = sig / 2;
+    sig * amp * LFNoise1.kr(0.2).range(0.7, 1.0);
+});
+
+// --- Submix: bus + drone, space, dynamics ---
+Ndef(\pieceMix_conduta, {
+    var dry, verb, sig;
+    dry = In.ar(~synthBus, 2) + Ndef.ar(\condutaDrone, 2);
+    verb = FreeVerb2.ar(dry[0], dry[1], 0.38, 0.86, 0.5);
+    sig = Compander.ar(verb, verb, 0.35, 1.0, 0.4, 0.01, 0.15);
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+});
+
+// --- Hardware safety limiter ---
+Ndef(\safetyLimiter, {
+    var sig;
+    sig = Ndef.ar(\pieceMix_conduta, 2);
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play(0);
+
+Tdef(\masterScore, {
+    s.sync;
+    Ndef(\condutaDrone).fadeTime = 3.0;
+    Ndef(\pieceMix_conduta).fadeTime = 2.0;
+    Ndef(\pieceMix_conduta).wakeUp;
+    Ndef(\condutaDrone).wakeUp;
+
+    // SECTION 1: the line stated plainly (D dorian, plucked, steady)
+    Pbindef(\condutaPluckSeq,
+        \instrument, \condutaPluck, \out, ~synthBus,
+        \scale, Scale.dorian, \root, 2, \octave, 5,
+        \degree, Pseq(linha, inf),
+        \dur, 0.3,
+        \rel, 1.4, \coef, 0.25,
+        \cutoff, Pseq([4200, 3600, 3000, 3800], inf),
+        \amp, Pseq([0.2, 0.14, 0.16, 0.13], inf),
+        \pan, Pseq([-0.4, -0.2, 0, 0.2, 0.4, 0.2, 0, -0.2], inf)
+    ).play;
+    9.wait;
+
+    // SECTION 2: the same conduct, another result (phrygian bells, dotted, higher)
+    Ndef(\condutaDrone).xset(\branch, 0.45, \cutoff, 1300, \amp, 0.17);
+    Pbindef(\condutaPluckSeq, \dur, 0.45, \amp, Pseq([0.14, 0.1, 0.12, 0.09], inf), \pan, -0.5);
+    Pbindef(\condutaBellSeq,
+        \instrument, \condutaBell, \out, ~synthBus,
+        \scale, Scale.phrygian, \root, 2, \octave, 6,
+        \degree, Pseq(linha, inf),
+        \dur, 0.375,
+        \ratio, Pseq([1.41, 2.0, 1.41, 3.5], inf),
+        \index, Pwhite(1.5, 3.5, inf),
+        \rel, Pwhite(1.5, 2.6, inf),
+        \amp, Pwhite(0.07, 0.11, inf),
+        \pan, Pwhite(0.2, 0.7, inf)
+    ).play;
+    9.wait;
+
+    // SECTION 3: the line slowed, lowered, lydian: the furthest consequence
+    Ndef(\condutaDrone).xset(\branch, 0.9, \cutoff, 700, \amp, 0.18);
+    Pbindef(\condutaPluckSeq).stop;
+    Pbindef(\condutaBellSeq, \dur, 0.75, \amp, Pwhite(0.05, 0.08, inf));
+    Pbindef(\condutaReedSeq,
+        \instrument, \condutaReed, \out, ~synthBus,
+        \scale, Scale.lydian, \root, 2, \octave, 3,
+        \degree, Pseq(linha, inf),
+        \dur, 1.2,
+        \atk, 0.2, \rel, 2.4,
+        \cutoff, Pseq([900, 1400, 1100, 1800], inf),
+        \rq, 0.3,
+        \amp, 0.17,
+        \pan, Pseq([-0.3, 0.3], inf)
+    ).play;
+    9.wait;
+
+    // CLOSING: the lines halt, the drone returns to purity and fades
+    Pbindef(\condutaBellSeq).stop;
+    Ndef(\condutaDrone).xset(\branch, 0, \amp, 0.14);
+    3.wait;
+    Pbindef(\condutaReedSeq).stop;
+    3.wait;
+    Ndef(\condutaDrone).clear(6);
+    Ndef(\pieceMix_conduta).clear(8);
+    Ndef(\safetyLimiter).clear(10);
+    10.wait;
+}).play;
+)
+
+
+// Source: session_2026-12-02_07-38-04
+// MODE: compose
+// THEME: Cabe ver o seguinte, a deformação é inevitável na arte, já pelo fato de elementos da linguagem formal substituírem a presença física do objeto.
+(
+// "A deformacao e inevitavel na arte": a struck physical object (modal body)
+// is slowly replaced by formal signs (pure sine grid, quantized, sample-held),
+// until only the language remains and the object is gone.
+
+if(~synthBus.isNil or: { ~synthBus.index.isNil }) { ~synthBus = Bus.audio(s, 2); };
+
+// ---------- 1. THE OBJECT: inharmonic struck body, deformable ----------
+SynthDef(\deformObjeto, { |out=0, freq=220, amp=0.20, pan=0, atk=0.005, rel=3.0, deform=0, cutoff=7000|
+	var env, exc, ratios, freqs, amps, decs, body, crushed, srate, sig, d;
+	d = deform.clip(0, 1);
+	env = EnvGen.ar(Env.perc(atk, rel, 1, -4), doneAction: 2);
+	exc = PinkNoise.ar(0.5) * EnvGen.ar(Env.perc(0.001, 0.015));
+	ratios = [1, 2.32, 4.25, 6.63, 9.38, 12.1];
+	freqs = ratios.collect({ |r, i| (freq * r * (1 + (d * 0.07 * i))).clip(40, 18000) });
+	amps = [1, 0.6, 0.4, 0.28, 0.18, 0.1];
+	decs = [1, 0.7, 0.5, 0.35, 0.25, 0.15] * rel;
+	body = Klank.ar(Ref([freqs, amps, decs]), exc);
+	body = (body * 2.5).tanh * 0.7;
+	srate = (16000 * (1 - d)) + 1200;
+	crushed = Latch.ar(body, Impulse.ar(srate)).round(0.125);
+	sig = (body * (1 - d)) + (crushed * d);
+	sig = LPF.ar(sig, cutoff.clip(40, 18000));
+	Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// ---------- 2. THE SIGN: formal pure-tone grid element ----------
+SynthDef(\deformSigno, { |out=0, freq=880, amp=0.20, pan=0, atk=0.002, rel=0.18, cutoff=5000|
+	var env, sig;
+	env = EnvGen.ar(Env.perc(atk, rel, 1, -6), doneAction: 2);
+	sig = (SinOsc.ar(freq) * 0.75) + ((LFPulse.ar(freq * 0.5, 0, 0.5) - 0.5) * 0.3);
+	sig = LPF.ar(sig, cutoff.clip(40, 18000)) / (2.sqrt);
+	Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// ---------- 3. THE TRACE: plucked contour line ----------
+SynthDef(\deformTraco, { |out=0, freq=330, amp=0.20, pan=0, atk=0.002, rel=1.5, coef=0.4|
+	var env, sig;
+	env = EnvGen.ar(Env.perc(atk, rel, 1, -3), doneAction: 2);
+	sig = Pluck.ar(WhiteNoise.ar(0.5), Impulse.ar(0), 0.05, freq.clip(40, 4000).reciprocal, rel, coef.clip(0.01, 0.95)) * 3.0;
+	sig = RHPF.ar(sig, 120, 0.7);
+	Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// ---------- Continuous body texture (the object's physical presence) ----------
+Ndef(\deformCorpo, { |deform=0, amp=0.18|
+	var d, chans;
+	d = Lag.kr(deform, 4);
+	chans = Array.fill(2, { |c|
+		var body, folded, latched, mixd;
+		body = Mix.fill(4, { |k|
+			Resonz.ar(BrownNoise.ar, ([98, 147.5, 233, 311].at(k) * (1 + (c * 0.004))).clip(40, 18000), 0.03)
+		}) * 7;
+		body = body + (SinOsc.ar(49 * (1 + (c * 0.01))) * 0.15);
+		folded = Fold.ar(body * (1 + (d * 5)), -0.4, 0.4);
+		latched = Latch.ar(folded, Impulse.ar((12000 * (1 - d)) + 600));
+		mixd = (body * (1 - d)) + (latched * d);
+		LPF.ar(mixd.tanh, (3200 - (d * 1400)).clip(40, 18000));
+	});
+	LeakDC.ar(chans) * amp;
+});
+
+// ---------- Submix ----------
+Ndef(\pieceMix_deformacao, {
+	var sig, verb;
+	sig = In.ar(~synthBus, 2) + Ndef.ar(\deformCorpo, 2);
+	verb = FreeVerb2.ar(sig[0], sig[1], 0.4, 0.85, 0.5);
+	sig = Compander.ar(verb, verb, 0.35, 1.0, 0.4, 0.01, 0.15);
+	LeakDC.ar(sig);
+});
+
+// ---------- Safety limiter to hardware ----------
+Ndef(\safetyLimiter, {
+	Limiter.ar(LeakDC.ar(Ndef.ar(\pieceMix_deformacao, 2)), 0.78, 0.01);
+}).play(0);
+
+// ---------- Timeline ----------
+Tdef(\masterScore, {
+	s.sync;
+	Ndef(\deformCorpo).fadeTime = 3.0;
+	Ndef(\pieceMix_deformacao).fadeTime = 2.0;
+	Ndef(\deformCorpo).set(\deform, 0, \amp, 0.18);
+
+	// SECTION I: presence of the object
+	Pbindef(\deformObjetoSeq,
+		\instrument, \deformObjeto,
+		\out, ~synthBus,
+		\dur, Pseq([1.5, 1.0, 2.5, 1.25], inf),
+		\freq, Pseq([110, 165, 98, 147], inf),
+		\deform, 0,
+		\amp, Pwhite(0.16, 0.21),
+		\pan, Pwhite(-0.4, 0.4),
+		\atk, 0.004,
+		\rel, Pwhite(2.5, 4.0),
+		\cutoff, 7000
+	).play;
+	Pbindef(\deformTracoSeq,
+		\instrument, \deformTraco,
+		\out, ~synthBus,
+		\dur, Pseq([3.0, 2.0, 4.0], inf),
+		\freq, Pseq([330, 247, 294, 220], inf),
+		\amp, 0.12,
+		\pan, Pwhite(-0.7, 0.7),
+		\rel, 2.0,
+		\coef, 0.4
+	).play;
+	10.wait;
+
+	// SECTION II: formal language begins to substitute the object
+	Ndef(\deformCorpo).set(\deform, 0.5);
+	Pbindef(\deformObjetoSeq,
+		\deform, Pseries(0.15, 0.08, inf).clip(0, 0.9),
+		\dur, Pseq([1.0, 1.0, 1.5, 0.5], inf),
+		\cutoff, Pseq([6000, 4000, 3000], inf)
+	);
+	Pbindef(\deformTracoSeq, \coef, 0.7, \dur, Pseq([1.0, 1.0, 2.0], inf));
+	Pbindef(\deformSignoSeq,
+		\instrument, \deformSigno,
+		\out, ~synthBus,
+		\dur, Pseq([0.25, Rest(0.25), 0.25, Rest(0.75)], inf),
+		\freq, Pseq([440, 550, 660, 880, 660, 550], inf),
+		\amp, 0.12,
+		\pan, Pseq([-0.6, 0.6, 0, 0.3, -0.3], inf),
+		\rel, 0.15,
+		\cutoff, 5000
+	).play;
+	10.wait;
+
+	// SECTION III: only the sign remains
+	Pbindef(\deformObjetoSeq).stop;
+	Pbindef(\deformTracoSeq).stop;
+	Ndef(\deformCorpo).set(\deform, 1, \amp, 0.12);
+	Pbindef(\deformSignoSeq,
+		\dur, 0.25,
+		\freq, Pseq([440, 660, 550, 880, 495, 733.33, 587.33, 880], inf),
+		\amp, Pseq([0.15, 0.1, 0.12, 0.1], inf),
+		\rel, 0.12
+	);
+	6.wait;
+	Ndef(\deformCorpo).set(\amp, 0.05);
+	Pbindef(\deformSignoSeq, \dur, Pseq([0.25, Rest(0.5), 0.25, Rest(1.0)], inf), \amp, 0.09);
+	4.wait;
+
+	// CODA: dissolve
+	Pbindef(\deformSignoSeq).stop;
+	2.wait;
+	Ndef(\deformCorpo).clear(6);
+	Ndef(\pieceMix_deformacao).clear(8);
+	Ndef(\safetyLimiter).clear(8);
+	9.wait;
+}).play;
+)
+
+
+// Source: session_2026-12-03_07-52-55
+// MODE: compose
+// THEME: O firme e o maleado deslocam um ao outro e nisso está contida a mutação.
+(
+// O firme e o maleado deslocam um ao outro: e nisso esta contida a mutacao.
+// Firm pulses and yielding glides trade places. The drone crossfades from rigid to soft,
+// and Klank bells change their partials as the "mutation" grows.
+if(~synthBus.isNil or: { ~synthBus.index.isNil }) { ~synthBus = Bus.audio(s, 2); };
+
+// --- FIRME: rigid pulse/saw with a sharp filter strike ---
+SynthDef(\firmeMaleadoHaste, { |out=0, freq=110, amp=0.20, pan=0, atk=0.005, rel=0.6, cutoff=2400, rq=0.3|
+	var env, fenv, sig;
+	env = EnvGen.ar(Env.perc(atk, rel, 1, -4), doneAction: 2);
+	fenv = EnvGen.ar(Env([cutoff * 2.5, cutoff, cutoff * 0.4], [0.02, rel], \exp));
+	sig = (Pulse.ar(freq, 0.5) + Saw.ar(freq * 1.003)) / 2.sqrt;
+	sig = RLPF.ar(sig, fenv.clip(40, 18000), rq.clip(0.05, 1.0));
+	sig = (sig * 1.2).tanh;
+	Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- MALEADO: soft bending sine partials that yield and glide ---
+SynthDef(\firmeMaleadoGota, { |out=0, freq=220, amp=0.20, pan=0, atk=0.3, rel=2.5, bend=0.5, cutoff=1800|
+	var env, glide, sig;
+	env = EnvGen.ar(Env([0, 1, 0], [atk, rel], [2, -3]), doneAction: 2);
+	glide = freq * EnvGen.kr(Env([1 + (bend * 0.06), 1, 1 - (bend * 0.03)], [atk, rel], \sin));
+	sig = Mix.fill(3, { |i|
+		SinOsc.ar(glide * (i + 1) * (1 + LFNoise1.kr(3).range(-0.004, 0.004)), 0, 1 / (i + 1))
+	}) / 3.sqrt;
+	sig = LPF.ar(sig, cutoff.clip(40, 18000));
+	Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- MUTACAO: resonant bell whose partials shift with 'mut' ---
+SynthDef(\firmeMaleadoSino, { |out=0, freq=440, amp=0.20, pan=0, atk=0.002, rel=3.0, mut=0|
+	var env, exc, freqs, sig;
+	env = EnvGen.ar(Env.perc(atk, rel), doneAction: 2);
+	exc = PinkNoise.ar * EnvGen.ar(Env.perc(0.001, 0.03));
+	freqs = [1, 2.01 + (mut * 0.4), 2.76 - (mut * 0.3), 4.07, 5.4 + mut] * freq;
+	sig = Klank.ar(Ref([freqs, [1, 0.6, 0.4, 0.25, 0.15], [rel, rel * 0.7, rel * 0.5, rel * 0.35, rel * 0.25]]), exc);
+	sig = (sig * 0.6).tanh;
+	Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- Continuous drone: firm pulse <-> yielding sines via 'mutacao' ---
+Ndef(\firmeMaleadoDrone, { |freq=55, mutacao=0, amp=0.18, cutoff=900|
+	var lfo, firme, maleado, sig;
+	lfo = SinOsc.kr(0.07).range(-0.25, 0.25);
+	firme = (Pulse.ar([freq, freq * 1.002], 0.5) + Saw.ar([freq * 2, freq * 2.003])) / 2.sqrt;
+	firme = RLPF.ar(firme, cutoff.clip(40, 18000), 0.3) * 0.7;
+	maleado = (SinOsc.ar([freq, freq * 1.5] * (1 + (LFNoise2.kr([0.3, 0.4]) * 0.01)))
+		+ (SinOsc.ar([freq * 3.01, freq * 2.0] * (1 + (LFNoise2.kr([0.2, 0.25]) * 0.02))) * 0.4)) / 2.sqrt;
+	sig = XFade2.ar(firme, maleado, ((mutacao * 2) - 1 + lfo).clip(-1, 1));
+	LeakDC.ar(sig) * amp;
+});
+
+// --- Submix / safety limiter ---
+Ndef(\safetyLimiter, {
+	var bus, drone, sig;
+	bus = InFeedback.ar(~synthBus.index, 2);
+	drone = Ndef.ar(\firmeMaleadoDrone, 2);
+	sig = bus + drone;
+	sig = FreeVerb2.ar(sig[0], sig[1], 0.33, 0.8, 0.5);
+	sig = Compander.ar(sig, sig, 0.35, 1.0, 0.4, 0.01, 0.15);
+	Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play(0);
+
+Tdef(\masterScore, {
+	s.sync;
+	Ndef(\firmeMaleadoDrone).fadeTime = 3.0;
+	Ndef(\firmeMaleadoDrone).xset(\mutacao, 0, \amp, 0.16, \cutoff, 900);
+
+	// I. O firme: steady and rigid
+	Pbindef(\firmeMaleadoHasteSeq,
+		\instrument, \firmeMaleadoHaste,
+		\out, ~synthBus.index,
+		\dur, 0.5,
+		\freq, Pseq([110, 110, 165, 110, 146.83, 110, 165, 220], inf),
+		\cutoff, 2400,
+		\rq, 0.3,
+		\rel, 0.4,
+		\amp, 0.14,
+		\pan, Pseq([-0.3, 0.3], inf)
+	).play;
+	9.wait;
+
+	// II. Deslocamento: the yielding enters and the firm starts to bend
+	Ndef(\firmeMaleadoDrone).xset(\mutacao, 0.5, \cutoff, 600);
+	Pbindef(\firmeMaleadoHasteSeq,
+		\dur, Pseq([0.5, 0.75, 0.25, 0.5, 1.0], inf),
+		\cutoff, Pseq([2400, 1600, 1100, 1900], inf),
+		\rel, 0.6,
+		\amp, 0.11
+	);
+	Pbindef(\firmeMaleadoGotaSeq,
+		\instrument, \firmeMaleadoGota,
+		\out, ~synthBus.index,
+		\dur, Pseq([1.5, 2, 1, 2.5], inf),
+		\freq, Pseq([220, 246.94, 329.63, 293.66, 220], inf),
+		\bend, Pwhite(0.3, 0.8, inf),
+		\atk, 0.4,
+		\rel, 2.5,
+		\cutoff, 1800,
+		\amp, 0.13,
+		\pan, Pwhite(-0.6, 0.6, inf)
+	).play;
+	Pbindef(\firmeMaleadoSinoSeq,
+		\instrument, \firmeMaleadoSino,
+		\out, ~synthBus.index,
+		\dur, Pseq([3, 2.5, 3.5], inf),
+		\freq, Pseq([440, 659.25, 587.33], inf),
+		\mut, 0.2,
+		\rel, 3,
+		\amp, 0.10,
+		\pan, Pseq([-0.5, 0.5, 0], inf)
+	).play;
+	9.wait;
+
+	// III. Mutacao: the yielding dominates, the firm becomes a memory
+	Ndef(\firmeMaleadoDrone).xset(\mutacao, 1, \cutoff, 400, \amp, 0.15);
+	Pbindef(\firmeMaleadoHasteSeq,
+		\dur, Pseq([1.5, 2.0, 1.0], inf),
+		\cutoff, 800,
+		\rel, 0.9,
+		\amp, 0.07
+	);
+	Pbindef(\firmeMaleadoGotaSeq,
+		\dur, Pseq([0.75, 1, 0.5, 1.25], inf),
+		\bend, Pwhite(0.7, 1.2, inf),
+		\amp, 0.14
+	);
+	Pbindef(\firmeMaleadoSinoSeq,
+		\dur, Pseq([2, 1.5, 2.5], inf),
+		\mut, Pseq([0.6, 0.85, 1.0], inf),
+		\amp, 0.11
+	);
+	9.wait;
+
+	// Dissolution
+	Pbindef(\firmeMaleadoHasteSeq).stop;
+	2.wait;
+	Pbindef(\firmeMaleadoGotaSeq).stop;
+	Pbindef(\firmeMaleadoSinoSeq).stop;
+	Ndef(\firmeMaleadoDrone).clear(6);
+	4.wait;
+	Ndef(\safetyLimiter).clear(8);
+	9.wait;
+}).play;
+)
+
+
+// Source: session_2026-12-03_07-55-25
+// MODE: compose
+// THEME: Clímax para finalizar a peça.
+(
+Tdef(\densidadePerformance).stop;
+Tdef(\densidadePerformance).clear;
+Tdef(\masterScore).stop;
+Tdef(\masterScore).clear;
+
+Tdef(\climaxFinal, {
+    var voices, sequences;
+    voices = [
+        \bateriaSopro, \bebedeiraEstelar, \bolhaReplica,
+        \coralMicro, \espantoInterrogativo, \fantasiaLeve,
+        \goyaPrisma, \granalhaBaixa, \jornalEntrelinhas,
+        \kefirBacteria, \kefirLeite, \kefirLevedura,
+        \misterioSorrateiro, \murmurSombra, \respostaCoral,
+        \salarioMinimo, \tratoMucosa
+    ];
+    sequences = [
+        \bateriaSoproSeq, \bebedeiraEstelarSeq, \bolhaReplicaSeq,
+        \coralMicroSeq, \espantoInterrogativoSeq, \fantasiaLeveSeq,
+        \goyaPrismaSeq, \jornalEntrelinhasSeq, \kefirLeveduraSeq,
+        \misterioSorrateiroSeq, \murmurSombraSeq,
+        \respostaCoralSeq, \salarioMinimoSeq, \tratoMucosaSeq
+    ];
+
+    // Crescimento por densidade e abertura, sem somar ganho em todas as camadas.
+    Pbindef(\bateriaSoproSeq,
+        \dur, Pseq([0.125, 0.125, 0.25, 0.125, Rest(0.125)], inf),
+        \amp, 0.14, \decay, 0.09, \cutoff, 3200, \t_trig, 1
+    );
+    Pbindef(\salarioMinimoSeq,
+        \dur, 0.25, \freq, Pseq([55, 55, 82.41, 73.42], inf),
+        \cutoff, 1800, \amp, 0.13, \rel, 0.22, \t_trig, 1
+    );
+    Pbindef(\respostaCoralSeq,
+        \dur, 0.5, \freq, Pseq([220, 293.66, 329.63, 440], inf),
+        \cutoff, 3800, \atk, 0.06, \rel, 1.8,
+        \amp, 0.14, \t_trig, 1
+    );
+    Pbindef(\bebedeiraEstelarSeq,
+        \dur, 1, \freq, Pseq([220, 329.63, 440, 587.33], inf),
+        \cutoff, 4800, \atk, 0.08, \rel, 2.6,
+        \amp, 0.13, \t_trig, 1
+    );
+    Pbindef(\bolhaReplicaSeq,
+        \dur, 0.25, \cutoff, 4200, \rel, 0.3,
+        \amp, 0.11, \t_trig, 1
+    );
+    Pbindef(\espantoInterrogativoSeq,
+        \dur, 0.5, \cutoff, 4200, \amp, 0.11, \t_trig, 1
+    );
+    Pbindef(\jornalEntrelinhasSeq, \amp, 0.08);
+    Pbindef(\misterioSorrateiroSeq, \amp, 0.09);
+    Pbindef(\murmurSombraSeq, \amp, 0.07);
+    Ndef(\granalhaBaixa).xset(\amp, 0.025, \cutoff, 600);
+    Ndef(\kefirBacteria).xset(\amp, 0.05);
+    Ndef(\kefirLeite).xset(\amp, 0.04);
+
+    10.wait;
+
+    // Pico: cintilacao rapida sobre um fundamento reconhecivel.
+    Pbindef(\bateriaSoproSeq,
+        \dur, Pseq([0.0625, 0.0625, 0.125, 0.25], inf),
+        \decay, 0.065, \amp, 0.14
+    );
+    Pbindef(\coralMicroSeq,
+        \dur, 0.125, \freq, Pseq([1760, 2349.32, 2637.02, 3520], inf),
+        \cutoff, 9000, \rel, 0.16, \amp, 0.08, \t_trig, 1
+    );
+    Pbindef(\kefirLeveduraSeq,
+        \dur, 0.125, \freq, Pseq([1760, 2637.02, 2349.32, 3520], inf),
+        \rel, 0.12, \amp, 0.1, \t_trig, 1
+    );
+    Pbindef(\fantasiaLeveSeq,
+        \dur, 0.25, \cutoff, 10000, \atk, 0.008, \rel, 0.8
+    );
+    Ndef(\fantasiaLeve).xset(\amp, 0.11);
+    Pbindef(\goyaPrismaSeq,
+        \dur, 1, \cutoff, 4200, \atk, 0.12,
+        \rel, 3, \amp, 0.12, \t_trig, 1
+    );
+    Ndef(\bebedeiraEstelar).set(\wet11, 0.38);
+    Ndef(\bolhaReplica).set(\wet11, 0.32);
+    Ndef(\espantoInterrogativo).set(\wet11, 0.38);
+
+    8.wait;
+
+    // Ultima expansao: os ataques se alongam, o espaco fica.
+    Pbindef(\respostaCoralSeq,
+        \dur, 8, \freq, 220, \atk, 0.15, \rel, 7, \amp, 0.14
+    );
+    Pbindef(\bebedeiraEstelarSeq,
+        \dur, 8, \freq, 440, \atk, 0.15, \rel, 7, \amp, 0.13
+    );
+    Pbindef(\goyaPrismaSeq,
+        \dur, 8, \freq, 146.83, \atk, 0.2, \rel, 7, \amp, 0.12
+    );
+    Ndef(\bebedeiraEstelar).set(\wet11, 0.68);
+    Ndef(\respostaCoral)[11] = \filter -> { |in|
+        FreeVerb2.ar(in.asArray.wrapAt(0), in.asArray.wrapAt(1), 1, 0.9, 0.45)
+    };
+    Ndef(\respostaCoral).set(\wet11, 0.5);
+
+    [
+        \bateriaSopro, \coralMicro, \kefirLevedura,
+        \bolhaReplica, \jornalEntrelinhas, \salarioMinimo
+    ].do({ |name, i|
+        Ndef(name)[1] = nil;
+        Ndef(name).clear(3);
+    });
+
+    5.wait;
+
+    // Conclusao completa, incluindo o instrumento MIDI.
+    sequences.do({ |name, i| Pbindef(name).stop; });
+    voices.do({ |name, i| Ndef(name).clear(6); });
+
+    MIDIdef(\animaNinhoNoteOn).free;
+    MIDIdef(\animaNinhoNoteOff).free;
+    MIDIdef(\animaNinhoCC).free;
+    if(~synthGroup.notNil) { ~synthGroup.set(\gate, 0); };
+
+    6.wait;
+
+    if(~synthGroup.notNil) {
+        ~synthGroup.free;
+        ~synthGroup = nil;
+    };
+    if(~fxGroup.notNil) {
+        ~fxGroup.free;
+        ~fxGroup = nil;
+    };
+}).play;
+)
+
+
+// Source: session_2026-12-03_18-59-02
+// MODE: compose
+// THEME: Verifica-se na segunda cena do sonho que esse impulso está relacionado com o princípio criador.
+(
+// ==========================================================================
+// IMPULSO CRIADOR - Segunda cena do sonho
+// The impulse reveals itself as the creative principle.
+// Sparse clicks accelerate until rhythm becomes pitch (D2, 73.42 Hz).
+// The pulse becomes tone, and the tone becomes a world.
+// Everything is in D, so it coexists with \ceuTerraRito, \vienaRichter, etc.
+// ==========================================================================
+
+if(~synthBus.isNil or: { ~synthBus.index.isNil }) { ~synthBus = Bus.audio(s, 2); };
+
+// --- 1. PULSO: the primordial heartbeat (pitch-dropping thump) ---
+SynthDef(\impulsoCriadorPulso, { |out=0, freq=73.42, amp=0.20, pan=0, atk=0.005, rel=0.9, cutoff=900|
+	var env, penv, sig;
+	env = EnvGen.ar(Env.perc(atk, rel, 1, -5), doneAction: 2);
+	penv = EnvGen.ar(Env([2.5, 1, 1], [0.06, rel], [-6, 0]));
+	sig = SinOsc.ar(freq * penv) + (LFTri.ar(freq * 2 * penv) * 0.3);
+	sig = sig * 0.8;
+	sig = LPF.ar(sig, cutoff.clip(40, 18000));
+	sig = (sig * 1.4).tanh;
+	Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- 2. FAISCA: spark of creation (impulse-excited resonant body) ---
+SynthDef(\impulsoCriadorFaisca, { |out=0, freq=587.33, amp=0.20, pan=0, atk=0.002, rel=1.6, cutoff=6000, rq=0.4|
+	var env, exc, sig;
+	env = EnvGen.ar(Env.perc(atk, rel, 1, -4), doneAction: 2);
+	exc = (Decay2.ar(Impulse.ar(0), 0.001, 0.01) * 0.6)
+		+ (WhiteNoise.ar * EnvGen.ar(Env.perc(0.001, 0.03)) * 0.3);
+	sig = DynKlank.ar(Ref([
+		[1, 2.01, 3.03, 4.12, 5.4],
+		[1, 0.5, 0.35, 0.2, 0.12],
+		[1, 0.8, 0.6, 0.4, 0.3] * rel
+	]), exc, freq);
+	sig = RLPF.ar(sig, cutoff.clip(40, 18000), rq.clip(0.05, 1.0));
+	sig = (sig * 0.9).tanh * 1.2; // makeup gain for resonant voice
+	Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- 3. SOPRO: the breath that unfolds (FM bloom, index decays into clarity) ---
+SynthDef(\impulsoCriadorSopro, { |out=0, freq=293.66, amp=0.20, pan=0, atk=1.2, rel=3.5, index=2.5, ratio=2.0, cutoff=3200, rq=0.6|
+	var env, ienv, mod, car, sig;
+	env = EnvGen.ar(Env([0, 1, 0], [atk, rel], [2, -3]), doneAction: 2);
+	ienv = EnvGen.ar(Env([0, 1, 0.2], [atk, rel], [1, -2]));
+	mod = SinOsc.ar(freq * ratio) * freq * index * ienv;
+	car = Mix.fill(3, { |i| SinOsc.ar((freq * [0.997, 1, 1.003][i]) + mod) }) / 3.sqrt;
+	sig = RLPF.ar(car, (cutoff * (0.5 + ienv)).clip(40, 18000), rq.clip(0.05, 1.0));
+	Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+Tdef(\masterScore).stop;
+Tdef(\masterScore, {
+	s.sync;
+
+	// ---------- Continuous textures ----------
+	Ndef(\impulsoCriadorGerme).fadeTime = 3.0;
+	Ndef(\impulsoCriadorAlento).fadeTime = 3.0;
+	Ndef(\pieceMix_impulsoCriador).fadeTime = 2.0;
+	Ndef(\safetyLimiter).fadeTime = 1.0;
+
+	// GERME: an impulse train whose rate rises until it becomes a pitch
+	Ndef(\impulsoCriadorGerme, { |rate=0.6, density=0.3, bright=900, amp=0.18|
+		var r, trig, exc, freqs, res, toneMix, buzz, sig;
+		r = Lag3.kr(rate, 6);
+		trig = Impulse.ar(r) + (Dust.ar(r * density) * 0.5);
+		exc = (Decay2.ar(trig, 0.001, 0.02) * PinkNoise.ar(0.5)) + (trig * 0.6);
+		freqs = [146.83, 220, 293.66, 440, 587.33];
+		res = Array.fill(5, { |i|
+			Ringz.ar(exc, freqs[i] * LFNoise1.kr(0.1).range(0.998, 1.002), 1.2 + (i * 0.3))
+		}) * 0.15;
+		res = Splay.ar(res, 0.8);
+		toneMix = ((r / 73.42).clip(0, 1)) ** 2;
+		buzz = LPF.ar(Blip.ar(r.max(1), 12), Lag.kr(bright, 4).clip(40, 18000)) * toneMix * 0.5;
+		sig = res + Pan2.ar(buzz, LFNoise1.kr(0.2) * 0.4);
+		sig * amp;
+	});
+
+	// ALENTO: low D drone breathing underneath
+	Ndef(\impulsoCriadorAlento, { |swell=0.3, cutoff=500, amp=0.18|
+		var sw, sig;
+		sw = Lag.kr(swell, 5);
+		sig = Mix.fill(3, { |i|
+			Saw.ar(73.42 * [1, 1.5, 2][i] * LFNoise1.kr(0.07).range(0.996, 1.004))
+		}) / 3.sqrt;
+		sig = RLPF.ar(sig, (Lag.kr(cutoff, 5) * SinOsc.kr(0.05).range(0.7, 1.3)).clip(40, 18000), 0.4);
+		sig = Pan2.ar(sig, SinOsc.kr(0.03) * 0.5);
+		sig * sw * amp;
+	});
+
+	// Submix: discrete voices + textures, reverb, compander
+	Ndef(\pieceMix_impulsoCriador, {
+		var dry, tex, sig, verb;
+		dry = In.ar(~synthBus, 2);
+		tex = Ndef.ar(\impulsoCriadorGerme, 2) + Ndef.ar(\impulsoCriadorAlento, 2);
+		sig = dry + tex;
+		verb = FreeVerb2.ar(sig[0], sig[1], 0.38, 0.86, 0.5);
+		sig = (sig * 0.7) + (verb * 0.6);
+		sig = Compander.ar(sig, sig, 0.35, 1.0, 0.4, 0.01, 0.15);
+		sig;
+	});
+
+	// Final safety stage to hardware bus 0
+	Ndef(\safetyLimiter, {
+		var sig;
+		sig = Ndef.ar(\pieceMix_impulsoCriador, 2);
+		Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+	}).play(0);
+
+	// ---------- SECTION A (0-9s): the germ, a sparse heartbeat ----------
+	Pbindef(\impulsoCriadorPulsoSeq,
+		\instrument, \impulsoCriadorPulso,
+		\out, ~synthBus,
+		\dur, Pseq([1.2, 1.8], inf),
+		\freq, 73.42,
+		\amp, Pseq([0.22, 0.15], inf),
+		\rel, 0.9,
+		\cutoff, 700,
+		\pan, 0
+	).play;
+	9.wait;
+
+	// ---------- SECTION B (9-19s): the impulse accelerates, sparks appear ----------
+	Ndef(\impulsoCriadorGerme).set(\rate, 7, \density, 0.6, \bright, 1800);
+	Ndef(\impulsoCriadorAlento).set(\swell, 0.6, \cutoff, 800);
+	Pbindef(\impulsoCriadorPulsoSeq, \dur, Pseq([0.6, 0.9], inf));
+	Pbindef(\impulsoCriadorFaiscaSeq,
+		\instrument, \impulsoCriadorFaisca,
+		\out, ~synthBus,
+		\dur, Pwrand([0.25, 0.5, 0.75], [0.3, 0.45, 0.25], inf),
+		\freq, Prand([587.33, 659.26, 739.99, 880, 987.77, 1174.66], inf),
+		\amp, Pexprand(0.09, 0.16, inf),
+		\rel, Pwhite(1.0, 2.2, inf),
+		\cutoff, Pwhite(3500, 7000, inf),
+		\pan, Pwhite(-0.7, 0.7, inf)
+	).play;
+	Pbindef(\impulsoCriadorSoproSeq,
+		\instrument, \impulsoCriadorSopro,
+		\out, ~synthBus,
+		\dur, Pseq([4, 4, 6], inf),
+		\freq, Pseq([
+			[146.83, 220, 329.63],
+			[146.83, 246.94, 369.99],
+			[110, 220, 293.66, 369.99]
+		], inf),
+		\amp, 0.09,
+		\atk, 1.5,
+		\rel, 4.0,
+		\index, Pwhite(1.5, 3.0, inf),
+		\pan, Pwhite(-0.4, 0.4, inf)
+	).play;
+	10.wait;
+
+	// ---------- SECTION C (19-28s): rhythm becomes pitch - the act of creation ----------
+	Ndef(\impulsoCriadorGerme).set(\rate, 73.42, \density, 0.15, \bright, 3200);
+	Ndef(\impulsoCriadorAlento).set(\swell, 0.9, \cutoff, 1400);
+	Pbindef(\impulsoCriadorPulsoSeq, \dur, 0.3, \amp, Pseq([0.18, 0.1, 0.12, 0.1], inf));
+	Pbindef(\impulsoCriadorFaiscaSeq,
+		\dur, Pwrand([0.125, 0.25, 0.5], [0.35, 0.45, 0.2], inf),
+		\freq, Prand([587.33, 739.99, 880, 1174.66, 1479.98, 1760], inf));
+	Pbindef(\impulsoCriadorSoproSeq,
+		\amp, 0.11, \index, Pwhite(0.6, 1.4, inf),
+		\freq, Pseq([
+			[146.83, 220, 369.99, 554.37],
+			[146.83, 293.66, 440, 659.26]
+		], inf));
+	9.wait;
+
+	// ---------- CODA (28-36s): the created world dissolves into resonance ----------
+	Pbindef(\impulsoCriadorPulsoSeq).stop;
+	Pbindef(\impulsoCriadorFaiscaSeq).stop;
+	Pbindef(\impulsoCriadorSoproSeq).stop;
+	Ndef(\impulsoCriadorGerme).set(\rate, 0.5, \bright, 600);
+	3.wait;
+	Ndef(\impulsoCriadorGerme).clear(6);
+	Ndef(\impulsoCriadorAlento).clear(6);
+	7.wait;
+	Ndef(\pieceMix_impulsoCriador).clear(8);
+	Ndef(\safetyLimiter).clear(8);
+	9.wait;
+	Pbindef(\impulsoCriadorPulsoSeq).clear;
+	Pbindef(\impulsoCriadorFaiscaSeq).clear;
+	Pbindef(\impulsoCriadorSoproSeq).clear;
+	Tdef(\masterScore).stop;
+}).play;
+)
+
+
+// Source: session_2026-12-03_19-05-28
+// MODE: compose
+// THEME: Perfeitamente uma literatura bestificante, iludindo os coitadinhas sobre a vida.
+(
+// "Perfeitamente uma literatura bestificante, iludindo os coitadinhas sobre a vida."
+// A sugary music box and a carnival organ tell a lovely lie.
+// A whispering narrator flatters the listener.
+// A honey-colored drone slowly sinks out of tune as the illusion curdles.
+
+if(~synthBus.isNil or: { ~synthBus.index.isNil }) { ~synthBus = Bus.audio(s, 2); };
+
+// --- SynthDef 1: the sweet music box (inharmonic bell partials, "sour" detunes them) ---
+SynthDef(\bestificanteCaixinha, { |out=0, freq=880, amp=0.20, pan=0, atk=0.002, rel=1.6, sour=0|
+    var env, sig, partials, n = 4;
+    partials = [1, 2.756, 5.404, 8.933];
+    env = EnvGen.ar(Env.perc(atk, rel, 1, -5), doneAction: 2);
+    sig = Mix.fill(n, { |i|
+        SinOsc.ar((freq * partials[i] * (1 + (sour * i * 0.01))).clip(20, 18000), 0, 1 / (i + 1))
+        * EnvGen.ar(Env.perc(atk, rel / (i + 1), 1, -4))
+    });
+    sig = sig / n.sqrt;
+    Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- SynthDef 2: the carousel organ (detuned pulses, the fairground of illusions) ---
+SynthDef(\bestificanteCarrossel, { |out=0, freq=220, amp=0.20, pan=0, atk=0.03, rel=0.6, wobble=1.003, cutoff=2200, rq=0.4|
+    var env, sig, vib;
+    vib = SinOsc.kr(5.5, 0, 0.004) + 1;
+    sig = Pulse.ar(freq * vib, 0.5)
+        + Pulse.ar(freq * wobble * vib, 0.3)
+        + (Pulse.ar(freq * 0.5, 0.5) * 0.5);
+    sig = sig / 3.sqrt;
+    sig = RLPF.ar(sig, cutoff.clip(40, 18000), rq.clip(0.05, 1.0));
+    env = EnvGen.ar(Env([0, 1, 0.6, 0], [atk, rel * 0.3, rel * 0.7], -3), doneAction: 2);
+    Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- SynthDef 3: the whispering narrator (formant-filtered breath, with makeup gain) ---
+SynthDef(\bestificanteSussurro, { |out=0, freq=600, amp=0.20, pan=0, atk=0.3, rel=1.5, rq=0.12|
+    var env, sig, form, q;
+    q = rq.clip(0.05, 1.0);
+    sig = PinkNoise.ar * LFNoise1.kr(9).range(0.5, 1.0);
+    form = BPF.ar(sig, [freq, freq * 1.6, freq * 2.7].clip(40, 18000), q);
+    sig = Mix(form * [1, 0.6, 0.35]) * (1 / q).sqrt * 1.5;
+    env = EnvGen.ar(Env.linen(atk, rel * 0.3, rel * 0.7, 1, \sin), doneAction: 2);
+    Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- Continuous texture: honeyed major drone that sinks flat ---
+Ndef(\bestificanteNevoa, { |freq=146.83, amp=0.18, sink=1.0, bright=1800|
+    var voices, sig, ratios;
+    ratios = [1, 1.25, 1.5, 2];
+    voices = Array.fill(4, { |i|
+        var f;
+        f = freq * sink.lag(4) * ratios[i];
+        (LFTri.ar(f * LFNoise1.kr(0.1).range(0.997, 1.003)) * 0.5)
+        + (SinOsc.ar(f * 1.003) * 0.5)
+    });
+    sig = Splay.ar(voices) / 2;
+    sig = LPF.ar(sig, bright.lag(3).clip(40, 18000));
+    sig * amp * SinOsc.kr(0.07).range(0.7, 1.0);
+});
+
+// --- Master submix for this piece ---
+Ndef(\pieceMix_bestificante, {
+    var dry, tex, sig, verb;
+    dry = In.ar(~synthBus, 2);
+    tex = Ndef.ar(\bestificanteNevoa, 2);
+    sig = dry + tex;
+    verb = FreeVerb2.ar(sig[0], sig[1], 0.4, 0.85, 0.5);
+    sig = (sig * 0.7) + (verb * 0.5);
+    sig = Compander.ar(sig, sig, 0.35, 1.0, 0.4, 0.01, 0.15);
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play(0);
+
+// \safetyLimiter stage: final protective ceiling on this piece's submix
+Ndef(\pieceMix_bestificante)[30] = \filter -> { |in| Limiter.ar(in, 0.75, 0.01) };
+
+// --- Fixed timeline (~32 s) ---
+Tdef(\masterScore, {
+    s.sync;
+    Ndef(\bestificanteNevoa).fadeTime = 3.0;
+    Ndef(\pieceMix_bestificante).fadeTime = 3.0;
+
+    // Section 1: the beautiful lie (sweet major lullaby, in tune)
+    Pbindef(\bestificanteCaixinhaSeq,
+        \instrument, \bestificanteCaixinha,
+        \out, ~synthBus,
+        \dur, Pseq([0.25, 0.25, 0.5], inf),
+        \scale, Scale.major,
+        \octave, 6,
+        \degree, Pseq([0, 2, 4, 7, 4, 2, 0, -1], inf),
+        \sour, 0,
+        \rel, 1.6,
+        \amp, 0.16,
+        \pan, Pwhite(-0.4, 0.4)
+    ).play;
+    Pbindef(\bestificanteCarrosselSeq,
+        \instrument, \bestificanteCarrossel,
+        \out, ~synthBus,
+        \dur, 0.5,
+        \scale, Scale.major,
+        \octave, 4,
+        \degree, Pseq([0, 4, 5, 3], inf),
+        \wobble, 1.003,
+        \cutoff, 2200,
+        \rq, 0.4,
+        \rel, 0.45,
+        \amp, 0.13,
+        \pan, Pseq([-0.2, 0.2], inf)
+    ).play;
+    10.wait;
+
+    // Section 2: the narrator whispers, the organ drifts out of tune
+    Pbindef(\bestificanteCarrosselSeq,
+        \scale, Scale.harmonicMinor,
+        \wobble, Pseq([1.02, 1.03, 0.98], inf),
+        \cutoff, 1600,
+        \dur, Pseq([0.5, 0.5, 0.75, 0.25], inf)
+    );
+    Pbindef(\bestificanteSussurroSeq,
+        \instrument, \bestificanteSussurro,
+        \out, ~synthBus,
+        \dur, Pseq([2, 1.5, 2.5], inf),
+        \freq, Pseq([520, 780, 640, 900], inf),
+        \rq, 0.1,
+        \atk, 0.4,
+        \rel, 1.8,
+        \amp, 0.18,
+        \pan, Pseq([-0.6, 0.6], inf)
+    ).play;
+    Pbindef(\bestificanteCaixinhaSeq,
+        \sour, Pwhite(0.0, 1.5),
+        \dur, Pseq([0.25, 0.375, 0.5], inf)
+    );
+    Ndef(\bestificanteNevoa).set(\sink, 0.97, \bright, 1100);
+    10.wait;
+
+    // Section 3: the illusion curdles (the box winds down, the drone sinks)
+    Pbindef(\bestificanteCarrosselSeq).stop;
+    Pbindef(\bestificanteCaixinhaSeq,
+        \dur, Pgeom(0.5, 1.12, inf),
+        \sour, Pseries(1.0, 0.4, inf),
+        \amp, 0.14
+    );
+    Ndef(\bestificanteNevoa).set(\sink, 0.92, \bright, 600, \amp, 0.14);
+    8.wait;
+
+    // Ending: stop and clear ONLY this block's layers
+    Pbindef(\bestificanteSussurroSeq).stop;
+    Pbindef(\bestificanteCaixinhaSeq).stop;
+    Ndef(\bestificanteNevoa).clear(6);
+    4.wait;
+    Ndef(\pieceMix_bestificante).clear(8);
+    8.wait;
+}).play;
+)
+
+
+// Source: session_2026-12-04_16-56-01
+// MODE: compose
+// THEME: E aí.
+(
+// "E ai." -- a casual Brazilian greeting turned into a call-and-response.
+// A rising "e a-I?" inflection is answered by plucked replies and a relaxed groove.
+// The piece sits in D to sit inside the existing D/A field (55, 110, 147, 293.665 Hz).
+var tonic = 293.66;
+
+if(~synthBus.isNil or: { ~synthBus.index.isNil }) { ~synthBus = Bus.audio(s, 2); };
+
+// --- VOICE 1: the greeting call. FM tone whose pitch lifts like a spoken question ---
+SynthDef(\eAiChamada, { |out=0, freq=220, amp=0.20, pan=0, atk=0.01, rel=1.0, glide=1.06, index=1.2, cutoff=3200|
+    var env, pitch, mod, sig;
+    env = EnvGen.ar(Env.perc(atk, rel, 1, -4), doneAction: 2);
+    pitch = freq * EnvGen.ar(Env([1, glide], [rel * 0.4], \sin));
+    mod = SinOsc.ar(pitch * 2) * pitch * index * env;
+    sig = SinOsc.ar(pitch + mod);
+    sig = RLPF.ar(sig, cutoff.clip(40, 18000), 0.6);
+    sig = sig * 0.8;
+    Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- VOICE 2: the answer. Plucked string reply with makeup gain ---
+SynthDef(\eAiResposta, { |out=0, freq=220, amp=0.20, pan=0, atk=0.005, rel=1.5, coef=0.3, cutoff=4000|
+    var env, exc, sig;
+    env = EnvGen.ar(Env([0, 1, 1, 0], [atk, rel, 0.1]), doneAction: 2);
+    exc = WhiteNoise.ar(0.8) * EnvGen.ar(Env.perc(0.001, 0.02));
+    sig = Pluck.ar(exc, Impulse.ar(0), 0.05, freq.clip(30, 4000).reciprocal, rel, coef.clip(0.01, 0.95));
+    sig = LPF.ar(sig, cutoff.clip(40, 18000)) * 2.5;
+    sig = sig.tanh;
+    Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- VOICE 3: a light, friendly tap (shoulder-pat percussion) ---
+SynthDef(\eAiTapa, { |out=0, freq=900, amp=0.20, pan=0, atk=0.001, rel=0.18, rq=0.3|
+    var env, noise, body, sig;
+    env = EnvGen.ar(Env.perc(atk, rel, 1, -6), doneAction: 2);
+    noise = BPF.ar(WhiteNoise.ar, freq.clip(40, 18000), rq.clip(0.05, 1.0)) * 3.0;
+    body = SinOsc.ar((freq * 0.25).clip(40, 18000) * EnvGen.ar(Env([1.5, 1], [0.03]))) * 0.7;
+    sig = (noise + body) / 2.sqrt;
+    Out.ar(out, Pan2.ar(sig, pan) * env * amp);
+}).add;
+
+// --- CONTINUOUS TEXTURE: warm open-fifth air on D ---
+Ndef(\eAiCalor, { |amp=0.18, freq=73.42, cutoff=600, beat=1.004|
+    var lfo, osc, sig, sub;
+    lfo = LFNoise1.kr(0.1).range(0.7, 1.3);
+    osc = Saw.ar([freq, freq * beat, freq * 1.5, freq * 1.5 * beat]);
+    sig = [osc[0] + osc[2], osc[1] + osc[3]] / 2.sqrt;
+    sig = RLPF.ar(sig, (cutoff * lfo).clip(40, 18000), 0.5);
+    sub = SinOsc.ar([freq * 0.5, freq * 0.502]) * 0.4;
+    sig = (sig * 0.5) + sub;
+    sig * amp;
+});
+
+// --- MASTER SUBMIX / SAFETY LIMITER ---
+Ndef(\safetyLimiter, { |revMix=0.3, room=0.7, damp=0.5|
+    var dry, tex, sig, wet;
+    dry = InFeedback.ar(~synthBus.index, 2);
+    tex = Ndef.ar(\eAiCalor, 2);
+    sig = dry + tex;
+    wet = FreeVerb2.ar(sig[0], sig[1], 1, room, damp);
+    sig = (sig * (1 - revMix)) + (wet * revMix);
+    sig = Compander.ar(sig, sig, 0.35, 1.0, 0.4, 0.01, 0.15);
+    Limiter.ar(LeakDC.ar(sig), 0.78, 0.01);
+}).play;
+
+// --- SCORE ---
+Tdef(\masterScore, {
+    s.sync;
+    Ndef(\eAiCalor).fadeTime = 3.0;
+    Ndef(\safetyLimiter).fadeTime = 2.0;
+    Ndef(\eAiCalor).xset(\amp, 0.18, \cutoff, 500);
+
+    // SECTION 1: "E ai?" -- the call alone, a short rising question
+    Pbindef(\eAiChamadaSeq,
+        \instrument, \eAiChamada,
+        \out, ~synthBus,
+        \dur, Pseq([0.25, 1.25, 0.25, 1.25, 0.25, 0.75, 0.5, 1.5], inf),
+        \freq, Pseq([tonic, tonic * 1.5, 329.63, 493.88, tonic, 369.99, 440, 587.33], inf),
+        \glide, Pseq([1.0, 1.06, 1.0, 1.08, 1.0, 1.03, 1.0, 1.12], inf),
+        \index, Pwhite(0.6, 1.4, inf),
+        \cutoff, Pwhite(2200, 3800, inf),
+        \atk, 0.01,
+        \rel, Pseq([0.3, 1.1, 0.3, 1.1, 0.3, 0.7, 0.4, 1.4], inf),
+        \amp, Pwhite(0.15, 0.20, inf),
+        \pan, Pwhite(-0.35, 0.1, inf)
+    ).play;
+    8.wait;
+
+    // SECTION 2: "Tudo bem!" -- replies and an easygoing groove join in
+    Ndef(\eAiCalor).xset(\amp, 0.2, \cutoff, 850);
+    Pbindef(\eAiRespostaSeq,
+        \instrument, \eAiResposta,
+        \out, ~synthBus,
+        \dur, Pseq([0.75, 0.25, 0.5, 0.5, 1.0, 0.5, 0.5], inf),
+        \freq, Pseq([146.83, 220, 185, 246.94, 220, 164.81, 146.83], inf),
+        \coef, Pwhite(0.2, 0.45, inf),
+        \cutoff, Pwhite(2500, 5000, inf),
+        \rel, Pwhite(0.8, 1.6, inf),
+        \amp, Pwhite(0.16, 0.21, inf),
+        \pan, Pwhite(0.0, 0.45, inf)
+    ).play;
+    Pbindef(\eAiTapaSeq,
+        \instrument, \eAiTapa,
+        \out, ~synthBus,
+        \dur, Pseq([0.5, 0.25, 0.25, 0.5, 0.5], inf),
+        \freq, Pseq([220, 2400, 1800, 900, 2400], inf),
+        \rq, Pseq([0.4, 0.2, 0.25, 0.3, 0.2], inf),
+        \rel, Pseq([0.25, 0.08, 0.1, 0.15, 0.08], inf),
+        \amp, Pseq([0.18, 0.09, 0.11, 0.14, 0.09], inf),
+        \pan, Pseq([0, -0.5, 0.5, 0.1, -0.3], inf)
+    ).play;
+    10.wait;
+
+    // SECTION 3: conversation loosens -- call goes higher and brighter, room opens
+    Pbindef(\eAiChamadaSeq,
+        \freq, Pseq([440, 587.33, 493.88, 659.26, 440, 554.37, 587.33, 880], inf),
+        \glide, Pseq([1.0, 1.1, 1.0, 1.05, 1.0, 1.08, 1.0, 0.94], inf),
+        \cutoff, Pwhite(3000, 5200, inf)
+    );
+    Pbindef(\eAiRespostaSeq, \dur, Pseq([1.0, 0.5, 1.5, 1.0], inf));
+    Ndef(\safetyLimiter).xset(\revMix, 0.42, \room, 0.85);
+    Ndef(\eAiCalor).xset(\cutoff, 1100);
+    8.wait;
+
+    // CODA: "Falou!" -- groove drops, a last call and answer, then fade
+    Pbindef(\eAiTapaSeq).stop;
+    Pbindef(\eAiChamadaSeq).stop;
+    2.wait;
+    Pbindef(\eAiRespostaSeq).stop;
+    Ndef(\eAiCalor).xset(\cutoff, 400, \amp, 0.14);
+    3.wait;
+    Ndef(\eAiCalor).clear(6);
+    2.wait;
+    Ndef(\safetyLimiter).clear(8);
+    9.wait;
+    Tdef(\masterScore).stop;
+});
+Tdef(\masterScore).play;
+)

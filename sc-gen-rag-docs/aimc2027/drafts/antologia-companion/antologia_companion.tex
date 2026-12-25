@@ -1,0 +1,93 @@
+% AIMC 2027 Music and Sound Art Companion Paper Draft (800-1,000 words body)
+% Compile with: pdflatex -> biber -> pdflatex -> pdflatex
+
+\documentclass{aimc2027}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks = true,
+  urlcolor   = blue,
+  linkcolor  = black,
+  citecolor  = black
+}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{cleveref}
+
+\addbibresource{references.bib}
+
+% Workaround for aimc2027.cls bug when \thanks{} is not used in \author{}:
+% \@aimcthanks is declared as \newtoks but expanded as a macro in \@outputthanks.
+\makeatletter\def\@aimcthanks{}\makeatother
+
+\title{\textit{antologIA}: Spoken Anthologies and Live-Coded Human--AI Improvisation}
+
+% Music and Sound Art undergoes SINGLE-BLIND review (author details are included).
+\author{%
+  Bruno Gazoni \\
+  Affiliation / Institution \\
+  City, Country \\
+  \texttt{email@example.com}
+}
+
+\begin{document}
+
+\twocolumn[%
+  \maketitle
+  \begin{abstract}
+    \textit{antologIA} is a 12-minute solo human--AI electroacoustic improvisation in which spoken fragments drawn from an eclectic anthology of texts—scientific prose, poetry, philosophy, visual art notes, culinary recipes, and everyday speech—are transformed in real time into executable SuperCollider code. Rather than soliciting genre pastiche from end-to-end audio generators, the performer speaks into a denoised microphone to co-create evolving synthesis layers, playable dual-zone MIDI instruments, and miniature scored episodes across multiple large language models. During 5--60 second cloud generation windows, the performer sculpts the live sound field with a custom ten-effect performance mixer, an adaptive step sequencer, and zero-latency retrieval-augmented failsafe beds. Projecting the live coding console, speech transcriptions, self-healing error repairs, and real-time energy and carbon telemetry makes the hidden infrastructure of AI-mediated music perceptible on stage, directly engaging AIMC~2027's theme, \textit{At the Limits of Immersion}.
+  \end{abstract}%
+]
+
+\aimcnotice
+
+\section{Artistic Concept}
+\label{sec:concept}
+
+The title \textit{antologIA} plays on the Portuguese word \textit{antologia} (anthology) and \textit{IA} (artificial intelligence). In performance, a solo musician reads and improvises spoken fragments culled from a heterogeneous personal anthology: molecular biology descriptions of epigenetic clocks, passages from Montaigne on cruelty and virtue, Tang dynasty poetry, notes on Stravinsky and Dylan Thomas, a recipe for fermented cashew paste, and informal Brazilian Portuguese greetings such as ``\textit{E a\'i}'' and ``\textit{Obrigado.}'' None of these utterances are conventional musical prompts; instead, they function as semantic and poetic seeds injected into a live-coded computational environment.
+
+Commercial generative music platforms predominantly pursue imitative realism—flattening language into seamless genre pastiche while concealing the machinery behind a black box. \textit{antologIA} takes the opposite stance. It treats large language models (LLMs) as alien, literal, and occasionally fallible co-improvisers whose translations of non-musical text into digital signal processing (DSP) graphs generate unpredictable sonic friction. Mistranscriptions from live speech recognition, unexpected synthesis metaphors, syntactic errors repaired mid-concert, and the multi-second latency of remote inference are not suppressed as defects; they become primary dramaturgical material negotiated in real time between human voice, physical keyboard gesture, and machine code.
+
+\section{Artistic and Research Context}
+\label{sec:context}
+
+\textit{antologIA} situates itself at the intersection of live coding, non-imitative human--machine improvisation, and cybernetic sound practices. From the live coding tradition \citep{collins2003,blackwell2022}, it inherits the ethos of ``show us your screens''—exposing algorithmic thought as an audible and visible performative act—while extending that gesture from typed syntax to spoken language inside SuperCollider \citep{mccartney2002}.
+
+Aesthetically, the work draws on \citet{lewis2000}'s foundational articulation of \textit{Voyager} as a non-hierarchical, non-imitative improvisational partner possessing its own musical subjectivity, as well as \citet{gioti2020}'s concept of distributed \textit{inter\_agency}, in which creative agency emerges through reciprocal adaptation and resistance between human and computational participants. Where \citet{discipio2003} frames electroacoustic performance as an ecosystemic coupling of signal, room, and feedback, \textit{antologIA} extends that ecosystemic lens to the socio-technical loop linking a stage microphone, remote cloud inference servers, automated code validation, and the acoustic space of the concert hall.
+
+\section{Creative Methods, Technologies, and Performance Process}
+\label{sec:methods}
+
+The performance runs on a custom-modified SuperCollider IDE engineered for hands-free, fault-tolerant live coding. Spoken input is captured by a stage vocal microphone, denoised in real time via a lightweight neural speech enhancement model \citep{rong2024}, and transcribed locally with Whisper \citep{radford2023}. Each finalized utterance enters a unified \textit{X-Append} pipeline that routes prompts across three distinct generative paradigms and specialized cloud LLMs:
+
+\begin{enumerate}
+  \item \textbf{Append:} Fast incremental \texttt{Ndef} and \texttt{Pbindef} textures (typically 4--16~s latency) that layer, transform, or clear active sonic beds.
+  \item \textbf{Design:} On-the-fly generation of playable dual-zone MIDI synthesizers complete with custom Qt GUIs (25--65~s latency), automatically bound to a 61-key MIDI controller and an adaptive step sequencer so the performer immediately plays the newly forged instrument.
+  \item \textbf{Compose:} Self-contained miniature multi-voice movements orchestrated via \texttt{Tdef} timelines (45--60~s latency).
+\end{enumerate}
+
+Before any generated code touches the live audio server, a parallel headless \texttt{sclang} validator tests its syntax and runtime safety; if an error occurs, a live self-healing loop feeds the traceback back to the model and repairs the patch automatically without interrupting playback.
+
+Musically, \textit{antologIA} follows a loose three-movement macro-score (approximately 12~minutes). Movement~I builds slowly from three spoken \texttt{Append} textures into a first \texttt{Design} keyboard improvisation, bridged by a concise \texttt{Compose} miniature. Movement~II shifts toward denser rhythmic and percussive interplay, handing a newly forged \texttt{Design} synthesizer over to the adaptive step sequencer for live pattern randomization and chord-voicing mutations while spoken fragments continuously reshape the surrounding harmonic field. Movement~III dissolves the accumulated layers into a reflective coda anchored by a live-played dual-zone organ synthesizer.
+
+Across all three movements, the spoken cue ``\textit{Obrigado.}'' acts as a structural cadence that fades and clears accumulated layers, while zero-latency retrieval-augmented failsafe beds maintain acoustic continuity across movement boundaries. Crucially, the 5--60~second cloud generation windows are transformed into active expressive spaces through a native ten-effect \textit{Adaptive Performance Mixer} (including Spectral Freeze, Stutter micro-looping, Pitch Shimmer, Rhythmic Gate, and Modal Chord Resonator), allowing the performer to freeze, fracture, and reshape existing layers while awaiting the machine's next response.
+
+\section{At the Limits of Immersion}
+\label{sec:immersion}
+
+AIMC~2027 invites works that examine immersion not only as sensory envelopment, but as the condition of creating inside pervasive AI infrastructures. In \textit{antologIA}, the audience experiences two simultaneous, tension-filled layers of immersion. Acoustically, the CIRMMT Multimedia Room envelops listeners in evolving electroacoustic textures, live keyboard improvisation, and spoken Portuguese (optionally interwoven with French and English fragments for Montr\'eal). Visually, a live projection of the SuperCollider IDE exposes the material scaffolding beneath that sonic immersion: real-time speech transcriptions, streaming code blocks, syntax validation and live auto-fix repairs, inference wait timers, cumulative API cost, and live environmental estimates of energy, water, and carbon emissions \citep{fernandez2025}.
+
+By placing these infrastructural metrics and latency seams directly inside the concert frame, \textit{antologIA} refuses the illusion of frictionless, disembodied AI creativity. Immersion is revealed as fragile, negotiated, and materially grounded—a live dialogue held right at the boundary where human voice, computational latency, and ecological cost intersect.
+
+\section*{Author Declarations}
+
+\textbf{AI Use Disclosure:} Large language models accessed via OpenRouter (for live SuperCollider code generation, routing, and runtime error repair) and local neural models (Whisper for speech-to-text and GTCRN for concert speech denoising) are integral artistic components of \textit{antologIA}. Generative AI assistance was used solely for language editing and structural organization during the preparation of this companion paper; the author takes full responsibility for the artistic concept, technical implementation, and text.
+
+\renewcommand*{\bibfont}{\small}
+\printbibliography
+
+\end{document}

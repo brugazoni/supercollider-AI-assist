@@ -1,0 +1,366 @@
+% Pandoc LaTeX template for the Conference on AI Music Creativity (AIMC) 2027.
+% It wraps the official aimc2027.cls, so the PDF looks the same as a paper
+% written directly in LaTeX. Used by the Makefile / build.sh in this folder.
+% License: LaTeX Project Public License 1.3c
+\documentclass{aimc2027}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks = true,
+  urlcolor   = blue,
+  linkcolor  = black,
+  citecolor  = black,
+  pdftitle   = {Markdown Template for the Conference on AI Music Creativity (AIMC)~2027},
+  pdfauthor  = {}
+}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{cleveref}
+\usepackage{calc}
+
+% --- things pandoc's LaTeX output expects -----------------------------------
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\makeatletter
+% images: never wider than the column (pandoc 3.1)
+\def\maxwidth{\ifdim\Gin@nat@width>\linewidth\linewidth\else\Gin@nat@width\fi}
+\def\maxheight{\ifdim\Gin@nat@height>\textheight\textheight\else\Gin@nat@height\fi}
+\setkeys{Gin}{width=\maxwidth,height=\maxheight,keepaspectratio}
+% images: same, for pandoc >= 3.2
+\@ifundefined{pandocbounded}{%
+  \newsavebox\pandoc@box
+  \newcommand*\pandocbounded[1]{%
+    \sbox\pandoc@box{#1}%
+    \Gscale@div\@tempa{\textheight}{\dimexpr\ht\pandoc@box+\dp\pandoc@box\relax}%
+    \Gscale@div\@tempb{\linewidth}{\wd\pandoc@box}%
+    \ifdim\@tempb\p@<\@tempa\p@\let\@tempa\@tempb\fi
+    \ifdim\@tempa\p@<\p@\scalebox{\@tempa}{\usebox\pandoc@box}%
+    \else\usebox{\pandoc@box}\fi}%
+}{}
+\def\fps@figure{ht} % same placement as the LaTeX template
+\makeatother
+\setlength{\emergencystretch}{3em}
+\providecommand{\passthrough}[1]{#1}
+% pandoc wraps headings in \hypertarget{...}{...}; the \label already gives
+% the link target, and the wrapper would add extra space above headings
+\renewcommand{\hypertarget}[2]{#2}
+
+% references (APA style is set by aimc2027.cls)
+\addbibresource{references.bib}
+
+
+\hyphenation{%
+  hy-phe-na-tion
+}
+
+\title{Markdown Template for the Conference on AI Music Creativity
+(AIMC)~2027}
+
+\author{%
+  First Author\thanks{Use footnote for providing further information
+about author (webpage, alternative address)---\emph{not} for
+acknowledging funding agencies.} \\
+  Department of Music \\
+  Strawberry-Raspberry University \\
+  Pittsburgh, PA 15213 \\
+  \texttt{rhino@music.strawberry-raspberry.edu} \\
+  \And
+  Coauthor \\
+  Affiliation \\
+  Address line 1 \\
+  Address line 2 \\
+  \texttt{email} \\
+}
+
+\begin{document}
+
+\twocolumn[%
+  \maketitle
+  \begin{abstract}
+  The abstract paragraph should be indented 1.5~cm on both the left- and
+  right-hand margins. Use 10~point type, with a vertical spacing
+  (leading) of 11~points. The word \textbf{Abstract} must be centered,
+  bold, and in point size 12. Two line spaces precede the abstract. The
+  abstract must be limited to one paragraph.
+  \end{abstract}%
+]
+
+\aimcnotice % conference notice in the header of the first page
+
+\section{Submission of papers to AIMC 2027}\label{sec:submissions}
+
+AIMC requires electronic submissions. You can access the submission site
+via this year's conference website:
+\url{https://2027.aimusiccreativity.org/}.
+
+Please read the instructions below carefully and follow them precisely.
+
+When submitting, please omit all author details.
+
+\section{General formatting
+instructions}\label{sec:general_instructions}
+
+The page must be DIN A4 size with 2~cm margins on all sides. The column
+separation is 8~mm. Use 10-point type with 11-point vertical spacing
+(leading). Times New Roman is the preferred typeface and will be
+selected by default. Paragraphs should be separated by
+\nicefrac{1}{2}~line space (5.5 points), with no indentation.
+
+The paper title should be 17-point, in initial caps/lower case, bold,
+centered. All pages should start at 2~cm from the top of the page.
+
+In the final version, the authors' names should be in bold, with each
+name centered above the corresponding address. The lead author's name
+should be listed first (leftmost), followed by the co-authors' names (if
+the addresses are different). If there is only one co-author, list the
+author and co-author side by side.
+
+Please pay special attention to the instructions in \Cref{sec:others}
+regarding figures, tables, acknowledgments, and references.
+
+\section{Headings: first level}\label{sec:headings}
+
+All headings should be flush left. First-level headings should be
+written in all caps, bold and in 10-point type.
+
+\subsection{Headings: second level}\label{sec:headings_second}
+
+Second-level headings should be bold and in 10-point type.
+
+\subsubsection{Headings: third level}\label{sec:headings_third}
+
+Third-level headings should be in 10-point type.
+
+\section{Citations, figures, tables, references}\label{sec:others}
+
+\subsection{Citations within the text}\label{sec:citations}
+
+Citations and references must follow APA style (7th edition). The
+template uses the \texttt{biblatex} package with the
+\texttt{biblatex-apa} style, so citations and the list of references are
+formatted automatically from the entries in \texttt{references.bib}
+(BibTeX format).
+
+The documentation for citations in Markdown may be found at
+
+\begin{center}
+
+\url{https://pandoc.org/MANUAL.html\#citation-syntax}
+
+\end{center}
+
+Instead of writing the citation by hand, write the key of the reference
+as \texttt{{[}@key{]}}. This will produce citations in round brackets,
+such as \autocite{artiexample,bookexample}. If you want to include the
+author's name in your text, write the key without brackets,
+\texttt{@key}, which produces citations appropriate for use in inline
+text. Page numbers and other notes go after a comma, as in
+\texttt{{[}@key,\ p.\ 3{]}}.
+
+For example,
+
+\begin{verbatim}
+   @confexample investigated...
+\end{verbatim}
+
+produces
+
+\begin{quote}
+\textcite{confexample} investigated\ldots{}
+\end{quote}
+
+Since the submission process is double-blind, refer to your own
+published work in the third person. That is, use ``In the previous work
+of Jones et al.~(2020),'' not ``In our previous work (Jones et al.,
+2020).'' If you cite your other papers that are not widely available
+(e.g., a journal paper under review), use anonymous author names in the
+citation, e.g., an author of the form ``A. Anonymous.''
+
+\subsection{Figures}\label{sec:figures}
+
+\begin{figure*}
+\centering
+\pandocbounded{\includegraphics[keepaspectratio,alt={Two-column figures
+can be placed by adding .wide after the figure. The width of the two
+columns is 17~cm (6.69~in).}]{images/double_column_figure.png}}
+\caption{Two-column figures can be placed by adding
+\protect\texttt{.wide} after the figure. The width of the two columns is
+17~cm (6.69~in).}\label{fig:double_column}
+\end{figure*}
+
+\begin{figure}
+\centering
+\pandocbounded{\includegraphics[keepaspectratio,alt={Single column
+figures can be placed with the image syntax shown below. The text width
+of a single column is 8.1~cm
+(3.19~in).}]{images/single_column_figure.pdf}}
+\caption{Single column figures can be placed with the image syntax shown
+below. The text width of a single column is 8.1~cm
+(3.19~in).}\label{fig:single_column}
+\end{figure}
+
+All artwork must be neat, clean, and legible. Lines should be dark
+enough for purposes of reproduction. The figure number and caption
+always appear after the figure. Place one line space before the figure
+caption and one line space after the figure. Figure captions should be
+in lowercase, except for the first word and proper nouns. Figures are
+numbered consecutively.
+
+You may use color figures. However, it is best for the figure captions
+and the paper body to be legible if the paper is printed in either black
+and white or color.
+
+A figure is an image on its own line, with the caption in the square
+brackets and an identifier for cross-references in the curly brackets.
+Figures are scaled down to the column width automatically (add
+\texttt{.wide} for the width of both columns):
+
+\begin{verbatim}
+  ![Caption.](images/myfile.pdf)
+    {#fig:a}
+\end{verbatim}
+
+See the section on images in the pandoc manual
+\url{https://pandoc.org/MANUAL.html\#images}
+
+\subsection{Tables}\label{sec:tables}
+
+All tables must be centered, neat, clean and legible. The table number
+and title always appear before the table. See \Cref{tab:sample-table}.
+
+Place one line space before the table title and after both the title and
+after the table. The table title must be lowercase, except for the first
+word and proper nouns. Tables are numbered consecutively.
+
+Note that publication-quality tables \emph{do not contain vertical
+rules.} This template draws tables with horizontal rules only, in the
+style of the LaTeX \texttt{booktabs} package:
+\url{https://www.ctan.org/pkg/booktabs} Use a grid table, as in
+Table~\ref{tab:sample-table}, when a header cell spans columns.
+
+\begin{table}[hbt!]
+\centering
+\caption{Sample table}
+\label{tab:sample-table}
+\begin{tabular}{lll}
+\toprule
+\multicolumn{2}{c}{Part} &  \\
+\cmidrule(r){1-2}
+Name & Description & Size in \(\mathrm{\mu m}\) \\
+\midrule
+Dendrite & Input terminal & \(\sim\)\relax 100 \\
+Axon & Output terminal & \(\sim\)\relax 10 \\
+Soma & Cell body & up to \(10^6\) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Hyphenation}\label{sec:hyphenation}
+
+A number of width issues arise when \LaTeX{} cannot properly hyphenate a
+line. Please give LaTeX hyphenation hints when necessary: list the word,
+with hyphens where it may break, in the \texttt{hyphenation} list of the
+metadata block at the top of \texttt{aimc2027.md}.
+
+\subsection{Internal references}\label{sec:references}
+
+Give a heading, figure or table an identifier in curly brackets, e.g.
+\texttt{\{\#sec:figures\}}, and refer to it with
+\texttt{\textbackslash{}cref\{...\}} or
+\texttt{\textbackslash{}Cref\{...\}}, from the \texttt{cleveref}
+package, to format the reference automatically.
+
+Example:
+
+\cref{fig:double_column}, \cref{sec:figures}, \cref{tab:sample-table}.\\
+\Cref{fig:double_column}, \Cref{sec:figures}, \Cref{tab:sample-table}.
+
+\subsection{Footnotes}\label{sec:footnotes}
+
+Footnotes should be used sparingly. If you do require a footnote,
+indicate footnotes with a number\footnote{Sample of the first footnote.}
+in the text. Place the footnotes at the bottom of the page on which they
+appear. Precede the footnote with a horizontal rule of 2~inches
+(12~picas).
+
+Note that footnotes are properly typeset \emph{after} punctuation
+marks.\footnote{As in this example.}
+
+\section{Final instructions}\label{sec:final_instructions}
+
+Do not modify any formatting parameters in the style files. In
+particular, do not modify the width or length of the rectangle into
+which the text should fit, nor the font sizes (except perhaps in the
+\textbf{References} section; see below). Please note that pages should
+be numbered.
+
+\section{Preparing PDF files}\label{sec:pdf_files}
+
+Please prepare your submission files with ``A4'' paper size.
+
+Fonts have been the main cause of problems in the past years. Your PDF
+file must only contain Type 1 or Embedded TrueType fonts. Here are a few
+instructions to achieve this.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  You should generate PDF files with the \texttt{Makefile} or
+  \texttt{build.sh} in this folder, which use \texttt{pdflatex}.
+\item
+  You can check which fonts a PDF file uses. In Acrobat Reader, select
+  the menu File \(>\) Document Properties \(>\) Fonts and select Show
+  All Fonts. You can also use the program \texttt{pdffonts} which comes
+  with \texttt{xpdf} and is available out-of-the-box on most Linux
+  machines.
+\item
+  \texttt{xfig} ``patterned'' shapes are implemented with bitmap fonts.
+  Use ``solid'' shapes instead.
+\item
+  The \texttt{bbold} package almost always uses bitmap fonts. You should
+  use the equivalent AMS Fonts, which are included in this template:
+
+\begin{verbatim}
+  \usepackage{amsfonts}
+\end{verbatim}
+
+  followed by, e.g., \texttt{\textbackslash{}mathbb\{R\}},
+  \texttt{\textbackslash{}mathbb\{N\}}, or
+  \texttt{\textbackslash{}mathbb\{C\}} for \(\mathbb{R}\),
+  \(\mathbb{N}\) or \(\mathbb{C}\). Note that \texttt{amsfonts} is
+  automatically loaded by the \texttt{amssymb} package.
+\end{enumerate}
+
+If your file contains Type 3 fonts or non-embedded TrueType fonts, we
+will ask you to fix it.
+
+\section*{Author Declarations}\label{author-declarations}
+\addcontentsline{toc}{section}{Author Declarations}
+
+Author declarations should include conflicts of interest, ethical
+issues, and comments on the use of AI.
+
+Use unnumbered first-level headings for the acknowledgments. All
+acknowledgments go at the end of the paper before the list of
+references.
+
+Do \textbf{not} include acknowledgments in the anonymized submission,
+only in the final paper.
+
+References follow the author declarations. They are added automatically
+at the end, with an unnumbered first-level heading. Citation style
+should follow APA (7th edition). It is permissible to reduce the font
+size to \texttt{small} (9 point) when listing the references, with
+\texttt{\textbackslash{}renewcommand*\{\textbackslash{}bibfont\}\{\textbackslash{}small\}}
+in \texttt{header-includes}.
+
+\printbibliography
+
+\end{document}

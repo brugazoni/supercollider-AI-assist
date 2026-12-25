@@ -103,13 +103,18 @@ Produce **ONE** top-level `( ... );` block that executes cleanly in a single eva
 
 ## LEARNED IMPROVEMENTS (AUTO-UPDATED)
 <!-- LEAN_IMPROVEMENTS_START -->
-- **Control Bus Mapping**: Always pass `~<name>[\buses][\key].asMap` into `Synth(...)` args rather than calling `.getSynchronous` on buses inside MIDI or GUI callbacks.
-- **Qt Thread Safety**: Wrap all `Window`, `Slider`, `StaticText`, and `.value_` updates in `defer { ... }` so `MIDIdef` callbacks never touch Qt widgets on the MIDI thread.
 - **Namespaced Environment Dictionary for Multi-Synth Coexistence**: ALWAYS store all handles (`\masterFx`, `\fxGroup`, `\synthGroup`, `\masterBus`, `\buses`, `\cc`, `\ccVals`, `\notes`, `\mainWin`, `\openGui`) inside a unique per-synth Event (`~<uniqueSynthName> = Event.new;`) rather than overwriting shared top-level `~masterFx` / `~cc` / `~mainWin` globals, so multiple Design synths coexist simultaneously in the Performance Mixer and can reopen their UI windows independently.
+- **Synth Argument Order**: ALWAYS write `Synth(defName, [args...], targetGroup)` — NEVER `Synth(targetGroup, defName, [args...])` (target group is the 3rd argument, not the 1st!).
 - **Nested Block Trap**: Close each nested SuperCollider parenthesized block with `);` before starting the next block.
 - **Unicode Lexing Trap**: Replace non-ASCII characters in SuperCollider code identifiers and source text with ASCII before interpreting.
 - **Malformed MIDI Guard**: Use `if(condition) { ... }` for initialization and assign the selected source with `~saladaFerment.device = ...`; don’t call `.if` on the config Event.
 - **Boolean Negation Typo**: Use `.not` instead of `.no` when negating a Boolean in SuperCollider.
+- **Double-Underscore Setter Trap**: Use `layout_(...)` or `layout = ...`; never call the nonexistent `layout__(...)` method.
+- **Unsupported Selector**: Check the receiver’s class and replace `addStretch` with a method that class actually supports.
+- **Unsupported Layout Method**: Replace `addLayout` with the supported `layout_(HLayout(...))` or `layout_(VLayout(...))` API for the target view.
+- **Unicode Identifier Trap**: Use ASCII-only characters in SuperCollider identifiers; replace accented letters with unaccented equivalents.
+- **Invalid View Conversion**: Call `.asView` only on GUI objects that implement it; use a valid `View` or `Window` as the receiver.
+- **Mono Filter Input**: Convert filter input to a two-channel array before indexing it for stereo processing.
 <!-- LEAN_IMPROVEMENTS_END -->
 
 ---

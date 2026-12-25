@@ -1,0 +1,19 @@
+/* Simple web style for the HTML version of an AIMC 2027 paper */
+body { font-family: "Times New Roman", Times, serif; font-size: 18px; line-height: 1.5;
+       max-width: 46em; margin: 2em auto; padding: 0 1em; color: #111; background: #fff; }
+header { text-align: center; margin-bottom: 2em; }
+h1.title { font-size: 1.7em; }
+.author { font-weight: bold; margin: .2em 0; }
+.abstract { margin: 1.5em 3em; font-size: .95em; }
+.abstract-title { text-align: center; font-weight: bold; }
+h1 { font-size: 1.15em; text-transform: uppercase; margin-top: 2em; }
+h2 { font-size: 1.05em; } h3 { font-size: 1em; font-weight: normal; }
+figure { margin: 1.5em 0; text-align: center; } figure img { max-width: 100%; }
+figcaption { font-size: .95em; text-align: left; }
+table { border-collapse: collapse; margin: 1em auto; }
+th, td { padding: .2em .8em; } thead { border-top: 2px solid #000; border-bottom: 1px solid #000; }
+tbody { border-bottom: 2px solid #000; } caption { margin-bottom: .4em; }
+code, pre { font-family: "Courier New", monospace; font-size: .9em; }
+a { color: #0645ad; }
+@media (prefers-color-scheme: dark) { body { background: #111; color: #eee; } a { color: #8ab4f8; }
+  thead, tbody { border-color: #eee; } }

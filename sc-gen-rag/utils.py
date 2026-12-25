@@ -319,7 +319,15 @@ def _format_usd(cost: float) -> str:
 
 
 def append_to_session_log(command, system_prompt, user_prompt, response, stats_dict, model="", active_file=None):
-    """Append contextually to a file-bound session log."""
+    """Append contextually to a file-bound session log (thread-safe for parallel API lanes)."""
+    with _get_trace_lock():
+        return _append_to_session_log_unlocked(
+            command, system_prompt, user_prompt, response, stats_dict, model=model, active_file=active_file
+        )
+
+
+def _append_to_session_log_unlocked(command, system_prompt, user_prompt, response, stats_dict, model="", active_file=None):
+    """Internal unlocked implementation of append_to_session_log."""
     import datetime
     import os
     import json

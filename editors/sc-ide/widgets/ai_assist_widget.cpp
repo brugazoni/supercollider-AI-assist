@@ -224,6 +224,8 @@ private:
 #include "../core/main.hpp"
 #include "../core/sc_process.hpp"
 #include <QTextCursor>
+#include <algorithm>
+#include <limits>
 #include <yaml-cpp/yaml.h>
 
 #include <QApplication>
@@ -3082,6 +3084,66 @@ QWidget* AiAssistWidget::createCrossAppendTab() {
 
     layout->addWidget(btnBar);
 
+    // --- Performer Voice Live Audio Output row (persistent track across movements & clears) ---
+    QHBoxLayout* voiceRow = new QHBoxLayout;
+    voiceRow->setContentsMargins(0, 0, 0, 0);
+    voiceRow->setSpacing(5);
+
+    mXVoiceOutBtn = new QPushButton(tr("Voice Out: OFF"));
+    mXVoiceOutBtn->setObjectName(QStringLiteral("xAppendVoiceOutBtn"));
+    mXVoiceOutBtn->setCheckable(true);
+    mXVoiceOutBtn->setChecked(false);
+    mXVoiceOutBtn->setFixedHeight(22);
+    mXVoiceOutBtn->setToolTip(tr(
+        "Enable a persistent live audio track for the performer's voice (SoundIn -> Performance Mixer -> Master Out).\n"
+        "Survives 'Obrigado.' clears and CmdPeriod, supports all 10 Mixer FX, and records to multitrack."));
+    mXVoiceOutBtn->setStyleSheet(
+        "QPushButton { background: #162426; color: #7fb3b3; border: 1px solid #2c4a4e; border-radius: 3px; font-size: 10px; font-weight: bold; padding: 0 8px; }"
+        "QPushButton:hover { border-color: #1abc9c; }"
+        "QPushButton:checked { background: #117864; color: #ffffff; border-color: #48c9b0; }");
+    connect(mXVoiceOutBtn, &QPushButton::clicked, this, [this](bool on) {
+        mXVoiceOutBtn->setText(on ? tr("Voice Out: ON") : tr("Voice Out: OFF"));
+        emit performerVoiceEnabledRequested(on);
+    });
+    voiceRow->addWidget(mXVoiceOutBtn);
+
+    mXVoiceInCombo = new QComboBox;
+    mXVoiceInCombo->setObjectName(QStringLiteral("xAppendVoiceInCombo"));
+    mXVoiceInCombo->setFixedHeight(22);
+    mXVoiceInCombo->setToolTip(tr("Hardware audio input channel for Performer Voice (SoundIn.ar index)"));
+    for (int ch = 0; ch < 4; ++ch)
+        mXVoiceInCombo->addItem(tr("In %1").arg(ch + 1), ch);
+    connect(mXVoiceInCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+        if (idx >= 0)
+            emit performerVoiceInputChannelRequested(mXVoiceInCombo->itemData(idx).toInt());
+    });
+    voiceRow->addWidget(mXVoiceInCombo);
+
+    QLabel* voiceVolTitle = new QLabel(tr("Vol:"));
+    voiceVolTitle->setStyleSheet("QLabel { font-size: 10px; color: #95a5a6; }");
+    voiceRow->addWidget(voiceVolTitle);
+
+    mXVoiceVolSlider = new QSlider(Qt::Horizontal);
+    mXVoiceVolSlider->setObjectName(QStringLiteral("xAppendVoiceVolSlider"));
+    mXVoiceVolSlider->setRange(-600, 120); // -60.0 dB to +12.0 dB
+    mXVoiceVolSlider->setValue(0);
+    mXVoiceVolSlider->setMinimumWidth(90);
+    mXVoiceVolSlider->setToolTip(tr("Performer Voice live output volume (-60.0 dB to +12.0 dB)"));
+    connect(mXVoiceVolSlider, &QSlider::valueChanged, this, [this](int val) {
+        const float db = val / 10.0f;
+        if (mXVoiceDbLabel)
+            mXVoiceDbLabel->setText(db <= -59.9f ? QStringLiteral("-inf dB")
+                                                 : QString("%1%2 dB").arg(db > 0.05f ? "+" : "").arg(db, 0, 'f', 1));
+        emit performerVoiceVolumeDbRequested(db);
+    });
+    voiceRow->addWidget(mXVoiceVolSlider, 1);
+
+    mXVoiceDbLabel = new QLabel(QStringLiteral("0.0 dB"));
+    mXVoiceDbLabel->setStyleSheet("QLabel { font-size: 10px; font-family: 'Consolas', monospace; color: #76d7c4; min-width: 46px; }");
+    voiceRow->addWidget(mXVoiceDbLabel);
+
+    layout->addLayout(voiceRow);
+
     // --- Dictation controls row ---
     QHBoxLayout* dictRow = new QHBoxLayout;
     dictRow->setContentsMargins(0, 0, 0, 0);
@@ -3521,7 +3583,9 @@ void AiAssistWidget::setProcessingState(bool processing) {
     mComposeGenerateBtn->setEnabled(!processing);
     mCustomGenerateBtn->setEnabled(!processing);
     mAppendBtn->setEnabled(!processing);
-    if (mXAppendBtn) mXAppendBtn->setEnabled(!processing);
+    // Keep X-Append Send button enabled during Two-Lane parallel processing so fast Append
+    // prompts can be dispatched while a heavy Compose/Design/Generate job is in flight.
+    if (mXAppendBtn) mXAppendBtn->setEnabled(true);
     mFixBtn->setEnabled(!processing);
     mRemakeBtn->setEnabled(!processing);
     mLearnSendBtn->setEnabled(!processing);
@@ -3531,19 +3595,32 @@ void AiAssistWidget::setProcessingState(bool processing) {
 }
 
 void AiAssistWidget::updateCancelButtonState() {
+    const int parallelCount = mParallelJobs.size();
     const bool inFlight = mDaemonBusy
+                       || (parallelCount > 0)
                        || (mCurrentProcess != nullptr)
                        || mValidationBusy
                        || mXFallbackInFlight
                        || mXErrorCheckInFlight
                        || mWaitingForErrorCheck;
+    const int activeCount = parallelCount + ((mDaemonBusy || mCurrentProcess != nullptr) ? 1 : 0);
     const int queuedCount = mAppendQueue.size() + mXAppendQueue.size();
     const bool active = inFlight || (queuedCount > 0);
     if (mCancelBtn) {
         mCancelBtn->setEnabled(active);
     }
     if (mQueueBtn) {
-        if (queuedCount > 0) {
+        if (activeCount > 1 && queuedCount > 0) {
+            mQueueBtn->setText(tr("Queue (%1* +%2)").arg(activeCount).arg(queuedCount));
+            mQueueBtn->setStyleSheet(
+                "QPushButton { background-color: #145a32; color: #abebc6; font-weight: bold; font-size: 9px; padding: 1px 8px; border-radius: 3px; border: 1px solid #2ecc71; }"
+                "QPushButton:hover { background-color: #1e8449; color: white; }");
+        } else if (activeCount > 1) {
+            mQueueBtn->setText(tr("Queue (%1*)").arg(activeCount));
+            mQueueBtn->setStyleSheet(
+                "QPushButton { background-color: #145a32; color: #abebc6; font-weight: bold; font-size: 9px; padding: 1px 8px; border-radius: 3px; border: 1px solid #2ecc71; }"
+                "QPushButton:hover { background-color: #1e8449; color: white; }");
+        } else if (queuedCount > 0) {
             mQueueBtn->setText(tr("Queue (%1)").arg(queuedCount));
             mQueueBtn->setStyleSheet(
                 "QPushButton { background-color: #1b4f72; color: #aed6f1; font-weight: bold; font-size: 9px; padding: 1px 8px; border-radius: 3px; border: 1px solid #2e86c1; }"
@@ -3662,18 +3739,74 @@ void AiAssistWidget::onQueueClicked() {
             delete item;
         }
 
-        const bool inFlight = mDaemonBusy || (mCurrentProcess != nullptr) || mValidationBusy
-                           || mXFallbackInFlight || mXErrorCheckInFlight || mWaitingForErrorCheck;
+        const int parallelCount = mParallelJobs.size();
+        const bool singleInFlight = mDaemonBusy || (mCurrentProcess != nullptr) || mValidationBusy
+                                 || mXFallbackInFlight || mXErrorCheckInFlight || mWaitingForErrorCheck;
+        const bool inFlight = (parallelCount > 0) || singleInFlight;
+        const int activeDisplayCount = parallelCount + (singleInFlight ? 1 : 0);
         const int totalQueued = mXAppendQueue.size() + mAppendQueue.size();
-        headerLbl->setText(tr("Active: %1  |  Queued: %2  (live view)")
-            .arg(inFlight ? 1 : 0).arg(totalQueued));
+        headerLbl->setText(tr("Active: %1  |  Queued: %2  (Two-Lane Parallel · Strategy B)")
+            .arg(activeDisplayCount).arg(totalQueued));
         clearQueuedBtn->setEnabled(totalQueued > 0);
         cancelAllBtn->setEnabled(inFlight || totalQueued > 0);
 
         const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
 
-        // 1. Active in-flight prompt
-        if (inFlight) {
+        // 1a. Parallel Two-Lane active jobs (Heavy Lane + Fast Lane)
+        QList<int> parallelIds = mParallelJobs.keys();
+        std::sort(parallelIds.begin(), parallelIds.end());
+        for (int reqId : parallelIds) {
+            const ParallelDaemonJob& job = mParallelJobs[reqId];
+            const bool isHeavy = (job.lane == QLatin1String("heavy"));
+            QString laneLabel = isHeavy ? tr("HEAVY") : tr("FAST");
+            QString streamState;
+            QString badgeColor = isHeavy ? QStringLiteral("#8e44ad") : QStringLiteral("#2980b9");
+            if (job.ownsEditorStream) {
+                streamState = tr("LIVE STREAM %1c").arg(job.streamedChars);
+                badgeColor = QStringLiteral("#27ae60");
+            } else if (job.streamedChars > 0) {
+                streamState = tr("BUFFERED %1c").arg(job.streamedChars);
+                badgeColor = QStringLiteral("#d68910");
+            } else if (!job.stageStatus.isEmpty()) {
+                streamState = job.stageStatus.left(28);
+            } else {
+                streamState = tr("THINKING");
+            }
+            double elapsedSec = (job.startedAtMs > 0) ? qMax(0.0, (nowMs - job.startedAtMs) / 1000.0) : 0.0;
+            QString ttftPart = (job.ttftMs >= 0)
+                ? QString(" · TTFT %1s").arg(job.ttftMs / 1000.0, 0, 'f', 1)
+                : QString();
+
+            QWidget* rowW = new QWidget;
+            rowW->setStyleSheet("QWidget { background-color: #1f2d3a; border: 1px solid #2e86c1; border-radius: 4px; }");
+            QHBoxLayout* rl = new QHBoxLayout(rowW);
+            rl->setContentsMargins(6, 4, 6, 4);
+            rl->setSpacing(6);
+
+            QLabel* badge = new QLabel(QString("%1 · %2 · %3 (%4s%5)")
+                .arg(laneLabel, job.mode.toUpper(), streamState).arg(elapsedSec, 0, 'f', 1).arg(ttftPart));
+            badge->setStyleSheet(QString("QLabel { background-color: %1; color: white; font-size: 9px; font-weight: bold; padding: 2px 6px; border-radius: 3px; border: none; }").arg(badgeColor));
+            rl->addWidget(badge);
+
+            QString preview = job.prompt.simplified();
+            if (preview.length() > 80) preview = preview.left(80) + QStringLiteral("...");
+            QLabel* txt = new QLabel(preview);
+            txt->setToolTip(job.prompt);
+            txt->setStyleSheet("QLabel { color: #ecf0f1; font-size: 10px; border: none; }");
+            rl->addWidget(txt, 1);
+
+            QPushButton* cancelJobBtn = new QPushButton(tr("Cancel"));
+            cancelJobBtn->setStyleSheet("QPushButton { background-color: #922b21; color: white; font-size: 9px; padding: 2px 6px; border-radius: 3px; border: none; }"
+                                        "QPushButton:hover { background-color: #c0392b; }");
+            connect(cancelJobBtn, &QPushButton::clicked, this, [this, reqId]() {
+                cancelParallelJob(reqId);
+            });
+            rl->addWidget(cancelJobBtn);
+            listLayout->addWidget(rowW);
+        }
+
+        // 1b. Legacy / validation / error-check single-slot activity
+        if (singleInFlight) {
             QString statusText = tr("Running");
             QString badgeColor = QStringLiteral("#2980b9");
             if (mXFallbackInFlight) {
@@ -3840,6 +3973,7 @@ void AiAssistWidget::onQueueClicked() {
 
 void AiAssistWidget::onCancelClicked() {
     const bool hasActiveWork = mDaemonBusy
+        || !mParallelJobs.isEmpty()
         || (mCurrentProcess != nullptr)
         || mValidationBusy
         || mXFallbackInFlight
@@ -3852,6 +3986,21 @@ void AiAssistWidget::onCancelClicked() {
         return;
     }
 
+    // Cancel all active parallel two-lane jobs first
+    const QList<int> parallelReqIds = mParallelJobs.keys();
+    mParallelJobs.clear();
+    mHeavyLaneReqId = 0;
+    mFastLaneReqId = 0;
+    mActiveEditorStreamReqId = 0;
+    if (mDaemonProcess && mDaemonReady) {
+        for (int pid : parallelReqIds) {
+            QJsonObject cancelCmd;
+            cancelCmd["command"] = QStringLiteral("cancel");
+            cancelCmd["request_id"] = pid;
+            mDaemonProcess->write(QJsonDocument(cancelCmd).toJson(QJsonDocument::Compact) + "\n");
+        }
+    }
+
     const int cancelledReqId = mActiveRequestId;
     mActiveRequestId = 0;
     mCurrentCallback = nullptr;
@@ -3860,6 +4009,7 @@ void AiAssistWidget::onCancelClicked() {
 
     mAppendQueue.clear();
     mXAppendQueue.clear();
+    mPendingXCommitQueue.clear();
     mXInstantRagQueue.clear();
     mXInstantRagInFlight = false;
     mPriorityCallbacks.clear();
@@ -4380,6 +4530,7 @@ void AiAssistWidget::onDaemonFinished(int exitCode, QProcess::ExitStatus exitSta
     mCurrentCallback = nullptr;
     mAppendQueue.clear();
     mXAppendQueue.clear();
+    mPendingXCommitQueue.clear();
     mXInstantRagQueue.clear();
     mXInstantRagInFlight = false;
     mPriorityCallbacks.clear();
@@ -4705,18 +4856,41 @@ void AiAssistWidget::handleDaemonResponse(const QByteArray& jsonLine) {
         }
 
         if (type == "stream_delta") {
-            appendStreamDelta(result["target"].toString(),
-                              result.value("request_id").toInt(0),
-                              result["delta"].toString());
+            const QString targetStr = result["target"].toString();
+            const int reqId = result.value("request_id").toInt(0);
+            const QString delta = result["delta"].toString();
+            if (reqId != 0 && mParallelJobs.contains(reqId)) {
+                handleParallelStreamDelta(targetStr, reqId, delta);
+            } else {
+                appendStreamDelta(targetStr, reqId, delta);
+            }
             return;
         }
 
         if (type == "stage_progress") {
             const int reqId = result.value("request_id").toInt(0);
-            if (mActiveRequestId != 0 && reqId != 0 && reqId != mActiveRequestId)
-                return;
             const QString stage = result["stage"].toString();
             const QString msg = result["message"].toString();
+            if (reqId != 0 && mParallelJobs.contains(reqId)) {
+                if (!msg.isEmpty()) {
+                    mParallelJobs[reqId].stageStatus = msg;
+                    updateParallelStatusText();
+                }
+                if (mXAutoAppendLog && !msg.isEmpty()) {
+                    if (stage == QLatin1String("plan_done")) {
+                        mXAutoAppendLog->append(
+                            QString("<span style='color:#3498db;'>[STAGE 1/2 &#10004;]</span> %1")
+                                .arg(msg.toHtmlEscaped()));
+                    } else if (stage == QLatin1String("plan_error")) {
+                        mXAutoAppendLog->append(
+                            QString("<span style='color:#e74c3c;'>[STAGE 1/2 &#10006;]</span> %1")
+                                .arg(msg.toHtmlEscaped()));
+                    }
+                }
+                return;
+            }
+            if (mActiveRequestId != 0 && reqId != 0 && reqId != mActiveRequestId)
+                return;
             if (!msg.isEmpty()) {
                 mFullStatusText = msg;
                 if (mStatusBtn) {
@@ -4769,6 +4943,62 @@ void AiAssistWidget::handleDaemonResponse(const QByteArray& jsonLine) {
     if (priorityReqId != 0 && mPriorityCallbacks.contains(priorityReqId)) {
         auto cb = mPriorityCallbacks.take(priorityReqId);
         if (cb) cb(result);
+        return;
+    }
+
+    // --- Two-Lane Parallel API command responses (Strategy B) ---
+    if (priorityReqId != 0 && mParallelJobs.contains(priorityReqId)) {
+        ParallelDaemonJob job = mParallelJobs.take(priorityReqId);
+        if (mHeavyLaneReqId == priorityReqId) mHeavyLaneReqId = 0;
+        if (mFastLaneReqId == priorityReqId) mFastLaneReqId = 0;
+        const bool ownedStream = (job.ownsEditorStream && mActiveEditorStreamReqId == priorityReqId);
+        if (ownedStream) {
+            mActiveEditorStreamReqId = 0;
+        }
+
+        qDebug() << "[ParallelAPI] Completed reqId:" << priorityReqId
+                 << "| lane:" << job.lane
+                 << "| mode:" << job.mode
+                 << "| ownedStream:" << ownedStream
+                 << "| ttftMs:" << job.ttftMs
+                 << "| remainingParallel:" << mParallelJobs.size();
+
+        if (result.contains("error")) {
+            if (ownedStream) {
+                clearActiveStreamPreview();
+                promoteBufferedStreamToEditor();
+            }
+            const QString errMsg = result["error"].toString();
+            const double errSec = (job.startedAtMs > 0)
+                ? qMax(0.0, (QDateTime::currentMSecsSinceEpoch() - job.startedAtMs) / 1000.0)
+                : 0.0;
+            if (mXAutoAppendLog) {
+                mXAutoAppendLog->append(
+                    QString("<span style='color:#e74c3c;'>[ERROR · %1]</span> (%2s) %3")
+                        .arg(job.mode.toUpper()).arg(errSec, 0, 'f', 1).arg(errMsg.left(200).toHtmlEscaped()));
+            }
+            if (mAutoAppendLog) {
+                mAutoAppendLog->append(
+                    QString("<span style='color:#e74c3c;'>[ERROR]</span> %1").arg(errMsg.left(200).toHtmlEscaped()));
+            }
+        } else if (job.callback) {
+            job.callback(result, ownedStream, job.ttftMs, job.startedAtMs);
+            if (ownedStream) {
+                promoteBufferedStreamToEditor();
+            }
+        } else if (ownedStream) {
+            clearActiveStreamPreview();
+            promoteBufferedStreamToEditor();
+        }
+
+        if (result.contains("last_stats")) {
+            tryUpdateSessionStats();
+        }
+        updateParallelStatusText();
+        updateCancelButtonState();
+        processXAppendQueue();
+        processAppendQueue();
+        processRagVerifyQueue();
         return;
     }
 
@@ -4850,9 +5080,10 @@ void AiAssistWidget::beginStreamTarget(StreamTarget target,
 }
 
 void AiAssistWidget::appendStreamDelta(const QString& targetStr, int reqId, const QString& delta) {
-    if (!mDaemonBusy || delta.isEmpty())
+    const bool isActiveParallelStream = (mActiveEditorStreamReqId != 0 && reqId == mActiveEditorStreamReqId);
+    if ((!mDaemonBusy && !isActiveParallelStream) || delta.isEmpty())
         return;
-    if (mActiveRequestId != 0 && reqId != 0 && reqId != mActiveRequestId)
+    if (!isActiveParallelStream && mActiveRequestId != 0 && reqId != 0 && reqId != mActiveRequestId)
         return;
 
     if (targetStr == QLatin1String("plan") && mStreamTarget == StreamTarget::Plan && mStreamPlanBox) {
@@ -5208,6 +5439,198 @@ void AiAssistWidget::runPriorityBackendCommand(const QString& command, const QJs
     QJsonDocument jsonDoc(finalData);
     QByteArray payload = jsonDoc.toJson(QJsonDocument::Compact) + "\n";
     mDaemonProcess->write(payload);
+}
+
+bool AiAssistWidget::isHeavyXAppendMode(const QString& mode) {
+    const QString m = mode.trimmed().toLower();
+    return (m == QLatin1String("compose") || m == QLatin1String("design") || m == QLatin1String("generate"));
+}
+
+bool AiAssistWidget::isXAppendLaneFree(const QString& mode) const {
+    if (mDaemonBusy || mCurrentProcess != nullptr)
+        return false;
+    return isHeavyXAppendMode(mode) ? (mHeavyLaneReqId == 0) : (mFastLaneReqId == 0);
+}
+
+int AiAssistWidget::runParallelBackendCommand(
+    const QString& command,
+    const QJsonObject& data,
+    const QString& lane,
+    const QString& mode,
+    const QString& prompt,
+    const QString& model,
+    const QString& previewHeader,
+    std::function<void(const QJsonObject&, bool, int, qint64)> callback) {
+    if (!mDaemonProcess || !mDaemonReady || mDaemonProcess->state() != QProcess::Running) {
+        if (callback) {
+            QJsonObject errObj;
+            errObj["error"] = QStringLiteral("AI daemon not ready");
+            callback(errObj, false, -1, QDateTime::currentMSecsSinceEpoch());
+        }
+        return 0;
+    }
+
+    QJsonObject finalData = data;
+    QJsonObject base = basePayload();
+    for (auto it = base.begin(); it != base.end(); ++it) {
+        if (!finalData.contains(it.key())) {
+            finalData[it.key()] = it.value();
+        }
+    }
+    finalData["command"] = command;
+    const int reqId = ++mRequestSeq;
+    finalData["request_id"] = reqId;
+
+    ParallelDaemonJob job;
+    job.reqId = reqId;
+    job.command = command;
+    job.lane = lane;
+    job.mode = mode;
+    job.prompt = prompt;
+    job.model = model;
+    job.previewHeader = previewHeader;
+    job.startedAtMs = QDateTime::currentMSecsSinceEpoch();
+    job.callback = std::move(callback);
+    mParallelJobs.insert(reqId, std::move(job));
+
+    if (lane == QLatin1String("heavy")) {
+        mHeavyLaneReqId = reqId;
+    } else {
+        mFastLaneReqId = reqId;
+    }
+
+    QJsonDocument jsonDoc(finalData);
+    QByteArray payload = jsonDoc.toJson(QJsonDocument::Compact) + "\n";
+    qDebug() << "[ParallelAPI] Dispatching reqId:" << reqId
+             << "| lane:" << lane
+             << "| mode:" << mode
+             << "| activeParallel:" << mParallelJobs.size()
+             << "| payloadBytes:" << payload.size();
+    mDaemonProcess->write(payload);
+
+    updateParallelStatusText();
+    updateCancelButtonState();
+    return reqId;
+}
+
+void AiAssistWidget::handleParallelStreamDelta(const QString& targetStr, int reqId, const QString& delta) {
+    if (delta.isEmpty() || !mParallelJobs.contains(reqId))
+        return;
+
+    ParallelDaemonJob& job = mParallelJobs[reqId];
+    if (job.ttftMs < 0) {
+        job.ttftMs = static_cast<int>(qMax<qint64>(0, QDateTime::currentMSecsSinceEpoch() - job.startedAtMs));
+        qDebug() << "[ParallelAPI] TTFT reqId:" << reqId
+                 << "| lane:" << job.lane
+                 << "| mode:" << job.mode
+                 << "| ttftMs:" << job.ttftMs
+                 << "| activeEditorStreamReqId:" << mActiveEditorStreamReqId;
+    }
+    job.streamedChars += delta.length();
+
+    if (targetStr != QLatin1String("code"))
+        return;
+
+    // Strategy B (TTFT-First Live Editor Stream + RAM Buffer):
+    // Whichever job emits a token while the editor stream lock is free claims it immediately.
+    // Any concurrent job buffers its tokens in RAM so two streams NEVER interleave in QTextDocument.
+    if (mActiveEditorStreamReqId == 0 && !mDaemonBusy) {
+        mActiveEditorStreamReqId = reqId;
+        job.ownsEditorStream = true;
+        beginStreamTarget(StreamTarget::Code, nullptr, job.previewHeader, true);
+        if (!job.streamBuffer.isEmpty()) {
+            const QString buffered = job.streamBuffer;
+            job.streamBuffer.clear();
+            appendStreamDelta(targetStr, reqId, buffered);
+        }
+        appendStreamDelta(targetStr, reqId, delta);
+    } else if (mActiveEditorStreamReqId == reqId && job.ownsEditorStream) {
+        appendStreamDelta(targetStr, reqId, delta);
+    } else {
+        job.streamBuffer.append(delta);
+    }
+
+    updateParallelStatusText();
+}
+
+void AiAssistWidget::promoteBufferedStreamToEditor() {
+    if (mActiveEditorStreamReqId != 0 || mDaemonBusy || mParallelJobs.isEmpty())
+        return;
+
+    // Find an active parallel job that already has buffered tokens waiting for the editor stream.
+    int bestReqId = 0;
+    qint64 bestStart = std::numeric_limits<qint64>::max();
+    for (auto it = mParallelJobs.begin(); it != mParallelJobs.end(); ++it) {
+        if (!it.value().streamBuffer.isEmpty() && it.value().startedAtMs < bestStart) {
+            bestStart = it.value().startedAtMs;
+            bestReqId = it.key();
+        }
+    }
+    if (bestReqId == 0)
+        return;
+
+    ParallelDaemonJob& nextJob = mParallelJobs[bestReqId];
+    mActiveEditorStreamReqId = bestReqId;
+    nextJob.ownsEditorStream = true;
+    beginStreamTarget(StreamTarget::Code, nullptr, nextJob.previewHeader, true);
+    const QString buffered = nextJob.streamBuffer;
+    nextJob.streamBuffer.clear();
+    appendStreamDelta(QStringLiteral("code"), bestReqId, buffered);
+    qDebug() << "[ParallelAPI] Promoted buffered stream to live editor | reqId:" << bestReqId
+             << "| mode:" << nextJob.mode << "| flushedChars:" << buffered.length();
+    updateParallelStatusText();
+}
+
+void AiAssistWidget::cancelParallelJob(int reqId) {
+    if (!mParallelJobs.contains(reqId))
+        return;
+    ParallelDaemonJob job = mParallelJobs.take(reqId);
+    if (mHeavyLaneReqId == reqId) mHeavyLaneReqId = 0;
+    if (mFastLaneReqId == reqId) mFastLaneReqId = 0;
+    const bool ownedStream = (job.ownsEditorStream && mActiveEditorStreamReqId == reqId);
+    if (ownedStream) {
+        mActiveEditorStreamReqId = 0;
+        clearActiveStreamPreview();
+        promoteBufferedStreamToEditor();
+    }
+    if (mDaemonProcess && mDaemonReady) {
+        QJsonObject cancelCmd;
+        cancelCmd["command"] = QStringLiteral("cancel");
+        cancelCmd["request_id"] = reqId;
+        mDaemonProcess->write(QJsonDocument(cancelCmd).toJson(QJsonDocument::Compact) + "\n");
+    }
+    if (mXAutoAppendLog) {
+        mXAutoAppendLog->append(
+            QString("<span style='color:#e67e22;'>[QUEUE]</span> Cancelled %1 lane (%2) prompt.")
+                .arg(job.lane.toUpper(), job.mode.toUpper()));
+    }
+    updateParallelStatusText();
+    updateCancelButtonState();
+    processXAppendQueue();
+}
+
+void AiAssistWidget::updateParallelStatusText() {
+    if (!mStatusBtn)
+        return;
+    if (mParallelJobs.isEmpty()) {
+        if (!mDaemonBusy && !mValidationBusy && !mXFallbackInFlight && !mXErrorCheckInFlight) {
+            mFullStatusText = tr("Ready");
+            mStatusBtn->setText(mFullStatusText);
+        }
+        return;
+    }
+    QStringList parts;
+    QList<int> ids = mParallelJobs.keys();
+    std::sort(ids.begin(), ids.end());
+    for (int id : ids) {
+        const ParallelDaemonJob& j = mParallelJobs[id];
+        QString state = j.ownsEditorStream
+            ? tr("live %1c").arg(j.streamedChars)
+            : (j.streamedChars > 0 ? tr("buf %1c").arg(j.streamedChars) : tr("thinking"));
+        parts << QString("%1:%2").arg(j.mode.toUpper(), state);
+    }
+    mFullStatusText = QString("Parallel (%1): %2").arg(mParallelJobs.size()).arg(parts.join(QStringLiteral(" | ")));
+    mStatusBtn->setText(mFullStatusText.length() > 48 ? (mFullStatusText.left(48) + QStringLiteral("...")) : mFullStatusText);
 }
 
 void AiAssistWidget::onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus) {
@@ -6259,6 +6682,15 @@ void AiAssistWidget::onDictateToggled() {
                  << "| daemonState:" << mDaemonProcess->state()
                  << "| daemonPid:" << mDaemonProcess->processId();
         mAutoAppendLog->append("<span style='color:#5dade2;'>[DICTATION]</span> Started");
+        // Ensure performer's voice is audible through the sound system as they speak into STT
+        if (mXVoiceOutBtn && !mXVoiceOutBtn->isChecked()) {
+            mXVoiceOutBtn->blockSignals(true);
+            mXVoiceOutBtn->setChecked(true);
+            mXVoiceOutBtn->setText(tr("Voice Out: ON"));
+            mXVoiceOutBtn->blockSignals(false);
+            emit performerVoiceEnabledRequested(true);
+            mAutoAppendLog->append("<span style='color:#48c9b0;'>[VOICE OUT]</span> Live microphone routed to sound system (toggle 'Voice Out' to mute)");
+        }
 
         if (!mDictationModelLoaded && !mDictationLoadingDialog) {
             mDictationLoadingDialog = new QProgressDialog(tr("Starting microphone... Please wait."), QString(), 0, 0, this);
@@ -7343,19 +7775,22 @@ void AiAssistWidget::onXAppendClicked() {
         mXLastSentPrompt = prompt.trimmed();
     }
     qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-    if (mDaemonBusy || mCurrentProcess != nullptr || mValidationBusy || mXFallbackInFlight || mXErrorCheckInFlight || mWaitingForErrorCheck) {
+    const bool canDispatchNow = !autoSwitch && mDaemonReady && isXAppendLaneFree(mode);
+    if (!canDispatchNow) {
+        if (autoSwitch && !mDaemonBusy && mCurrentProcess == nullptr && !mValidationBusy && !mXFallbackInFlight && !mXErrorCheckInFlight && !mWaitingForErrorCheck) {
+            classifyAndSubmitCrossAppend(prompt, mode, false, nowMs);
+            return;
+        }
         mXAppendQueue.enqueue({ prompt, mode, XJobKind::Dictation, nowMs, autoSwitch });
-        mXAutoAppendLog->append(QString("<span style='color:#888;'>[WAIT]</span> Daemon busy, %1 block(s) queued")
+        mXAutoAppendLog->append(QString("<span style='color:#888;'>[WAIT]</span> %1 lane busy, %2 block(s) queued")
+            .arg(isHeavyXAppendMode(mode) ? QStringLiteral("Heavy") : QStringLiteral("Fast"))
             .arg(mXAppendQueue.size()));
         updateCancelButtonState();
+        processXAppendQueue(false);
         return;
     }
 
-    if (autoSwitch) {
-        classifyAndSubmitCrossAppend(prompt, mode, false, nowMs);
-    } else {
-        submitCrossAppendForBlock(prompt, mode, false, nowMs);
-    }
+    submitCrossAppendForBlock(prompt, mode, false, nowMs);
 }
 
 void AiAssistWidget::classifyAndSubmitCrossAppend(const QString& prompt, const QString& fallbackMode,
@@ -7462,10 +7897,12 @@ void AiAssistWidget::submitCrossAppendForBlock(const QString& prompt, const QStr
         return;
     }
 
-    if (mDaemonBusy || mCurrentProcess != nullptr) {
+    if (!isXAppendLaneFree(mode)) {
         mXAppendQueue.prepend({ prompt, mode, isValidation ? XJobKind::ValidationSend : XJobKind::Dictation, enqueuedAtMs, false });
-        mXAutoAppendLog->append(QString("<span style='color:#888;'>[WAIT]</span> Daemon busy, %1 block(s) queued")
+        mXAutoAppendLog->append(QString("<span style='color:#888;'>[WAIT]</span> %1 lane busy, %2 block(s) queued")
+            .arg(isHeavyXAppendMode(mode) ? QStringLiteral("Heavy") : QStringLiteral("Fast"))
             .arg(mXAppendQueue.size()));
+        updateCancelButtonState();
         return;
     }
 
@@ -7541,122 +7978,233 @@ void AiAssistWidget::submitCrossAppendForBlock(const QString& prompt, const QStr
     }
 
     const QString okTag = isValidation ? QStringLiteral("[VALIDATION OK]") : QStringLiteral("[OK]");
-    mXCurrentPrompt = prompt;
-    mXCurrentModel = usedModel;
+    const QString lane = isHeavyXAppendMode(mode) ? QStringLiteral("heavy") : QStringLiteral("fast");
     Document* previewDoc = Main::instance()->documentManager()->activeDocument();
     const int previewIdx = (previewDoc && promptNavBar()) ? promptNavBar()->nextInteractionIndex(previewDoc) : 1;
     const QString previewHeader = PromptNavBar::formatHeaderComment(mode, previewIdx, prompt, usedModel);
-    beginStreamTarget(StreamTarget::Code, nullptr, previewHeader, true);
-    runBackendCommand("cross_append", data, [this, mode, prompt, okTag, useLeanPrompt](const QJsonObject& result) {
-        QString code = result["code"].toString();
-        QString plan = result["plan"].toString(); // empty for append and lean_prompt
-        QString fallbackCode = result["rag_fallback"].toString();
-        mRagFallbackCode = fallbackCode;
-        mPendingFallbackMode = mode;
-        
-        qDebug() << "[CrossAppend] cross_append callback received"
-                 << "| hasCode:" << !code.isEmpty()
-                 << "| hasFallback:" << !fallbackCode.isEmpty()
-                 << "| mode:" << mode
-                 << "| lean:" << useLeanPrompt;
-                 
-        if (!plan.isEmpty()) {
-            mXAutoAppendLog->append(QString("<span style='color:#3498db;'>[PLAN]</span> Generated %1 chars").arg(plan.length()));
-            
-            // Mirror to original tabs for visualization (only when 2-step plan was used)
-            if (mode == "compose") {
-                mComposePrompt->setPlainText(prompt);
-                mComposePlanOutput->setPlainText(plan);
-            } else if (mode == "design") {
-                mDesignPrompt->setPlainText(prompt);
-                mDesignPlanOutput->setPlainText(plan);
-            } else if (mode == "generate") {
-                mGenPrompt->setPlainText(prompt);
-                mGenPlanOutput->setPlainText(plan);
+
+    // Strategy B: Dispatch concurrently on the appropriate lane (Heavy vs Fast).
+    // Do NOT eagerly claim the editor stream here — whichever lane emits its first token
+    // while the editor stream lock is free claims it (TTFT-first).
+    runParallelBackendCommand(
+        QStringLiteral("cross_append"),
+        data,
+        lane,
+        mode,
+        prompt,
+        usedModel,
+        previewHeader,
+        [this, mode, prompt, usedModel, okTag, useLeanPrompt](
+            const QJsonObject& result, bool ownedStream, int ttftMs, qint64 startedAtMs) {
+            PendingXCommit commit;
+            commit.result = result;
+            commit.mode = mode;
+            commit.prompt = prompt;
+            commit.model = usedModel;
+            commit.okTag = okTag;
+            commit.useLeanPrompt = useLeanPrompt;
+            commit.ownedStream = ownedStream;
+            commit.ttftMs = ttftMs;
+            commit.startedAtMs = startedAtMs;
+
+            const bool commitPipelineBusy = mValidationBusy || mXFallbackInFlight || mXErrorCheckInFlight || mWaitingForErrorCheck;
+            if (commitPipelineBusy) {
+                if (commit.ownedStream) {
+                    // Release live stream preview cleanly so the other lane can stream immediately;
+                    // the final code is preserved in `commit.result` and will insert atomically when drained.
+                    clearActiveStreamPreview();
+                    commit.ownedStream = false;
+                }
+                mPendingXCommitQueue.enqueue(std::move(commit));
+                if (mXAutoAppendLog) {
+                    mXAutoAppendLog->append(
+                        QString("<span style='color:#5dade2;'>[PARALLEL · %1]</span> API finished (TTFT %2s) — queued for validation (%3 pending)")
+                            .arg(mode.toUpper())
+                            .arg(ttftMs >= 0 ? (ttftMs / 1000.0) : 0.0, 0, 'f', 1)
+                            .arg(mPendingXCommitQueue.size()));
+                }
+                return;
             }
-        } else if (mode == "append") {
-            // Mirror to Append tab without overwriting prior transcription history
-            if (mAppendPrompt && !(mLiveDictationActive && mLiveDictationEditor == mAppendPrompt)) {
-                QString existing = mAppendPrompt->toPlainText();
-                if (!existing.endsWith(prompt)) {
-                    if (!existing.isEmpty()) {
-                        ++mDictationBlockIndex;
-                        existing += QString("\n%1) \u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\n").arg(mDictationBlockIndex);
-                    } else if (mDictationBlockIndex == 0) {
-                        mDictationBlockIndex = 1;
-                    }
-                    existing += prompt;
-                    mAppendPrompt->setPlainText(existing);
-                    QTextCursor cur = mAppendPrompt->textCursor();
-                    cur.movePosition(QTextCursor::End);
-                    mAppendPrompt->setTextCursor(cur);
+
+            finalizeParallelCrossAppendResult(commit);
+        });
+}
+
+void AiAssistWidget::drainPendingXCommits() {
+    if (mPendingXCommitQueue.isEmpty())
+        return;
+    if (mValidationBusy || mXFallbackInFlight || mXErrorCheckInFlight || mWaitingForErrorCheck)
+        return;
+    PendingXCommit next = mPendingXCommitQueue.dequeue();
+    finalizeParallelCrossAppendResult(next);
+}
+
+void AiAssistWidget::finalizeParallelCrossAppendResult(const PendingXCommit& commit) {
+    const QJsonObject& result = commit.result;
+    const QString& mode = commit.mode;
+    const QString& prompt = commit.prompt;
+    const QString& usedModel = commit.model;
+    const QString& okTag = commit.okTag;
+    const bool useLeanPrompt = commit.useLeanPrompt;
+
+    mXCurrentPrompt = prompt;
+    mXCurrentModel = usedModel;
+
+    QString code = result["code"].toString();
+    QString plan = result["plan"].toString(); // empty for append and lean_prompt
+    QString fallbackCode = result["rag_fallback"].toString();
+    mRagFallbackCode = fallbackCode;
+    mPendingFallbackMode = mode;
+
+    qDebug() << "[CrossAppend] cross_append callback received"
+             << "| hasCode:" << !code.isEmpty()
+             << "| hasFallback:" << !fallbackCode.isEmpty()
+             << "| mode:" << mode
+             << "| lean:" << useLeanPrompt
+             << "| ownedStream:" << commit.ownedStream
+             << "| ttftMs:" << commit.ttftMs;
+
+    if (!plan.isEmpty()) {
+        mXAutoAppendLog->append(QString("<span style='color:#3498db;'>[PLAN]</span> Generated %1 chars").arg(plan.length()));
+        if (mode == "compose") {
+            mComposePrompt->setPlainText(prompt);
+            mComposePlanOutput->setPlainText(plan);
+        } else if (mode == "design") {
+            mDesignPrompt->setPlainText(prompt);
+            mDesignPlanOutput->setPlainText(plan);
+        } else if (mode == "generate") {
+            mGenPrompt->setPlainText(prompt);
+            mGenPlanOutput->setPlainText(plan);
+        }
+    } else if (mode == "append") {
+        if (mAppendPrompt && !(mLiveDictationActive && mLiveDictationEditor == mAppendPrompt)) {
+            QString existing = mAppendPrompt->toPlainText();
+            if (!existing.endsWith(prompt)) {
+                if (!existing.isEmpty()) {
+                    ++mDictationBlockIndex;
+                    existing += QString("\n%1) \u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\u2014\n").arg(mDictationBlockIndex);
+                } else if (mDictationBlockIndex == 0) {
+                    mDictationBlockIndex = 1;
+                }
+                existing += prompt;
+                mAppendPrompt->setPlainText(existing);
+                QTextCursor cur = mAppendPrompt->textCursor();
+                cur.movePosition(QTextCursor::End);
+                mAppendPrompt->setTextCursor(cur);
+            }
+        }
+    }
+
+    const QString trimmedCode = code.trimmed();
+    const bool isApiErrorCode = trimmedCode.startsWith(QStringLiteral("// API error:"))
+        || trimmedCode.startsWith(QStringLiteral("// Error in lean"));
+    if (trimmedCode.isEmpty() || isApiErrorCode) {
+        if (commit.ownedStream) {
+            clearActiveStreamPreview();
+        }
+        const QString warnMsg = isApiErrorCode
+            ? trimmedCode.section(QLatin1Char('\n'), 0, 0).left(180)
+            : tr("LLM returned empty code");
+        mXAutoAppendLog->append(QString("<span style='color:#e74c3c;'>[WARN]</span> %1").arg(warnMsg.toHtmlEscaped()));
+        if (!fallbackCode.isEmpty()) {
+            QString fbKind = (mode == "design") ? tr("Randomized Subtractive Synth") : tr("RAG Block");
+            mXAutoAppendLog->append(QString("<span style='color:#e74c3c;'>[FALLBACK - %1]</span> Applying %2 fallback due to %3...")
+                .arg(mode.toUpper(), fbKind, isApiErrorCode ? tr("API error/timeout") : tr("empty LLM code")));
+            runRagFailsafeCode(fallbackCode, mode, [this, mode]() {
+                double totalSec = finishXPromptTimer(QStringLiteral("#e67e22"));
+                mXAutoAppendLog->append(QString("<span style='color:#2ecc71;'>[FALLBACK OK - %1]</span> Fallback block inserted + evaluated (%2s)")
+                    .arg(mode.toUpper()).arg(totalSec, 0, 'f', 1));
+                mRagFallbackCode.clear();
+                processXAppendQueue();
+            });
+        } else {
+            finishXPromptTimer(QStringLiteral("#e74c3c"));
+            processXAppendQueue();
+        }
+        return;
+    }
+
+    const int maxFixAttempts = (mXAutoFixCheck && mXAutoFixCheck->isChecked() && mXAutoFixAttemptsCombo)
+        ? qBound(1, mXAutoFixAttemptsCombo->currentData().toInt(), 5)
+        : 0;
+    mXErrorCheckInFlight = false;
+    mXLastInsertedChunk.clear();
+    mXLastNavEntryId = 0;
+    mXLastNavDoc = nullptr;
+
+    mXStreamDoc = nullptr;
+    mXStreamOuterStart = -1;
+    mXStreamBlockStart = -1;
+    mXStreamBlockLen = 0;
+    mXStreamOuterLen = 0;
+    if (Document* doc = Main::instance()->documentManager()->activeDocument()) {
+        const int navIdx = promptNavBar() ? promptNavBar()->nextInteractionIndex(doc) : 1;
+        const QString headerLine = PromptNavBar::formatHeaderComment(mode, navIdx, prompt, usedModel);
+        const QString trimmedCandidate = code.trimmed();
+        const QString blockWithHeader = trimmedCandidate.startsWith(QStringLiteral("/// "))
+            ? trimmedCandidate
+            : (headerLine + QStringLiteral("\n") + trimmedCandidate);
+        int blockLen = 0;
+        int outerStart = -1;
+        int outerLen = 0;
+        int blockStart = 0;
+
+        if (commit.ownedStream) {
+            blockStart = commitStreamedCodeBlock(doc, blockWithHeader, true, blockLen, &outerStart, &outerLen);
+        } else {
+            // Strategy B atomic commit for a buffered parallel job:
+            // If the OTHER lane is currently streaming live into `doc`, insert cleanly strictly BEFORE
+            // its live stream region and shift its offsets so blocks NEVER overwrite or intersect!
+            QTextDocument* textDoc = doc->textDocument();
+            QTextCursor cursor(textDoc);
+            const QString docText = textDoc->toPlainText();
+            blockLen = blockWithHeader.length();
+
+            if (mStreamTarget == StreamTarget::Code && mStreamHasInserted && mStreamDoc == doc
+                && mStreamOuterStartPos >= 0 && mStreamOuterStartPos <= docText.length()) {
+                const int activeBlockStart = mStreamOuterStartPos;
+                QString prefix;
+                if (activeBlockStart > 0 && !docText.left(activeBlockStart).endsWith(QStringLiteral("\n\n"))) {
+                    prefix = docText.left(activeBlockStart).endsWith(QLatin1Char('\n'))
+                        ? QStringLiteral("\n")
+                        : QStringLiteral("\n\n");
+                }
+                const QString chunk = prefix + blockWithHeader + QStringLiteral("\n\n");
+                cursor.setPosition(activeBlockStart);
+                outerStart = activeBlockStart;
+                blockStart = activeBlockStart + prefix.length();
+                outerLen = chunk.length();
+                cursor.insertText(chunk);
+                shiftActiveStreamOffsets(doc, activeBlockStart, chunk.length());
+            } else {
+                const int historyIdx = docText.lastIndexOf(QStringLiteral("//History.end;"));
+                if (historyIdx != -1) {
+                    cursor.setPosition(historyIdx);
+                    outerStart = historyIdx;
+                    blockStart = historyIdx;
+                    const QString chunk = blockWithHeader + QLatin1String("\n\n");
+                    cursor.insertText(chunk);
+                    outerLen = chunk.length();
+                } else {
+                    cursor.movePosition(QTextCursor::End);
+                    outerStart = cursor.position();
+                    blockStart = outerStart + 2;
+                    const QString chunk = QLatin1String("\n\n") + blockWithHeader;
+                    cursor.insertText(chunk);
+                    outerLen = chunk.length();
                 }
             }
         }
+        mXStreamDoc = doc;
+        mXStreamOuterStart = outerStart;
+        mXStreamBlockStart = blockStart;
+        mXStreamBlockLen = blockLen;
+        mXStreamOuterLen = outerLen;
+    } else if (commit.ownedStream) {
+        clearActiveStreamPreview();
+    }
 
-        const QString trimmedCode = code.trimmed();
-        const bool isApiErrorCode = trimmedCode.startsWith(QStringLiteral("// API error:"))
-            || trimmedCode.startsWith(QStringLiteral("// Error in lean"));
-        if (trimmedCode.isEmpty() || isApiErrorCode) {
-            clearActiveStreamPreview();
-            const QString warnMsg = isApiErrorCode
-                ? trimmedCode.section(QLatin1Char('\n'), 0, 0).left(180)
-                : tr("LLM returned empty code");
-            mXAutoAppendLog->append(QString("<span style='color:#e74c3c;'>[WARN]</span> %1").arg(warnMsg.toHtmlEscaped()));
-            if (!fallbackCode.isEmpty()) {
-                QString fbKind = (mode == "design") ? tr("Randomized Subtractive Synth") : tr("RAG Block");
-                mXAutoAppendLog->append(QString("<span style='color:#e74c3c;'>[FALLBACK - %1]</span> Applying %2 fallback due to %3...")
-                    .arg(mode.toUpper(), fbKind, isApiErrorCode ? tr("API error/timeout") : tr("empty LLM code")));
-                runRagFailsafeCode(fallbackCode, mode, [this, mode]() {
-                    double totalSec = finishXPromptTimer(QStringLiteral("#e67e22"));
-                    mXAutoAppendLog->append(QString("<span style='color:#2ecc71;'>[FALLBACK OK - %1]</span> Fallback block inserted + evaluated (%2s)")
-                        .arg(mode.toUpper()).arg(totalSec, 0, 'f', 1));
-                    mRagFallbackCode.clear();
-                    processXAppendQueue();
-                });
-            } else {
-                finishXPromptTimer(QStringLiteral("#e74c3c"));
-                processXAppendQueue();
-            }
-            return;
-        }
-
-        const int maxFixAttempts = (mXAutoFixCheck && mXAutoFixCheck->isChecked() && mXAutoFixAttemptsCombo)
-            ? qBound(1, mXAutoFixAttemptsCombo->currentData().toInt(), 5)
-            : 0;
-        mXErrorCheckInFlight = false;
-        mXLastInsertedChunk.clear();
-        mXLastNavEntryId = 0;
-        mXLastNavDoc = nullptr;
-
-        mXStreamDoc = nullptr;
-        mXStreamOuterStart = -1;
-        mXStreamBlockStart = -1;
-        mXStreamBlockLen = 0;
-        mXStreamOuterLen = 0;
-        if (Document* doc = Main::instance()->documentManager()->activeDocument()) {
-            const int navIdx = promptNavBar() ? promptNavBar()->nextInteractionIndex(doc) : 1;
-            const QString usedModel = mXCurrentModel.isEmpty() ? effectiveXAppendModelKey(mode) : mXCurrentModel;
-            const QString headerLine = PromptNavBar::formatHeaderComment(mode, navIdx, mXCurrentPrompt, usedModel);
-            const QString trimmedCandidate = code.trimmed();
-            const QString blockWithHeader = trimmedCandidate.startsWith(QStringLiteral("/// "))
-                ? trimmedCandidate
-                : (headerLine + QStringLiteral("\n") + trimmedCandidate);
-            int blockLen = 0;
-            int outerStart = -1;
-            int outerLen = 0;
-            int blockStart = commitStreamedCodeBlock(doc, blockWithHeader, true, blockLen, &outerStart, &outerLen);
-            mXStreamDoc = doc;
-            mXStreamOuterStart = outerStart;
-            mXStreamBlockStart = blockStart;
-            mXStreamBlockLen = blockLen;
-            mXStreamOuterLen = outerLen;
-        } else {
-            clearActiveStreamPreview();
-        }
-
-        validateAndCommitOrFixXAppend(code, mode, okTag, fallbackCode, 0, maxFixAttempts);
-    });
+    validateAndCommitOrFixXAppend(code, mode, okTag, fallbackCode, 0, maxFixAttempts);
 }
 
 void AiAssistWidget::onMainServerErrorAutoFix() {
@@ -8060,27 +8608,60 @@ void AiAssistWidget::validateAndCommitOrFixXAppend(const QString& candidateCode,
 
 void AiAssistWidget::processXAppendQueue(bool logIfBusy) {
     updateCancelButtonState();
+
+    // 1. Drain any already-completed parallel API blocks waiting for the short validation/eval window
+    drainPendingXCommits();
+
     if (mXAppendQueue.isEmpty()) {
         return;
     }
-    if (mDaemonBusy || mCurrentProcess != nullptr || mValidationBusy || mXFallbackInFlight || mXErrorCheckInFlight || mWaitingForErrorCheck) {
-        if (logIfBusy) {
-            mXAutoAppendLog->append(QString("<span style='color:#888;'>[WAIT]</span> Daemon busy, %1 block(s) queued")
-                .arg(mXAppendQueue.size()));
-        }
-        return;
-    }
-    if (!mDaemonReady) {
+    if (!mDaemonReady || mCurrentProcess != nullptr) {
         return;
     }
 
-    XAppendJob job = mXAppendQueue.dequeue();
-    if (job.kind == XJobKind::ValidationRag)
-        submitXRagValidation(job.prompt, job.mode, job.enqueuedAtMs);
-    else if (job.autoSwitch)
-        classifyAndSubmitCrossAppend(job.prompt, job.mode, job.kind == XJobKind::ValidationSend, job.enqueuedAtMs);
-    else
-        submitCrossAppendForBlock(job.prompt, job.mode, job.kind == XJobKind::ValidationSend, job.enqueuedAtMs);
+    // 2. Two-Lane Parallel Dispatcher (Heavy Lane: compose/design/generate | Fast Lane: append)
+    // Scan mXAppendQueue in FIFO order and dispatch the first eligible job for each free lane.
+    bool dispatchedAny = false;
+    while (!mXAppendQueue.isEmpty()) {
+        int chosenIdx = -1;
+        for (int i = 0; i < mXAppendQueue.size(); ++i) {
+            const XAppendJob& candidate = mXAppendQueue.at(i);
+            if (candidate.kind == XJobKind::ValidationRag) {
+                if (!mDaemonBusy && mParallelJobs.isEmpty() && !mValidationBusy
+                    && !mXFallbackInFlight && !mXErrorCheckInFlight && !mWaitingForErrorCheck) {
+                    chosenIdx = i;
+                    break;
+                }
+            } else if (candidate.autoSwitch) {
+                if (!mDaemonBusy && !mValidationBusy && !mXFallbackInFlight
+                    && !mXErrorCheckInFlight && !mWaitingForErrorCheck) {
+                    chosenIdx = i;
+                    break;
+                }
+            } else if (isXAppendLaneFree(candidate.mode) && !mXInstantRagInFlight && !mXFallbackInFlight) {
+                chosenIdx = i;
+                break;
+            }
+        }
+        if (chosenIdx < 0) {
+            break;
+        }
+        XAppendJob job = mXAppendQueue.takeAt(chosenIdx);
+        dispatchedAny = true;
+        if (job.kind == XJobKind::ValidationRag)
+            submitXRagValidation(job.prompt, job.mode, job.enqueuedAtMs);
+        else if (job.autoSwitch)
+            classifyAndSubmitCrossAppend(job.prompt, job.mode, job.kind == XJobKind::ValidationSend, job.enqueuedAtMs);
+        else
+            submitCrossAppendForBlock(job.prompt, job.mode, job.kind == XJobKind::ValidationSend, job.enqueuedAtMs);
+    }
+
+    if (!dispatchedAny && logIfBusy && !mXAppendQueue.isEmpty()) {
+        mXAutoAppendLog->append(QString("<span style='color:#888;'>[WAIT]</span> Lane(s) busy (%1 active), %2 block(s) queued")
+            .arg(mParallelJobs.size() + (mDaemonBusy ? 1 : 0))
+            .arg(mXAppendQueue.size()));
+    }
+    updateCancelButtonState();
 }
 
 // --- Cross-Append validation buttons (Send / RAG / P presets) ---
@@ -8626,6 +9207,15 @@ void AiAssistWidget::onXDictateToggled() {
         mStatusBtn->setText(mFullStatusText);
 
         mXAutoAppendLog->append("<span style='color:#5dade2;'>[DICTATION]</span> Started");
+        // Ensure performer's voice is audible through the sound system as they speak into STT
+        if (mXVoiceOutBtn && !mXVoiceOutBtn->isChecked()) {
+            mXVoiceOutBtn->blockSignals(true);
+            mXVoiceOutBtn->setChecked(true);
+            mXVoiceOutBtn->setText(tr("Voice Out: ON"));
+            mXVoiceOutBtn->blockSignals(false);
+            emit performerVoiceEnabledRequested(true);
+            mXAutoAppendLog->append("<span style='color:#48c9b0;'>[VOICE OUT]</span> Live microphone routed to sound system (toggle 'Voice Out' to mute)");
+        }
 
         if (!mDictationModelLoaded && !mDictationLoadingDialog) {
             mDictationLoadingDialog = new QProgressDialog(tr("Starting microphone... Please wait."), QString(), 0, 0, this);
@@ -8720,6 +9310,32 @@ void AiAssistWidget::onXDictateMuteToggled() {
             mStatusBtn->setText(mFullStatusText);
             mStatusBtn->setStyleSheet("QPushButton { color: #ff4444; font-size: 10px; padding: 0px 4px; border: none; font-weight: bold; }");
         }
+    }
+}
+
+void AiAssistWidget::onPerformerVoiceStateChanged(bool enabled, float volumeDb, int inputChannel) {
+    if (mXVoiceOutBtn) {
+        mXVoiceOutBtn->blockSignals(true);
+        mXVoiceOutBtn->setChecked(enabled);
+        mXVoiceOutBtn->setText(enabled ? tr("Voice Out: ON") : tr("Voice Out: OFF"));
+        mXVoiceOutBtn->blockSignals(false);
+    }
+    if (mXVoiceVolSlider) {
+        mXVoiceVolSlider->blockSignals(true);
+        mXVoiceVolSlider->setValue(static_cast<int>(std::round(qBound(-60.0f, volumeDb, 12.0f) * 10.0f)));
+        mXVoiceVolSlider->blockSignals(false);
+    }
+    if (mXVoiceDbLabel) {
+        mXVoiceDbLabel->setText(volumeDb <= -59.9f
+                                    ? QStringLiteral("-inf dB")
+                                    : QString("%1%2 dB").arg(volumeDb > 0.05f ? "+" : "").arg(volumeDb, 0, 'f', 1));
+    }
+    if (mXVoiceInCombo) {
+        mXVoiceInCombo->blockSignals(true);
+        const int idx = mXVoiceInCombo->findData(inputChannel);
+        if (idx >= 0)
+            mXVoiceInCombo->setCurrentIndex(idx);
+        mXVoiceInCombo->blockSignals(false);
     }
 }
 
@@ -9840,14 +10456,15 @@ void AiAssistWidget::runRagFailsafeCode(const QString& code, const QString& mode
         }
         
         // 5. Synchronously update daemon + C++ composition state BEFORE releasing the fallback
-        //    gate and draining the next queued prompt, so any subsequent APPEND block receives
-        //    the exact instruments/state introduced by this fallback block.
+        //    gate and draining the next queued prompt, so any subsequent APPEND block (including
+        //    "finalize a peca") receives the exact instruments/state introduced by this Fast RAG block.
         QJsonObject cmd;
         cmd["code"] = code;
         cmd["mode"] = mode;
         cmd["preserve_design"] = true;
-        cmd["preserve_non_design"] = (mode == QStringLiteral("design")) || !mCompositionState.trimmed().isEmpty();
+        cmd["preserve_non_design"] = true;
         cmd["reset_design_tracker"] = false;
+        cmd["composition_state"] = mCompositionState;
         if (doc) {
             cmd["active_file"] = doc->filePath();
         }
@@ -9857,6 +10474,7 @@ void AiAssistWidget::runRagFailsafeCode(const QString& code, const QString& mode
             updateCancelButtonState();
             if (onDone) onDone();
             processXInstantRagQueue();
+            processXAppendQueue();
         };
 
         if (mDaemonProcess && mDaemonReady) {
@@ -9869,11 +10487,6 @@ void AiAssistWidget::runRagFailsafeCode(const QString& code, const QString& mode
                 }
                 finishFallback();
             });
-        } else if (mDaemonProcess && mDaemonReady) {
-            cmd["command"] = "reset_composition_state";
-            QJsonDocument jsonDoc(cmd);
-            mDaemonProcess->write(jsonDoc.toJson(QJsonDocument::Compact) + "\n");
-            finishFallback();
         } else {
             finishFallback();
         }

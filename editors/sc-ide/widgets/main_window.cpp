@@ -167,12 +167,30 @@ MainWindow::MainWindow(Main* main): mMain(main), mClockLabel(0), mDocDialog(0) {
             mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::setMidiSourcesList);
     connect(mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::refreshMidiControllersRequested,
             mPostDocklet->aiAssist(), &AiAssistWidget::refreshDesignMidiControllers);
+    connect(mPostDocklet->aiAssist(), &AiAssistWidget::performerVoiceEnabledRequested,
+            mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::setPerformerVoiceEnabled);
+    connect(mPostDocklet->aiAssist(), &AiAssistWidget::performerVoiceVolumeDbRequested,
+            mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::setPerformerVoiceVolumeDb);
+    connect(mPostDocklet->aiAssist(), &AiAssistWidget::performerVoiceInputChannelRequested,
+            mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::setPerformerVoiceInputChannel);
+    connect(mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::performerVoiceStateChanged,
+            mPostDocklet->aiAssist(), &AiAssistWidget::onPerformerVoiceStateChanged);
 
     mStepSeqDocklet = new StepSeqDocklet(main->scProcess(), main->scServer(), this);
     mStepSeqDocklet->setObjectName("step-seq-dock");
     addDockWidget(Qt::BottomDockWidgetArea, mStepSeqDocklet->dockWidget());
     tabifyDockWidget(mPerfMixerDocklet->dockWidget(), mStepSeqDocklet->dockWidget());
     mPerfMixerDocklet->dockWidget()->raise();
+    connect(mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::openSequencerForSynth,
+            this, [this](const QString& trackId, const QString& label) {
+                if (mStepSeqDocklet && mStepSeqDocklet->stepSeqWidget()) {
+                    mStepSeqDocklet->stepSeqWidget()->selectTargetDesignSynth(trackId, label);
+                    if (QDockWidget* seqDock = mStepSeqDocklet->dockWidget()) {
+                        seqDock->show();
+                        seqDock->raise();
+                    }
+                }
+            });
     connect(mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::multitrackSessionStarted,
             mStepSeqDocklet->stepSeqWidget(), &StepSeqWidget::onMultitrackSessionStarted);
     connect(mPerfMixerDocklet->mixerWidget(), &PerfMixerWidget::multitrackSessionStopped,

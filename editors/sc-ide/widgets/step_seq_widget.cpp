@@ -678,6 +678,15 @@ StepSeqWidget::StepSeqWidget(ScProcess* scLang, ScServer* scServer, QWidget* par
     root->setContentsMargins(4, 2, 4, 3);
     root->setSpacing(3);
 
+    // --- Row 0: Parallel Per-Synth Sequencer Tab Bar (one independent sequencer per Design synth) ---
+    mSynthTabsWidget = new QWidget;
+    mSynthTabsWidget->setVisible(false);
+    mSynthTabsLayout = new QHBoxLayout(mSynthTabsWidget);
+    mSynthTabsLayout->setContentsMargins(2, 0, 2, 1);
+    mSynthTabsLayout->setSpacing(5);
+    mSynthTabsLayout->addStretch(1);
+    root->addWidget(mSynthTabsWidget);
+
     // --- Row 1: Header & Transport Bar (responsive FlowLayout) ---
     QWidget* hdrBar = new QWidget;
     FlowLayout* hdr = new FlowLayout(hdrBar, 0, 5, 3);
@@ -1205,6 +1214,16 @@ void StepSeqWidget::setMidiSourcesList(const QList<QPair<QString, QString>>& ite
     mUpdatingUi = false;
 }
 
+void StepSeqWidget::selectTargetDesignSynth(const QString& trackId, const QString& label) {
+    const QString target = !label.trimmed().isEmpty() ? label.trimmed() : trackId.trimmed();
+    if (target.isEmpty())
+        return;
+    recordTraceEvent(QStringLiteral("step_seq_target"),
+                     QString("Targeted Step Sequencer to Design synth '%1'").arg(target),
+                     QJsonObject(), true);
+    sendLangRequest(QStringLiteral("stepSeqSelectTarget"), target);
+}
+
 void StepSeqWidget::selectMidiControllerFromOutside(const QString& spec) {
     mUpdatingUi = true;
     int idx = mMidiCtrlCombo->findData(spec);
@@ -1236,8 +1255,11 @@ void StepSeqWidget::onServerRunningChanged(bool running, const QString&, int, bo
     } else {
         mState.designActive = false;
         mState.playing = false;
+        mInstances.clear();
+        mInstancePlayheads.clear();
         mCurrentPlayhead = -1;
         mActiveVoices = 0;
+        rebuildSynthTabs();
         refreshUiFromState();
     }
 }
@@ -1255,31 +1277,52 @@ void StepSeqWidget::onOscDatagrams() {
             if (std::strcmp(msg.AddressPattern(), "/sq/step") == 0) {
                 osc::int32 stepIdx = -1, rawNote = 60, outCount = 0, firstOut = -1;
                 osc::int32 ccSent = -1, activeVoices = 0, totalNotes = 0, totalCc = 0, isPlaying = 0;
+                const char* seqLabelC = "";
                 auto args = msg.ArgumentStream();
-                if (msg.ArgumentCount() >= 9) {
+                if (msg.ArgumentCount() >= 10) {
+                    args >> stepIdx >> rawNote >> outCount >> firstOut >> ccSent >> activeVoices >> totalNotes >> totalCc >> isPlaying >> seqLabelC;
+                } else if (msg.ArgumentCount() >= 9) {
                     args >> stepIdx >> rawNote >> outCount >> firstOut >> ccSent >> activeVoices >> totalNotes >> totalCc >> isPlaying;
                 } else {
                     args >> stepIdx >> rawNote >> isPlaying;
                 }
-                mCurrentPlayhead = isPlaying ? stepIdx : -1;
-                mActiveVoices = activeVoices;
+                const QString seqLabel = QString::fromUtf8(seqLabelC ? seqLabelC : "");
+                if (!seqLabel.isEmpty()) {
+                    mInstancePlayheads[seqLabel] = isPlaying ? stepIdx : -1;
+                }
                 mTotalNotesSent = totalNotes;
                 mTotalCcSent = totalCc;
+                const bool isForSelected = seqLabel.isEmpty() || seqLabel == mState.designLabel;
+                if (isForSelected) {
+                    mCurrentPlayhead = isPlaying ? stepIdx : -1;
+                    mActiveVoices = activeVoices;
+                    for (int i = 0; i < 16; ++i) {
+                        mStepCols[i]->setPlayhead(mCurrentPlayhead == i);
+                    }
+                }
                 mCountersLabel->setText(QString("Voices: %1 | Notes: %2 | CC: %3")
                     .arg(mActiveVoices).arg(mTotalNotesSent).arg(mTotalCcSent));
-                for (int i = 0; i < 16; ++i) {
-                    mStepCols[i]->setPlayhead(mCurrentPlayhead == i);
-                }
             } else if (std::strcmp(msg.AddressPattern(), "/sq/evt") == 0) {
                 osc::int32 stepIdx = -1;
                 const char* desc = "";
-                msg.ArgumentStream() >> stepIdx >> desc;
+                const char* seqLabelC = "";
+                auto args = msg.ArgumentStream();
+                if (msg.ArgumentCount() >= 3) {
+                    args >> stepIdx >> desc >> seqLabelC;
+                } else {
+                    args >> stepIdx >> desc;
+                }
+                const QString seqLabel = QString::fromUtf8(seqLabelC ? seqLabelC : "");
                 QString descStr = QString::fromUtf8(desc ? desc : "");
                 if (!descStr.isEmpty()) {
-                    mLastTransformLabel->setText(QString("Transform: %1").arg(descStr));
+                    if (seqLabel.isEmpty() || seqLabel == mState.designLabel) {
+                        mLastTransformLabel->setText(QString("Transform: %1").arg(descStr));
+                    }
                     if (mTraceConsole && mTraceConsole->isVisible()) {
-                        mTraceConsole->append(QString("<span style='color:#58d68d;'>[%1]</span> %2")
+                        const QString tag = seqLabel.isEmpty() ? QString() : QString("[%1] ").arg(seqLabel.toHtmlEscaped());
+                        mTraceConsole->append(QString("<span style='color:#58d68d;'>[%1]</span> %2%3")
                             .arg(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz")),
+                                 tag,
                                  descStr.toHtmlEscaped()));
                     }
                 }
@@ -1381,8 +1424,31 @@ void StepSeqWidget::handleSyncPayload(const QString& yamlData) {
             mState.fx.echoPitchShift = ec[4].as<int>();
         }
 
+        // Optional index 21: parallel per-synth sequencer instances summary
+        mInstances.clear();
+        if (root.size() >= 22) {
+            const YAML::Node instNode = root[21];
+            if (instNode && instNode.IsSequence()) {
+                for (std::size_t i = 0; i < instNode.size(); ++i) {
+                    const YAML::Node row = instNode[i];
+                    if (!row.IsSequence() || row.size() < 6)
+                        continue;
+                    StepSeqInstanceSummary s;
+                    s.label = QString::fromStdString(row[0].as<std::string>());
+                    s.prefix = QString::fromStdString(row[1].as<std::string>());
+                    s.playing = (row[2].as<int>() != 0);
+                    s.bpm = row[3].as<float>();
+                    s.numSteps = row[4].as<int>();
+                    s.activeVoices = row[5].as<int>();
+                    mInstances.append(s);
+                }
+            }
+        }
+
         if (!mState.playing)
             mCurrentPlayhead = -1;
+        else if (mInstancePlayheads.contains(mState.designLabel))
+            mCurrentPlayhead = mInstancePlayheads.value(mState.designLabel, -1);
 
         if (mState.designActive && (!prevActive || prevLabel != mState.designLabel)) {
             QJsonObject extra;
@@ -1390,11 +1456,13 @@ void StepSeqWidget::handleSyncPayload(const QString& yamlData) {
             extra["prefix"] = mState.designPrefix;
             extra["zones_count"] = mState.designZones.size();
             extra["cc_targets_count"] = mState.designCcTargets.size();
+            extra["parallel_sequencers"] = mInstances.size();
             recordTraceEvent(QStringLiteral("design_detected"),
-                             QString("Bound to Design synth: %1 (%2 zones, %3 CC targets)")
+                             QString("Bound to Design synth: %1 (%2 zones, %3 CC targets, %4 sequencer(s))")
                                  .arg(mState.designLabel)
                                  .arg(mState.designZones.size())
-                                 .arg(mState.designCcTargets.size()),
+                                 .arg(mState.designCcTargets.size())
+                                 .arg(qMax(1, mInstances.size())),
                              extra, true);
         } else if (!mState.designActive && prevActive) {
             recordTraceEvent(QStringLiteral("design_lost"),
@@ -1402,6 +1470,7 @@ void StepSeqWidget::handleSyncPayload(const QString& yamlData) {
                              QJsonObject(), true);
         }
 
+        rebuildSynthTabs();
         refreshUiFromState();
     } catch (...) {
     }
@@ -1552,6 +1621,75 @@ void StepSeqWidget::handleStepsSyncPayload(const QString& yamlData) {
         refreshUiFromState();
     } catch (...) {
     }
+}
+
+void StepSeqWidget::rebuildSynthTabs() {
+    if (!mSynthTabsWidget || !mSynthTabsLayout)
+        return;
+
+    while (mSynthTabsLayout->count() > 0) {
+        QLayoutItem* item = mSynthTabsLayout->takeAt(0);
+        if (item->widget())
+            item->widget()->deleteLater();
+        delete item;
+    }
+
+    if (mInstances.isEmpty()) {
+        mSynthTabsWidget->setVisible(false);
+        mSynthTabsLayout->addStretch(1);
+        return;
+    }
+
+    mSynthTabsWidget->setVisible(true);
+
+    QLabel* lbl = new QLabel(tr("Sequencers (%1):").arg(mInstances.size()));
+    lbl->setStyleSheet("QLabel { color: #8b949e; font-size: 9px; font-weight: bold; }");
+    mSynthTabsLayout->addWidget(lbl);
+
+    for (const StepSeqInstanceSummary& inst : mInstances) {
+        const bool isSelected = (inst.label == mState.designLabel);
+        QFrame* pill = new QFrame;
+        pill->setStyleSheet(isSelected
+            ? "QFrame { background: #2c2010; border: 1px solid #f59e0b; border-radius: 4px; }"
+            : "QFrame { background: #161b22; border: 1px solid #30363d; border-radius: 4px; }");
+        QHBoxLayout* pLay = new QHBoxLayout(pill);
+        pLay->setContentsMargins(3, 1, 3, 1);
+        pLay->setSpacing(3);
+
+        QPushButton* playToggle = new QPushButton(inst.playing ? QString::fromUtf8("\xE2\x96\xA0") : QString::fromUtf8("\xE2\x96\xB6"));
+        playToggle->setFixedSize(18, 18);
+        playToggle->setToolTip(inst.playing
+            ? tr("Stop %1 sequencer").arg(inst.label)
+            : tr("Play %1 sequencer in parallel").arg(inst.label));
+        playToggle->setStyleSheet(inst.playing
+            ? "QPushButton { background: #145a32; color: #2ecc71; border: 1px solid #2ecc71; border-radius: 3px; font-size: 9px; padding: 0; }"
+            : "QPushButton { background: #21262d; color: #8b949e; border: 1px solid #30363d; border-radius: 3px; font-size: 9px; padding: 0; }");
+        const QString targetLbl = inst.label;
+        const bool nextOn = !inst.playing;
+        connect(playToggle, &QPushButton::clicked, this, [this, targetLbl, nextOn]() {
+            sendLangRequest(QStringLiteral("stepSeqSetPlayingFor"),
+                            QString("%1|%2").arg(targetLbl).arg(nextOn ? 1 : 0));
+        });
+        pLay->addWidget(playToggle);
+
+        const QString title = inst.prefix.isEmpty()
+            ? QString("%1 · %2 BPM").arg(inst.label).arg(qRound(inst.bpm))
+            : QString("%1 %2 · %3 BPM").arg(inst.prefix, inst.label).arg(qRound(inst.bpm));
+        QPushButton* selBtn = new QPushButton(title);
+        selBtn->setFixedHeight(18);
+        selBtn->setToolTip(tr("Edit %1's independent Step Sequencer (%2 steps)").arg(inst.label).arg(inst.numSteps));
+        selBtn->setStyleSheet(isSelected
+            ? "QPushButton { background: transparent; color: #fde68a; border: none; font-size: 9px; font-weight: bold; padding: 0 4px; }"
+            : "QPushButton { background: transparent; color: #c9d1d9; border: none; font-size: 9px; padding: 0 4px; }");
+        connect(selBtn, &QPushButton::clicked, this, [this, targetLbl]() {
+            selectTargetDesignSynth(QString(), targetLbl);
+        });
+        pLay->addWidget(selBtn);
+
+        mSynthTabsLayout->addWidget(pill);
+    }
+
+    mSynthTabsLayout->addStretch(1);
 }
 
 void StepSeqWidget::refreshUiFromState() {

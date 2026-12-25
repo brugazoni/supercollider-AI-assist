@@ -75,14 +75,18 @@ Structure your response as ONE self-contained top-level `( ... );` block:
 
 ## LEARNED IMPROVEMENTS (AUTO-UPDATED)
 <!-- LEAN_IMPROVEMENTS_START -->
-- **GVerb Stereo Input & Room Size**: Pass mono `Mix(in)` into `GVerb.ar(Mix(in), roomsize, revtime)` with `roomsize >= 5.0` (meters, e.g. `10..60`, NEVER `< 1.0`, which causes violent feedback explosions).
-- **Delay Bounds & Flat Stereo Output**: Always ensure `maxdelaytime >= delaytime` in `Comb*`/`Allpass*`/`Delay*`. Never pass a 2-channel signal (like `GrainSin.ar(2, ...)` or `[a, b]`) into `Pan2.ar` (use `Balance2.ar` or `Pan2.ar(Mix(sig), pan)`). In `GrainSin.ar(numChannels, trigger, dur, freq)`, `trigger` must be an `Impulse`/`Dust` UGen and `dur` a small grain duration (`0.02..0.3`s).
 - **Array Args in Pbindef**: Wrap multi-element array args in double brackets `[[a, b]]` inside `Pbindef` so events do not multicast across multiple synths.
 - **GrainSin Channel Trap**: Pass a positive integer `numChannels` as `GrainSin.ar`’s first argument; never use a signal-rate `Select` there.
 - **Nested Block Trap**: Close each nested SuperCollider parenthesized block with `);` before starting the next block.
 - **Unicode Lexing Trap**: Replace non-ASCII characters in SuperCollider code identifiers and source text with ASCII before interpreting.
 - **Malformed MIDI Guard**: Use `if(condition) { ... }` for initialization and assign the selected source with `~saladaFerment.device = ...`; don’t call `.if` on the config Event.
 - **Boolean Negation Typo**: Use `.not` instead of `.no` when negating a Boolean in SuperCollider.
+- **Double-Underscore Setter Trap**: Use `layout_(...)` or `layout = ...`; never call the nonexistent `layout__(...)` method.
+- **Unsupported Selector**: Check the receiver’s class and replace `addStretch` with a method that class actually supports.
+- **Unsupported Layout Method**: Replace `addLayout` with the supported `layout_(HLayout(...))` or `layout_(VLayout(...))` API for the target view.
+- **Unicode Identifier Trap**: Use ASCII-only characters in SuperCollider identifiers; replace accented letters with unaccented equivalents.
+- **Invalid View Conversion**: Call `.asView` only on GUI objects that implement it; use a valid `View` or `Window` as the receiver.
+- **Mono Filter Input**: Convert filter input to a two-channel array before indexing it for stereo processing.
 <!-- LEAN_IMPROVEMENTS_END -->
 
 ---

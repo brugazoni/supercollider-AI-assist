@@ -114,11 +114,25 @@ import utils
 # These are imported inside the functions that need them
 # to avoid blocking simple commands like list_models
 
-# Daemon-mode composition state cache (thread-safe via GIL for simple dict ops)
-_composition_states = {}  # active_file -> latest composition state
-_pre_turn_composition_states = {}  # active_file -> composition state prior to latest unvalidated turn
-_composition_state_events = {}  # active_file -> threading.Event (signals when bg state update is done)
-_design_ran_in_session = {}  # active_file -> bool (tracks whether a design block has already run)
+# Daemon-mode composition state cache (protected by _composition_state_lock for concurrent Fast RAG + LLM lanes)
+_composition_state_lock = threading.Lock()
+_composition_states = {}  # state_key -> latest composition state
+_pre_turn_composition_states = {}  # state_key -> composition state prior to latest unvalidated turn
+_composition_state_events = {}  # state_key -> threading.Event (signals when bg state update is done)
+_design_ran_in_session = {}  # state_key -> bool (tracks whether a design block has already run)
+
+
+def _normalize_state_key(active_file: str) -> str:
+    """Canonicalize active_file into a consistent cache key across C++ (forward slashes) and Windows paths."""
+    if not active_file or not isinstance(active_file, str):
+        return "__unsaved__"
+    cleaned = active_file.strip()
+    if not cleaned:
+        return "__unsaved__"
+    # Preserve exact key if a test directly populated _composition_states with it
+    if cleaned in _composition_states or cleaned in _pre_turn_composition_states:
+        return cleaned
+    return cleaned.replace("\\", "/")
 
 # Daemon-mode stdout reference — set by serve(), used by dictation thread
 # to stream unsolicited JSON lines (partials/finals) back to the C++ side.
@@ -891,9 +905,10 @@ def _record_last_sent_prompt(state_key: str | None, prompt: str, prewarm_mode: s
     cleaned = (prompt or "").strip()
     if not state_key or not cleaned:
         return
+    norm_key = _normalize_state_key(state_key)
     with _used_failsafe_lock:
-        prev = _last_sent_prompts.get(state_key, "")
-        _last_sent_prompts[state_key] = cleaned
+        prev = _last_sent_prompts.get(norm_key, "")
+        _last_sent_prompts[norm_key] = cleaned
     if prewarm_mode and cleaned != prev:
         def _bg_prewarm():
             try:
@@ -908,8 +923,9 @@ def _record_last_sent_prompt(state_key: str | None, prompt: str, prewarm_mode: s
 def _get_last_sent_prompt(state_key: str | None) -> str:
     if not state_key:
         return ""
+    norm_key = _normalize_state_key(state_key)
     with _used_failsafe_lock:
-        return _last_sent_prompts.get(state_key, "")
+        return _last_sent_prompts.get(norm_key, "")
 
 
 def _rank_failsafe_sections_for_prompt(prompt: str, mode: str, sections: list[dict]) -> list[int]:
@@ -1319,8 +1335,20 @@ def _instant_pick_failsafe_block(
         }
 
     chosen, code_out = picked
-    if effective_mode == "design" and state_key:
-        _design_ran_in_session[state_key] = True
+    if effective_mode == "design":
+        try:
+            from code_validator import (
+                _fix_swapped_synth_group_args,
+                ensure_design_reopenable_gui,
+                namespace_design_synth_env,
+            )
+            code_out, _ = _fix_swapped_synth_group_args(code_out)
+            code_out, _ = namespace_design_synth_env(code_out)
+            code_out, _ = ensure_design_reopenable_gui(code_out)
+        except Exception:
+            pass
+        if state_key:
+            _design_ran_in_session[state_key] = True
 
     return {
         "code": code_out,
@@ -1871,7 +1899,7 @@ def cmd_append(data):
 
     # Use a stable cache key even for unsaved documents (empty active_file).
     # Without this, the empty string is falsy and all state lookups/waits are skipped.
-    state_key = active_file if active_file else "__unsaved__"
+    state_key = _normalize_state_key(active_file)
     _record_last_sent_prompt(state_key, prompt, prewarm_mode="append")
 
     # Wait for any in-flight background state update from a previous block
@@ -1884,10 +1912,11 @@ def cmd_append(data):
             _wait_event_cancellable(evt, timeout=30)
 
     # Use daemon's cached composition state if available, otherwise fall back to C++ state
-    if state_key in _composition_states:
-        composition_state = _composition_states[state_key]
-    else:
-        composition_state = data.get("composition_state", "")
+    with _composition_state_lock:
+        if state_key in _composition_states:
+            composition_state = _composition_states[state_key]
+        else:
+            composition_state = data.get("composition_state", "")
 
     print("Loading AI models...", flush=True)
     provider, model_name = _resolve_model(model_key)
@@ -1988,8 +2017,12 @@ def cmd_append(data):
     if code and code.strip():
         try:
             import sc_state_parser
-            updated_state = sc_state_parser.update_composition_state(composition_state, code).strip()
-            _composition_states[state_key] = updated_state
+            with _composition_state_lock:
+                # Merge onto the LATEST live state (not the pre-LLM snapshot) so concurrent
+                # Fast RAG / parallel-lane blocks evaluated during LLM generation are never wiped.
+                latest_state = _composition_states.get(state_key, composition_state)
+                updated_state = sc_state_parser.update_composition_state(latest_state, code).strip()
+                _composition_states[state_key] = updated_state
             patch_state_json = sc_state_parser.get_patch_state_json(updated_state)
         except Exception as e:
             print(f"Composition state update failed: {e}", flush=True)
@@ -2098,15 +2131,16 @@ class _CancellableHttpxClient:
 
 def _read_shared_composition_state(active_file, fallback_state=""):
     """Read cached composition state, waiting cleanly on any in-flight update."""
-    state_key = active_file if active_file else "__unsaved__"
+    state_key = _normalize_state_key(active_file)
     if state_key in _composition_state_events:
         evt = _composition_state_events[state_key]
         if not evt.is_set():
             print("Waiting for previous composition state update...", flush=True)
             _wait_event_cancellable(evt, timeout=30)
 
-    if state_key in _composition_states:
-        return _composition_states[state_key]
+    with _composition_state_lock:
+        if state_key in _composition_states:
+            return _composition_states[state_key]
     return fallback_state
 
 
@@ -2469,7 +2503,7 @@ def cmd_cross_append(data):
     initial_mode = data.get("mode", "append")
     mode = initial_mode
     active_file = data.get("active_file", "")
-    state_key = active_file if active_file else "__unsaved__"
+    state_key = _normalize_state_key(active_file)
     _record_last_sent_prompt(state_key, data.get("prompt", ""), prewarm_mode=mode if mode in ("append", "compose", "design", "generate") else None)
 
     # Read shared composition state upfront for BOTH Jev auto-switch and generation
@@ -2786,8 +2820,12 @@ def cmd_cross_append(data):
     if code and code.strip() and not is_api_err_code:
         try:
             import sc_state_parser
-            updated_state = sc_state_parser.update_composition_state(composition_state, code).strip()
-            _composition_states[state_key] = updated_state
+            with _composition_state_lock:
+                # Merge onto the LATEST live state (not the pre-LLM snapshot) so concurrent
+                # Fast RAG / parallel-lane blocks evaluated during LLM generation are never wiped.
+                latest_state = _composition_states.get(state_key, composition_state)
+                updated_state = sc_state_parser.update_composition_state(latest_state, code).strip()
+                _composition_states[state_key] = updated_state
             patch_state_json = sc_state_parser.get_patch_state_json(updated_state)
             print(f"Cross-append state update complete for {state_key} (mode={mode})", flush=True)
         except Exception as e:
@@ -2863,8 +2901,8 @@ def cmd_instant_rag_pick(data):
     mode = data.get("mode", "append")
     prompt = data.get("prompt", "")
     active_file = data.get("active_file", "")
-    _record_last_sent_prompt(active_file if active_file else "__unsaved__", prompt)
-    state_key = active_file if active_file else "__unsaved__"
+    state_key = _normalize_state_key(active_file)
+    _record_last_sent_prompt(state_key, prompt)
     exclude_fps = data.get("exclude_fingerprints") or []
     skip_known_dirty = bool(data.get("skip_known_dirty", True))
     return _instant_pick_failsafe_block(
@@ -2954,63 +2992,76 @@ def cmd_reset_composition_state(data):
     reset_design_tracker = bool(data.get("reset_design_tracker", False))
     preserve_design = bool(data.get("preserve_design", False)) and not reset_design_tracker
     # When a Design failsafe runs on X-Append, the IDE does NOT clear non-design Ndefs/Pbindefs/Tdefs
-    # on the server — so preserve all existing non-design voices while replacing only the Design synth.
+    # (nor existing Design synths under multi-Design coexistence) on the server — so preserve all
+    # existing voices and merge the new block on top unless `replace_design=True` is explicitly set.
     preserve_non_design = bool(
         data.get("preserve_non_design", mode == "design" and preserve_design)
     ) and not reset_design_tracker
-    state_key = active_file if active_file else "__unsaved__"
+    replace_design = bool(data.get("replace_design", False))
+    state_key = _normalize_state_key(active_file)
 
     if reset_design_tracker or not code.strip():
         _clear_used_failsafes(state_key)
     else:
         _mark_failsafe_used(state_key, code)
 
-    prev_state_str = _composition_states.get(state_key, "")
-    prev_design_ran = bool(_design_ran_in_session.get(state_key, False))
-
     new_state = "(Empty)"
     patch_state_json = {}
     try:
         import sc_state_parser
-        base_state = ""
-        if prev_state_str and prev_state_str.strip() not in ("", "(Empty)"):
-            prev_dict = sc_state_parser.parse_state_to_dict(prev_state_str)
-            if preserve_non_design and mode != "design":
-                # Additive failsafe on a live set: nothing was cleared on the server, keep ALL state
-                # (including any running Design synth) and merge the fallback block on top.
-                base_state = prev_dict
-            elif preserve_non_design:
-                # Keep all running Append/Compose/Generate Ndefs, Pbindefs, Tdefs, and non-design SynthDefs/buses;
-                # clear only the prior Design synth before merging the new Design fallback code.
-                base_state = sc_state_parser.clear_design_from_patch_state(prev_dict)
-            elif preserve_design:
-                prev_design = prev_dict.get("design", {})
-                if prev_design.get("active", False) or prev_design_ran:
-                    preserved_dict = sc_state_parser._empty_patch_state()
-                    preserved_dict["design"] = prev_design
-                    for sdef in prev_design.get("synthdefs", []):
-                        if sdef in prev_dict.get("synthdefs", {}):
-                            preserved_dict["synthdefs"][sdef] = prev_dict["synthdefs"][sdef]
-                    for bvar in prev_design.get("buses", []):
-                        if bvar not in preserved_dict["buses"]:
-                            preserved_dict["buses"].append(bvar)
-                    if "subtractiveDesign" in prev_dict.get("ndefs", {}):
-                        preserved_dict["ndefs"]["subtractiveDesign"] = prev_dict["ndefs"]["subtractiveDesign"]
-                    if "subtractiveDesignSeq" in prev_dict.get("pbindefs", {}):
-                        preserved_dict["pbindefs"]["subtractiveDesignSeq"] = prev_dict["pbindefs"]["subtractiveDesignSeq"]
-                    base_state = preserved_dict
+        with _composition_state_lock:
+            prev_state_str = _composition_states.get(state_key, "")
+            if not prev_state_str or prev_state_str.strip() in ("", "(Empty)"):
+                fallback_cpp_state = data.get("composition_state", "")
+                if fallback_cpp_state and fallback_cpp_state.strip() not in ("", "(Empty)"):
+                    prev_state_str = fallback_cpp_state
+            prev_design_ran = bool(_design_ran_in_session.get(state_key, False))
 
-        new_state = sc_state_parser.update_composition_state(base_state, code).strip()
-        _composition_states[state_key] = new_state
-        patch_state_json = sc_state_parser.get_patch_state_json(new_state)
-        if reset_design_tracker:
-            _design_ran_in_session[state_key] = False
-        else:
-            _design_ran_in_session[state_key] = bool(
-                mode == "design"
-                or patch_state_json.get("design", {}).get("active", False)
-                or (preserve_design and prev_design_ran)
-            )
+            base_state = ""
+            if prev_state_str and prev_state_str.strip() not in ("", "(Empty)"):
+                prev_dict = sc_state_parser.parse_state_to_dict(prev_state_str)
+                if preserve_non_design and (mode != "design" or not replace_design):
+                    # Additive failsafe / Fast RAG on a live set: nothing was cleared on the server,
+                    # keep ALL state (including any running Design synths for multi-Design coexistence)
+                    # and merge the new block on top.
+                    base_state = prev_dict
+                elif preserve_non_design:
+                    # Explicit replace_design=True: keep non-design voices, replace prior Design synth.
+                    base_state = sc_state_parser.clear_design_from_patch_state(prev_dict)
+                elif preserve_design:
+                    prev_design = prev_dict.get("design", {})
+                    if prev_design.get("active", False) or prev_design_ran:
+                        preserved_dict = sc_state_parser._empty_patch_state()
+                        preserved_dict["design"] = prev_design
+                        for sdef in prev_design.get("synthdefs", []):
+                            if sdef in prev_dict.get("synthdefs", {}):
+                                preserved_dict["synthdefs"][sdef] = prev_dict["synthdefs"][sdef]
+                        for bvar in prev_design.get("buses", []):
+                            if bvar not in preserved_dict["buses"]:
+                                preserved_dict["buses"].append(bvar)
+                        if "subtractiveDesign" in prev_dict.get("ndefs", {}):
+                            preserved_dict["ndefs"]["subtractiveDesign"] = prev_dict["ndefs"]["subtractiveDesign"]
+                        if "subtractiveDesignSeq" in prev_dict.get("pbindefs", {}):
+                            preserved_dict["pbindefs"]["subtractiveDesignSeq"] = prev_dict["pbindefs"]["subtractiveDesignSeq"]
+                        base_state = preserved_dict
+
+            new_state = sc_state_parser.update_composition_state(base_state, code).strip()
+            _composition_states[state_key] = new_state
+            # Also fold additive Fast RAG blocks into _pre_turn_composition_states so an in-flight
+            # Auto-Fix repair cannot accidentally roll back a Fast RAG block that ran concurrently.
+            if code.strip() and preserve_non_design and state_key in _pre_turn_composition_states:
+                _pre_turn_composition_states[state_key] = sc_state_parser.update_composition_state(
+                    _pre_turn_composition_states[state_key], code
+                ).strip()
+            patch_state_json = sc_state_parser.get_patch_state_json(new_state)
+            if reset_design_tracker:
+                _design_ran_in_session[state_key] = False
+            else:
+                _design_ran_in_session[state_key] = bool(
+                    mode == "design"
+                    or patch_state_json.get("design", {}).get("active", False)
+                    or (preserve_design and prev_design_ran)
+                )
         print(
             f"Composition state reset for {state_key} "
             f"(design_active={_design_ran_in_session[state_key]}, "
@@ -3031,21 +3082,22 @@ def cmd_reset_composition_state(data):
 def cmd_clear_design_state(data):
     """Clear only the Design synthesizer state from the active session (e.g. when cleared from the Performance Mixer UI)."""
     active_file = data.get("active_file", "")
-    state_key = active_file if active_file else "__unsaved__"
+    state_key = _normalize_state_key(active_file)
     _design_ran_in_session[state_key] = False
 
-    new_state = _composition_states.get(state_key, "(Empty)")
     patch_state_json = {}
-    try:
-        import sc_state_parser
-        state_dict = sc_state_parser.parse_state_to_dict(new_state)
-        state_dict = sc_state_parser.clear_design_from_patch_state(state_dict)
-        new_state = sc_state_parser.format_patch_state(state_dict, include_json=True).strip()
-        _composition_states[state_key] = new_state
-        patch_state_json = sc_state_parser.get_patch_state_json(new_state)
-        print(f"Cleared Design synthesizer state for {state_key}", flush=True)
-    except Exception as e:
-        print(f"Clear Design state failed: {e}", flush=True)
+    with _composition_state_lock:
+        new_state = _composition_states.get(state_key, "(Empty)")
+        try:
+            import sc_state_parser
+            state_dict = sc_state_parser.parse_state_to_dict(new_state)
+            state_dict = sc_state_parser.clear_design_from_patch_state(state_dict)
+            new_state = sc_state_parser.format_patch_state(state_dict, include_json=True).strip()
+            _composition_states[state_key] = new_state
+            patch_state_json = sc_state_parser.get_patch_state_json(new_state)
+            print(f"Cleared Design synthesizer state for {state_key}", flush=True)
+        except Exception as e:
+            print(f"Clear Design state failed: {e}", flush=True)
 
     return {
         "type": "design_state_cleared",
@@ -3122,17 +3174,19 @@ def cmd_fix(data):
 
     # Recompute composition state when Auto-Fix repairs an X-Append block so the JSON state
     # reflects the repaired code instead of the initial broken block.
-    updated_state = _composition_states.get(state_key, "(Empty)")
+    state_key = _normalize_state_key(active_file)
     patch_state_json = {}
-    if code and code.strip() and (is_cross_append or state_key in _composition_states):
-        try:
-            import sc_state_parser
-            base_state = _pre_turn_composition_states.get(state_key, "")
-            updated_state = sc_state_parser.update_composition_state(base_state, code).strip()
-            _composition_states[state_key] = updated_state
-            patch_state_json = sc_state_parser.get_patch_state_json(updated_state)
-        except Exception as e:
-            print(f"Composition state update after fix failed: {e}", flush=True)
+    with _composition_state_lock:
+        updated_state = _composition_states.get(state_key, "(Empty)")
+        if code and code.strip() and (is_cross_append or state_key in _composition_states):
+            try:
+                import sc_state_parser
+                base_state = _pre_turn_composition_states.get(state_key, "")
+                updated_state = sc_state_parser.update_composition_state(base_state, code).strip()
+                _composition_states[state_key] = updated_state
+                patch_state_json = sc_state_parser.get_patch_state_json(updated_state)
+            except Exception as e:
+                print(f"Composition state update after fix failed: {e}", flush=True)
 
     print("Queueing learnings for system improvements & lean prompts...", flush=True)
     # Queue the mistake/error/fix for background processing on IDE shutdown
@@ -4595,17 +4649,17 @@ def cmd_start_dictation(data):
                 level=logging.WARNING,  # WARNING — suppress noisy DEBUG on stderr
                 enable_realtime_transcription=True,
                 realtime_model_type="tiny",
-                realtime_processing_pause=0.15,
+                realtime_processing_pause=0.10,
                 on_realtime_transcription_update=on_realtime_update,
                 beam_size_realtime=1,
-                post_speech_silence_duration=2.0,
+                post_speech_silence_duration=1.15,
                 early_transcription_on_silence=0,
                 silero_sensitivity=nr_profile["silero_sensitivity"],
                 silero_deactivity_detection=nr_profile["silero_deactivity_detection"],
                 webrtc_sensitivity=nr_profile["webrtc_sensitivity"],
                 faster_whisper_vad_filter=True,
-                beam_size=2,
-                batch_size=4,
+                beam_size=1,
+                batch_size=8,
                 initial_prompt=_stt_initial_prompt(language),
                 on_transcription_start=on_transcription_start,
                 on_recording_start=on_rec_start,
@@ -5194,12 +5248,12 @@ def serve():
                 level=_logging.CRITICAL,
                 enable_realtime_transcription=True,
                 realtime_model_type="tiny",
-                realtime_processing_pause=0.3,
+                realtime_processing_pause=0.10,
                 beam_size_realtime=1,
-                post_speech_silence_duration=2.0,
+                post_speech_silence_duration=1.15,
                 early_transcription_on_silence=0,
-                beam_size=2,
-                batch_size=4,
+                beam_size=1,
+                batch_size=8,
                 initial_prompt=_stt_initial_prompt("pt"),
                 no_log_file=True,
             )

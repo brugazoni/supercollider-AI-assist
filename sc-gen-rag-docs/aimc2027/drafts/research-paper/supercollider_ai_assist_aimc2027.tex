@@ -1,0 +1,324 @@
+% AIMC 2027 Research Paper Draft (Target: 6 pages excl. abstract, captions, declarations, refs)
+% Double-blind anonymized submission draft.
+% Compile with: pdflatex -> biber -> pdflatex -> pdflatex
+
+\documentclass{aimc2027}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks = true,
+  urlcolor   = blue,
+  linkcolor  = black,
+  citecolor  = black
+}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{cleveref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+
+\addbibresource{references.bib}
+
+% Workaround for aimc2027.cls bug when \thanks{} is not used in \author{}:
+% \@aimcthanks is declared as \newtoks but expanded as a macro in \@outputthanks.
+\makeatletter\def\@aimcthanks{}\makeatother
+
+\hyphenation{
+  Super-Collider
+  cy-ber-net-ic
+  im-pro-vi-sa-tion
+  la-ten-cy
+  mul-ti-track
+  val-i-da-tion
+}
+
+\title{Performing at the Latency Boundary: A Resilient, Voice-Driven {LLM} Architecture Embedded in the {SuperCollider IDE}}
+
+% Double-blind review: omit all author details for initial submission.
+\author{%
+  Anonymous Author(s) \\
+  Affiliation Omitted for Double-Blind Review \\
+  \texttt{anonymous@example.org}
+}
+
+\begin{document}
+
+\twocolumn[%
+  \maketitle
+  \begin{abstract}
+    Integrating large language models (LLMs) into live algorithmic music performance exposes a fundamental tension between probabilistic code generation and deterministic real-time audio synthesis. Off-the-shelf chat workflows fail on stage due to manual copy-paste friction, frequent domain-specific syntax errors in SuperCollider (\texttt{sclang}), multi-second cloud inference latency, and opaque resource consumption. We present a full-stack, voice-driven human--AI live-coding environment embedded directly into the C++/Qt SuperCollider IDE. The system unifies concert-denoised live speech recognition, multi-model routing across four generative modes (\texttt{Append}, \texttt{Generate}, \texttt{Compose}, and \texttt{Design}), dual-database retrieval-augmented generation (RAG), parallel headless \texttt{sclang} validation with live self-healing auto-fix, zero-latency RAG failsafe triggers, and a native ten-effect Adaptive Performance Mixer with an Adaptive Step Sequencer for expressive gesture during API wait windows. We conduct an in-depth empirical analysis of a 19-minute, 22-second public electroacoustic festival improvisation using complete JSONL traces, speech transcripts, sequencer logs, and 32-file multitrack audio audits (31 code blocks, 29 multi-model LLM calls, 96.2\% active audio occupancy, 100\% live self-healing recovery, \$1.15 API cost, and 67.24~g~CO\textsubscript{2}eq estimated footprint). Beyond demonstrating stage reliability, our forensic analysis diagnoses four structural boundaries of text-to-code AI music—a sonic complexity ceiling, a latency chasm, a flattened performer channel, and software-only cybernetics—offering a concrete empirical lens on AIMC~2027's theme, \textit{At the Limits of Immersion}.
+  \end{abstract}%
+]
+
+\aimcnotice
+
+\section{Introduction}
+\label{sec:intro}
+
+Live coding treats source code as a real-time musical instrument, collapsing composition and performance into an exposed, improvisational dialogue with an interpreter \citep{collins2003,blackwell2022}. In SuperCollider \citep{mccartney2002}, Just-in-Time Programming (\texttt{JITLib}) enables performers to redefine synthesis graphs (\texttt{Ndef}) and event patterns (\texttt{Pbindef}) while audio streams continuously \citep{rohrhuber2005}. Large language models (LLMs) promise to expand this paradigm by translating natural language—and even live spoken poetry or prose—directly into executable synthesis code.
+
+Yet deploying LLMs inside a live concert reveals severe operational and aesthetic friction. First, SuperCollider is a comparatively low-resource domain-specific language with a strict client--server split (\texttt{sclang} vs.\ \texttt{scsynth}); unvalidated LLM output frequently triggers parse errors, node-ordering silence, or audio-rate crashes. Second, cloud LLM round-trips operate on the timescale of architectural form (4--69~s), not musical gesture (10--200~ms), creating static plateaus unless the performer can actively bridge inference waits. Third, copy-pasting code from external chat windows breaks performative immersion and stage presence. Finally, cloud-based generative systems conceal their material, financial, and ecological footprint behind seemingly frictionless interfaces \citep{fernandez2025,ren2024}.
+
+This paper investigates the following research question: \textit{How can a text-to-code LLM architecture be engineered natively inside a live-coding IDE to sustain continuous, fault-tolerant stage improvisation, and what structural limits of human--AI immersion emerge under real-world concert conditions?}
+
+Our contributions are fourfold:
+\begin{enumerate}
+  \item \textbf{Native C++ IDE Integration:} Custom modifications to SuperCollider's \texttt{DocumentManager} and Qt UI enabling silent external hot-reloading, reverse-parsed region auto-evaluation, a unified \textit{X-Append} console, an Adaptive Performance Mixer (10 vanilla-SC insert FX via $<0.2$~ms UDP \texttt{/n\_set}), and an Adaptive Step Sequencer.
+  \item \textbf{Multi-Model Safety \& Continuity Pipeline:} A voice-driven workflow combining concert-denoised speech-to-text, per-mode model specialization, hybrid RAG, parallel headless \texttt{sclang} validation, live self-healing auto-fix, zero-latency RAG failsafe beds, and post-session prompt distillation.
+  \item \textbf{In-Depth Live Concert Analysis:} A forensic, multi-modal evaluation of a 19-minute public festival improvisation—correlating speech transcripts, inference/TTFT telemetry, parallel pipeline overlap, sequencer interaction, audio occupancy, environmental cost, and multitrack failure modes.
+  \item \textbf{Critical Diagnosis of Structural Limits:} A theoretical framing of four structural boundaries inherent to text-to-code live coding, directly informing next-generation multi-timescale musical AI systems.
+\end{enumerate}
+
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Live Coding and Non-Imitative Co-Improvisation}
+Live coding established the transparent projection of algorithmic processes as an aesthetic and political stance \citep{collins2003,blackwell2022}, with SuperCollider's \texttt{JITLib} providing hot-swappable proxy abstractions tailored to improvisation \citep{mccartney2002,rohrhuber2005}. In parallel, interactive computer music moved away from passive tool metaphors toward autonomous, non-imitative musical agency—exemplified by \citet{lewis2000}'s \textit{Voyager}, \citet{gioti2020}'s framework of distributed \textit{inter\_agency}, and \citet{discipio2003}'s ecosystemic signal processing. Recent systems such as IRCAM's \textit{Somax2} \citep{fiorini2023} and artificial-life agential scores \citep{armitage2023} cultivate continuous mutual adaptation between human and machine performers. Our work brings this non-imitative, transparent ethos to LLM-driven live coding.
+
+\subsection{LLMs for Audio DSP, RAG, and Machine Listening}
+Retrieval-augmented generation (RAG) mitigates LLM hallucination by grounding prompts in external knowledge stores \citep{lewis2020rag}. In audio engineering, recent work has shifted from asking LLMs to author raw DSP from scratch toward structured tool-calling and parameter prediction, as in \textit{LLM2Fx} and \textit{LLM2Fx-Tools} \citep{doh2025,doh2026}. Meanwhile, real-time neural audio synthesis via \textit{RAVE} \citep{caillon2021} and on-server machine listening via \textit{FluCoMa} \citep{tremblay2021} achieve sub-20~ms audio-rate responsiveness. Our system sits at the intersection of these trajectories: it pushes text-to-code LLM live coding to concert-grade resilience while empirically measuring where text-to-code hits its ceiling relative to audio-native paradigms.
+
+\subsection{Environmental Accounting in Generative AI}
+As generative inference scales, researchers have highlighted the non-trivial energy, carbon, and water footprint of LLM queries \citep{ren2024,fernandez2025}. Embedding real-time environmental accounting directly into an improvisational music environment responds to AIMC~2027's call to make the material infrastructures of AI immersion perceptible during artistic practice.
+
+\section{System Architecture}
+\label{sec:architecture}
+
+\begin{figure*}[t]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.95cm and 0.95cm,
+    box/.style={rectangle, draw=black!80, rounded corners=2pt, align=center, font=\footnotesize, inner sep=4pt, minimum height=0.85cm, fill=black!3},
+    fast/.style={box, fill=blue!6, draw=blue!60!black},
+    safe/.style={box, fill=green!7, draw=green!50!black},
+    perf/.style={box, fill=orange!8, draw=orange!60!black},
+    arr/.style={-{Latex[length=2mm]}, semithick, draw=black!80}
+  ]
+    % Top row
+    \node[box] (voice) {Live Voice\\(Stage Mic)};
+    \node[fast, right=of voice] (stt) {RealtimeSTT\\GTCRN + Whisper};
+    \node[fast, right=of stt] (mode) {X-Append Mode\\(A / G / C / D)};
+    \node[box, right=of mode] (llm) {Tri-Model LLM\\+ Hybrid RAG};
+    \node[safe, right=of llm] (val) {Parallel \texttt{sclang}\\Validator (\texttt{-i scval})};
+    \node[box, right=of val] (ide) {SC-IDE C++\\Silent Auto-Eval};
+
+    % Bottom row
+    \node[perf, below=0.95cm of mode] (fail) {0s RAG Failsafe\\Instant Triggers};
+    \node[safe, below=0.95cm of llm] (fix) {Live Self-Healing\\(\texttt{fix\_*\_xappend})};
+    \node[box, below=0.95cm of val] (audio) {\texttt{scsynth} Audio\\+ 32-bit Multitrack};
+    \node[perf, below=0.95cm of ide] (mix) {Adaptive Mixer (10 FX)\\\& Step Sequencer};
+
+    % Arrows
+    \draw[arr] (voice) -- (stt);
+    \draw[arr] (stt) -- (mode);
+    \draw[arr] (mode) -- (llm);
+    \draw[arr] (llm) -- (val);
+    \draw[arr] (val) -- node[above, font=\scriptsize] {valid} (ide);
+    \draw[arr] (val.south west) -- node[above, sloped, font=\scriptsize] {traceback} (fix.north east);
+    \draw[arr] (fix.north) -- (llm.south);
+    \draw[arr] (ide) -- (mix);
+    \draw[arr] (mix.west) -- node[above, font=\scriptsize] {$<0.2$ms} node[below, font=\scriptsize] {UDP} (audio.east);
+    \draw[arr] (fail.south) -- ++(0,-0.25) -| (audio.south west);
+    \draw[arr, dashed] (audio.south) -- ++(0,-0.48) -| node[pos=0.25, below, font=\scriptsize] {Post-session RAG ingestion + prompt distillation + EcoLogits telemetry} (llm.south west);
+  \end{tikzpicture}%
+  }
+  \caption{End-to-end architecture of the voice-driven AI-assisted SuperCollider environment, separating asynchronous cloud code generation and parallel validation from sub-millisecond local DSP performance controls.}
+  \label{fig:architecture}
+\end{figure*}
+
+\Cref{fig:architecture} illustrates the end-to-end architecture, which couples a modified C++/Qt SuperCollider IDE with a persistent Python orchestration backend over JSON-RPC standard I/O.
+
+\subsection{Native C++ IDE Integration and Zero-Click Execution}
+Standard SuperCollider workflows require manually highlighting parenthesized regions and pressing \texttt{Ctrl+Enter}, while external file edits trigger blocking reload modals. To support hands-free live coding, we modified \texttt{editors/sc-ide/core/doc\_manager.cpp} so that a \texttt{QFileSystemWatcher} intercepts external updates, silently reloads the active buffer when \texttt{mAutoEvaluateEnabled} is toggled on in the \texttt{Language} menu, and executes a reverse parenthetical scanner (\texttt{autoEvaluateLastRegion}) that isolates the newest top-level \texttt{( ... )} block and emits \texttt{MainWindow::evaluateCode} directly to \texttt{sclang}. A dedicated \texttt{AiAssistWidget} docklet embeds speech dictation controls, per-mode model selectors, a FIFO prompt queue, session state persistence, and live telemetry logs natively inside the IDE.
+
+\subsection{Unified X-Append Modes and Multi-Model Specialization}
+To accommodate diverse musical intentions within a single console, the \textit{X-Append} interface unifies four SuperCollider synthesis paradigms (\Cref{tab:modes}). Spoken Portuguese or English input is first denoised using \textit{GTCRN} (ONNX) \citep{rong2024} to reject stage PA bleed and transcribed locally via \textit{Whisper} (\texttt{large-v3-turbo} on CUDA) \citep{radford2023}.
+
+The performer selects the target mode directly via radio controls (\texttt{Append}, \texttt{Generate}, \texttt{Compose}, or \texttt{Design}) before speaking or triggering a queued prompt. Each mode binds to a specialized frontier LLM—balancing low latency for incremental \texttt{Append} layers against deep architectural reasoning for multitimbral \texttt{Design} instruments and timeline-driven \texttt{Compose} miniatures—paired with mode-specific system prompts, token-optimized composition-state tracking, and a dual-store ChromaDB RAG engine (\texttt{BAAI/bge-small-en-v1.5} embeddings) that boosts curated user performance idioms over raw SuperCollider \texttt{HelpSource} documentation.
+
+\begin{table*}[t]
+  \caption{Unified X-Append generative modes, target SuperCollider architectures, and live model specialization.}
+  \label{tab:modes}
+  \centering
+  \small
+  \begin{tabular}{llll}
+    \toprule
+    Mode & Target SuperCollider Architecture & Musical Role & Observed Latency \\
+    \midrule
+    \texttt{Append}   & Single incremental \texttt{Ndef}/\texttt{Pbindef}, FX slot, \texttt{.xset}, fade-out & Layering, modulation, structural clears & 3.5--15.7~s \\
+    \texttt{Generate} & Multi-layer open-ended \texttt{JITLib} soundscape (2--4 voices) & Continuous ambient textures \& grooves & 10--25~s \\
+    \texttt{Compose}  & Multi-voice \texttt{SynthDef} + \texttt{Pbindef} + \texttt{Tdef(\textbackslash masterScore)} & Fixed-timeline miniature movements & 58.5~s \\
+    \texttt{Design}   & Multitimbral 2-zone MIDI \texttt{SynthDef} + \texttt{MIDIdef} + Qt GUI & Playable live keyboard/sequencer instruments & 32.2--69.0~s \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+\subsection{Parallel Validation, Self-Healing, and First-Order Cybernetics}
+Because SuperCollider lacks a standalone static linter, generated blocks pass through a two-tier safety gate before touching the live audio server:
+\begin{enumerate}
+  \item \textbf{Tier~1 (Structural):} A fast Python parser checks balanced delimiters \texttt{()}, \texttt{[]}, \texttt{\{\}} outside strings and comments and rejects empty wrappers.
+  \item \textbf{Tier~2 (Parallel Headless \texttt{sclang}):} A persistent headless interpreter (\texttt{-i scval}, excluding GUI classpaths) wraps candidate code in a \texttt{try/catch} harness, mirrors accepted environment state (\texttt{\~variables}, \texttt{Ndef}s, \texttt{SynthDef}s), and intercepts parse or runtime failures.
+\end{enumerate}
+
+When validation fails, a cyclical \emph{live self-healing} loop (\texttt{fix\_*\_xappend}) feeds the exact \texttt{sclang} traceback back to the model for bounded repair (up to 3 retries). If the performer requires immediate acoustic continuity—for example, right after clearing a movement—\textbf{zero-latency RAG failsafe triggers} instantiate pre-validated, prompt-ranked beds in 0~s. After the session ends, verified blocks are ingested back into the vector store, and successful live fixes are automatically distilled into system prompt rules, forming a first-order software cybernetic loop.
+
+\subsection{Bridging API Waits: Adaptive Performance Mixer and Step Sequencer}
+To prevent static musical plateaus during 4--69~s LLM round-trips, we built a native Qt \textbf{Adaptive Performance Mixer} (\texttt{ScPerfMixer}) and \textbf{Adaptive Step Sequencer}. The mixer automatically tracks active \texttt{Ndef}s, \texttt{Pbindef}s, and \texttt{Design} master buses, giving each channel strip prompt-indexed labels, stereo Peak/RMS metering, multitrack 32-bit float \texttt{DiskOut} recording, and \textbf{10 per-track insert FX} built purely from vanilla SuperCollider UGens: 5 Core FX (Distortion, Filter, Compressor, Delay, Reverb) and 5 Creative Performance FX (Stutter micro-looper, 1024-pt FFT Spectral Freeze/Smear/Scramble, Pitch/Frequency Shifter + Shimmer, 4-mode Rhythmic Gate/Ring-Mod, and 4-voice Modal Chord Resonator).
+
+All FX controls dispatch directly to \texttt{scsynth} over loopback UDP \texttt{/n\_set} ($<0.2$~ms control latency, zero \texttt{sclang} blocking) with clickless 15~ms \texttt{Linen} crossfades and atomic server-side \texttt{/b\_alloc} completion chains paired with \texttt{/n\_end}-synchronized buffer release to eliminate audio-thread race crashes. Newly generated \texttt{Design} synthesizers automatically bind to both a physical 61-key MIDI controller and the Step Sequencer (supporting live randomization and chord-voicing FX), allowing continuous physical improvisation while subsequent prompts generate asynchronously.
+
+\section{Empirical Analysis of a Live Festival Performance}
+\label{sec:eval}
+
+\subsection{Performance Protocol and Multi-Modal Telemetry}
+To evaluate the system under authentic stage pressure, we analyzed a complete \textbf{19-minute, 22-second} solo public improvisation performed on December~4, 2026 at an electroacoustic improvisation festival (recorded audio span 1,162.14~s from $t_0 = \text{16:49:10.8}$). The live rig comprised a Windows laptop running the custom SC-IDE (44.1~kHz, 32-bit float multitrack \texttt{DiskOut}), a Steinberg UR44C interface, a local CUDA speech pipeline (\texttt{Whisper large-v3-turbo} + \texttt{GTCRN ONNX} concert denoiser in Portuguese), a Novation Launchkey~61 MIDI controller, and three specialized cloud models via OpenRouter: \texttt{openai/gpt-6.1-sol} (\texttt{Append} + append-fix), \texttt{moonshotai/kimi-k3.1-pro} (\texttt{Design} + design-fix), and \texttt{anthropic/claude-opus-5.5} (\texttt{Compose}), with \texttt{openai/gpt-6-luna} handling post-session fix distillation.
+
+Every spoken utterance, LLM request, time-to-first-token (TTFT), reasoning-token count, validation traceback, MIDI/Step Sequencer event, EcoLogits environmental estimate, and exported WAV stem (32 files, 3.51~GB) was logged and programmatically audited post-concert.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig_dec4_timeline.pdf}
+  \caption{Synchronized 19m~22s timeline of the December~4 live festival improvisation. \textbf{Top:} Four dramaturgical movements (M1--M4), 30 spoken Portuguese utterances categorized by linguistic type, and 4 zero-latency RAG failsafe triggers. \textbf{Middle:} Gantt chart of all 29 cloud LLM calls and live self-healing repairs, illustrating parallel overlap of fast \texttt{Append} layers inside long \texttt{Design}/\texttt{Compose} windows. \textbf{Bottom:} Active \texttt{Ndef}/\texttt{Compose} polyphony curve, active \texttt{Design} synthesizer spans (D4, D5, D12, D21, D31), and 11 live Step Sequencer randomizations.}
+  \label{fig:timeline}
+\end{figure*}
+
+\subsection{Dramaturgical Arc and Continuity Dynamics}
+As shown in \Cref{fig:timeline} and \Cref{tab:movements}, the performer shaped the improvisation into \textbf{four distinct movements} totaling \textbf{31 evaluated code blocks} (2,475 lines of generated SuperCollider code: 25 \texttt{Append}, 5 \texttt{Design}, 1 \texttt{Compose}; 27 LLM-generated plus 4 instant RAG failsafes). Across the entire 1,162.14~s recording, the master mix maintained \textbf{96.2\% active audio occupancy} (1,118.56~s active from \texttt{00:13.34} to \texttt{18:51.90}; peak amplitude 0.9500, RMS 0.1451, zero master clipping).
+
+A defining structural pattern emerged at movement boundaries: the performer used the spoken Portuguese cue ``\textit{Obrigado.}'' as a natural-language cadence to fade and clear all active \texttt{Ndef} layers (at \texttt{03:17}, \texttt{08:58}, and \texttt{15:06}), immediately followed within 3--6~seconds by \textbf{0-second RAG failsafe beds} (\texttt{A8/A9}, \texttt{A20}, \texttt{A29}). This handoff eliminated silent gaps between movements while giving the performer immediate sonic ground to improvise over as new spoken prompts entered the cloud queue.
+
+\begin{table*}[t]
+  \caption{Movement-by-movement structural breakdown of the December~4 live performance (31 total blocks).}
+  \label{tab:movements}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lllllll}
+    \toprule
+    Movement & Span (Dur.) & Blocks (A/D/C) & Failsafes & Auto-Fix & Peak Polyphony & Instruments \& Sequencer Role \\
+    \midrule
+    M1 & 00:00--03:20 (200~s) & 7 (5A, 2D) & 0 & 1 (D4) & 3 \texttt{Ndef} + 2 \texttt{Design} & D4 (\texttt{operaDylan}), D5 (\texttt{movimentoSorte}) live keys \\
+    M2 & 03:23--08:58 (335~s) & 12 (10A, 1D, 1C) & 2 (A8, A9) & 1 (A18) & 8 \texttt{Ndef} + 1D + 1C & D12 (\texttt{nucleoAlturas}) + StepSeq (10$\times$ rand, Chord FX) \\
+    M3 & 09:04--15:07 (363~s) & 9 (8A, 1D) & 1 (A20) & 0 & 5 \texttt{Ndef} + 1 \texttt{Design} & D21 (\texttt{percussaoAtonal}) + StepSeq (220~s run, 1$\times$ rand) \\
+    M4 (Coda) & 15:08--19:22 (254~s) & 3 (2A, 1D) & 1 (A29) & 0 & 2 \texttt{Ndef} + 1 \texttt{Design} & D31 (\texttt{orgaoVivo}: Farfisa + Pipe Organ) live coda \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table*}
+
+\subsection{Inference Latency, Reasoning Overhead, and Pipeline Concurrency}
+
+\begin{table*}[t]
+  \caption{Per-command inference latency, time-to-first-token (TTFT), token composition, cost, and estimated environmental footprint across all 29 cloud LLM calls during the December~4 performance.}
+  \label{tab:telemetry}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lrrrrrrrrr}
+    \toprule
+    Command (Model) & $n$ & Mean (Med.) & Range & Med.\ TTFT & In / Out (Reas.) & Cost & Energy & CO\textsubscript{2}eq & Water \\
+    \midrule
+    \texttt{append} (\texttt{gpt-6.1-sol}) & 21 & 11.4~s (12.1~s) & 3.5--15.7~s & 4.94~s & 242k / 13.4k (1.5k) & \$0.682 & 25.0~Wh & 10.2~g & 90.0~mL \\
+    \texttt{fix\_append} (\texttt{gpt-6.1-sol}) & 1 & 13.9~s & --- & 8.49~s & 4.0k / 0.8k (0.2k) & \$0.018 & 0.9~Wh & 0.4~g & 3.4~mL \\
+    \texttt{design} (\texttt{kimi-k3.1-pro}) & 5 & 45.8~s (44.5~s) & 32.2--69.0~s & 18.00~s & 52.5k / 25.6k (6.7k) & \$0.221 & 76.2~Wh* & 38.1~g* & 0.0~mL* \\
+    \texttt{fix\_design} (\texttt{kimi-k3.1-pro}) & 1 & 22.3~s & --- & 2.58~s & 7.4k / 4.1k (0.1k) & \$0.035 & 13.4~Wh* & 6.7~g* & 0.0~mL* \\
+    \texttt{compose} (\texttt{claude-opus-5.5}) & 1 & 58.5~s & --- & 35.39~s & 14.7k / 6.8k (3.3k) & \$0.194 & 29.9~Wh & 11.8~g & 112.2~mL \\
+    \midrule
+    \textbf{Total} & \textbf{29} & \textbf{562.7~s cum.} & \textbf{3.5--69.0~s} & --- & \textbf{320.8k / 50.7k (11.8k)} & \textbf{\$1.151} & \textbf{145.5~Wh} & \textbf{67.2~g} & \textbf{205.6~mL} \\
+    \bottomrule
+  \end{tabular}%
+  }
+  \vspace{2pt}
+  {\footnotesize *EcoLogits v0.11.3 estimates for \texttt{gpt-6.1-sol} and \texttt{claude-opus-5.5}; fallback heuristic for \texttt{kimi-k3.1-pro}.}
+\end{table*}
+
+\Cref{tab:telemetry} disaggregates all 29 LLM calls by command. Three quantitative findings stand out:
+\begin{enumerate}
+  \item \textbf{Reasoning Overhead Dominates Heavy Modes:} While \texttt{Append} calls kept reasoning tokens low (10.9\% of output; median TTFT 4.94~s, aided by 23,836 prompt-cached tokens), \texttt{Design} spent 26.3\% of output tokens on hidden reasoning (median TTFT 18.00~s), and \texttt{Compose} spent \textbf{49.2\%} of output tokens on reasoning (35.39~s TTFT—60.5\% of its 58.5~s latency before emitting a single character of code).
+  \item \textbf{Parallel Overlapping Concurrency Absorbs Latency:} Cumulative inference time reached \textbf{562.73~s} (48.4\% of total concert duration), yet never stalled the performance because asynchronous calls overlapped directly (\Cref{fig:timeline}, middle panel). In Movement~II, \texttt{Append~11} completed inside \texttt{Design~12}'s 44.5~s window, and \textbf{three consecutive \texttt{Append} layers (\texttt{A13}--\texttt{A15})} generated and evaluated live inside \texttt{Compose~16}'s 58.5~s wait. Similarly, \texttt{Append~30} overlapped inside \texttt{Design~31}'s 69.0~s coda synthesis.
+  \item \textbf{Quantifiable Material Footprint:} The entire 19-minute concert cost \textbf{\$1.1509} (\$0.6312 prompt + \$0.5197 completion) and incurred an estimated \textbf{0.1455~kWh}, \textbf{67.24~g~CO\textsubscript{2}eq}, \textbf{0.553~MJ} primary energy, and \textbf{205.6~mL} of water. Notably, the single \texttt{Compose} call accounted for 54.6\% of estimated water consumption and 16.9\% of total financial cost.
+\end{enumerate}
+
+\subsection{Spoken Language Taxonomy, STT Resilience, and Instrument Engagement}
+Analysis of the 30 finalized Portuguese utterances (spanning \texttt{00:00}--\texttt{17:16}; inter-utterance gap mean 35.7~s, median 28.5~s, range 7.3--119.6~s; utterance length mean 9.7 words, median 4.5, range 1--37) reveals a bimodal performative vocabulary:
+\begin{itemize}
+  \item \textbf{Extramusical Anthology Fragments (12--37 words):} Heterogeneous texts—epigenetic DNA methylation clocks, an acrylic painting title, a fermented cashew paste recipe, Stravinsky and Dylan Thomas's unrealized opera, the \textit{I Ching}, Montaigne on cruelty and virtue, Tang poetry, psychoacoustic pitch-processing prose, and literary reflection—used to seed non-idiomatic timbral metaphors.
+  \item \textbf{Concise Musical/Atmospheric Directives (1--5 words):} Direct steering cues (``\textit{Percuss\~ao atonal.}'', ``\textit{Grandes acordes expansivos.}'', ``\textit{Chuva forte.}'', ``\textit{Trov\~oes pr\'oximos e violentos.}'', ``\textit{Tudo mais r\'apido.}'', ``\textit{Org\~ao.}'') concentrated in Movement~III's storm arc and the Movement~IV coda.
+  \item \textbf{Conversational Cadences:} ``\textit{Obrigado.}'' ($\times 4$) for movement clears and the casual greeting ``\textit{E a\'i.}'' ($\times 3$), which once seeded \texttt{Compose~16}'s 33-second D-centered call-and-response miniature.
+\end{itemize}
+
+Live concert transcripts also exposed \textbf{real-world STT mistranscriptions}—such as ``\textit{percuss\~ao latonal}'' (from \textit{atonal}) and ``\textit{o Acha Acr\'ilico}'' (from \textit{guache})—which the LLMs semantically recovered into valid atonal percussion and bright morning acrylic textures without requiring performer repetition.
+
+Physically, all five generated \texttt{Design} synthesizers (10,240--13,750 characters each) bound automatically to the Launchkey~61 (2 keyboard zones, 10 CC targets). The Adaptive Step Sequencer emitted \textbf{5,584 MIDI notes} and \textbf{2,040 CC messages} across two extended live sequences: 171.7~s on \texttt{D12} (\texttt{nucleoAlturasMasterFx}, 10 live randomizations and Chord FX activation at \texttt{07:18}) and 220~s on \texttt{D21} (\texttt{percussaoAtonalMasterFx}, during the longest 119.6~s gap between spoken prompts in Movement~III).
+
+\subsection{Live Self-Healing, Post-Session Learning, and Forensic Failure Analysis}
+Two runtime errors occurred live and achieved \textbf{100\% automated recovery}: (1) an invalid \texttt{asView} Qt layout call during \texttt{Design~4} (\texttt{operaDylanMasterFx}), caught by the validator and repaired in 22.3~s (\$0.0351); and (2) an invalid \texttt{at} dictionary lookup during \texttt{Append~18} (``\textit{Todas as camadas em nuvem.}''), repaired in 13.9~s (\$0.0184). Neither interrupted playback. At session shutdown, 23 verified blocks were ingested into the RAG vector store (40 new chunks), and both verified fixes were distilled by \texttt{gpt-6-luna} into six system prompt templates.
+
+However, programmatic auditing of the 32 exported multitrack WAV files (17 active, 10 all-silent, 5 header-only 44~B) exposed \textbf{three compounding offline-export failures} that left the live master mix intact but degraded stem archiving:
+\begin{enumerate}
+  \item \textbf{Dead-Group Reconcile Thrashing:} When \texttt{D12}'s master synth freed at $t = 543.78$~s, \texttt{ScPerfMixer.detectActiveDesigns} fell through to a stale server \texttt{Group} reference and blindly registered it as playing. Its 0.25~s polling loop spawned \textbf{1,233 ghost \texttt{DiskOut} takes}; padding each with $\sim$195~MB of leading silence at export exhausted disk space after take~98 (14.2~GB), truncating Movement~III--IV stems to 44-byte headers before a partial-export bug deleted the raw buffer.
+  \item \textbf{Standalone \texttt{Pbindef} Routing Shadowing:} All three \texttt{Compose~16} sub-patterns exported as 100\% digital silence on individual stems because \texttt{pdef.set(\textbackslash out, ...)} mutated fallback defaults that were shadowed by explicit \texttt{\textbackslash out} keys inside \texttt{PbindProxy}.
+  \item \textbf{Init-Window Ghost Takes:} Six 1--60~ms silent duplicate takes occurred when \texttt{reconcile} fired during the 1--5~ms UDP round-trip before \texttt{/n\_go} arrived.
+\end{enumerate}
+All three bugs have since been isolated and patched, highlighting that deterministic node-lifecycle telemetry is as critical to live-coded AI systems as LLM syntax accuracy.
+
+\section{Discussion: Four Limits of Text-to-Code Immersion}
+\label{sec:discussion}
+
+Achieving stage-ready reliability in a text-to-code LLM live-coding system clarifies four deeper structural boundaries that cannot be solved by faster prompt engineering alone (\Cref{tab:limits}).
+
+\begin{table*}[t]
+  \caption{Four structural boundaries diagnosed from the December~4 performance and corresponding next-horizon remedies.}
+  \label{tab:limits}
+  \centering
+  \small
+  \begin{tabular}{p{2.9cm}p{4.3cm}p{4.3cm}p{4.1cm}}
+    \toprule
+    Structural Boundary & Empirical Symptom & Root Cause & Next-Horizon Trajectory \\
+    \midrule
+    1. Sonic Complexity Ceiling & Generated patches converge on safe oscillators, filters, and standard delays. & \textit{Audio-blindness} and validation pressure favor low-risk UGen idioms over fragile chaos/spectral graphs. & Pre-compiled neural/corpus engines (\texttt{NN.ar}/RAVE, \texttt{FluCoMa}) orchestrated via LLM tool-calling. \\
+    2. The Latency Chasm & \texttt{Append} $\sim$11.4~s; \texttt{Design} $\sim$45.8~s; \texttt{Compose} 58.5~s. & Cloud token-generation and reasoning physics operate on architectural form, not 10--200~ms gesture. & Multi-timescale nesting: local DSP (1--15~ms), local small LLM/OSC (20--250~ms), cloud form (10--60~s). \\
+    3. Flattened Performer Channel & Voice reduced to plain text; instruments have no listening loop into AI. & Cascaded STT bottleneck discards pitch, breath, prosody, singing, and extended techniques. & Parallel audio-native channels: \texttt{FluCoMa} vocal/instrument descriptors + full-duplex audio models. \\
+    4. Software-Only Cybernetics & Auto-fix and RAG distillation adapt only to syntax/runtime errors. & Feedback loop closes around code validity rather than live room acoustics and musical tension. & Second-order acoustic cybernetics with live rolling corpus memory and room-coupled adaptation. \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+First, the \textbf{Sonic Complexity Ceiling} arises because text-only LLMs cannot \emph{hear} their own synthesis graphs; under strict validation pressure, models regress toward statistically safe subtractive templates rather than fragile stochastic, spectral, or feedback topologies. Decoupling semantic orchestration from low-level DSP—allowing LLMs to route and modulate pre-compiled neural audio synthesis UGens (\textit{RAVE} \citep{caillon2021}) and real-time corpus engines (\textit{FluCoMa} \citep{tremblay2021}), echoing recent tool-calling approaches \citep{doh2026}—offers a direct escape from this plateau.
+
+Second, the \textbf{Latency Chasm} is physical rather than merely engineering debt: our December~4 telemetry shows that reasoning-heavy modes spend 18--35~s in TTFT alone. Rather than forcing frontier cloud models into millisecond reflexes, future interactive architectures should nest intelligence across timescales: 1--15~ms audio-rate DSP and neural codecs locally in \texttt{scsynth}, 20--250~ms gestural shifts via local quantized models emitting direct OSC, and 10--60~s structural re-patching via cloud LLMs.
+
+Third, the \textbf{Flattened Performer Channel} shows how cascaded speech-to-text strips away singing, breath, micro-timing, and plugged-in instrumental timbre. Splitting live microphone input into parallel semantic (STT) and continuous acoustic-feature (\texttt{FluCoMa}) paths preserves human vocal expressivity alongside linguistic agency.
+
+Fourth, \textbf{Software-Only Cybernetics} highlights that while our validation and prompt-distillation loops achieve first-order software self-regulation, true ecosystemic co-improvisation \citep{discipio2003,gioti2020} requires closing the feedback loop around the live acoustic field itself.
+
+Taken together, these four limits reframe \textit{immersion} in AI music: rather than pursuing an illusion of seamless, instantaneous automation, exposing latency seams, self-healing mechanics, and environmental metrics transforms technological limits into legible artistic material.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We presented a voice-driven, LLM-assisted live-coding environment embedded natively into the SuperCollider IDE, uniting silent hot-reloading, multi-model X-Append specialization, parallel \texttt{sclang} validation with live self-healing, zero-latency RAG failsafes, and a ten-effect Adaptive Performance Mixer. Complete multi-modal analysis of a 19-minute, 22-second public festival improvisation demonstrates that cloud LLMs can sustain 96.2\% active audio occupancy and 100\% automated error recovery at low financial cost (\$1.15) and quantifiable ecological impact (67.24~g~CO\textsubscript{2}eq), largely by overlapping asynchronous inference with live failsafes, sequencer improvisation, and sub-millisecond mixer FX. Simultaneously, our empirical and forensic audit identifies four structural boundaries of text-to-code immersion—pointing toward hybrid, multi-timescale, audio-native architectures for the next generation of co-creative musical systems.
+
+\section*{Author Declarations}
+
+\textbf{Ethics and Environmental Impact:} No external human subjects were recruited for this study; the live case study reflects solo artistic practice by the system developer. All third-party LLM API requests were configured with zero-data-retention (ZDR) routing where supported. Environmental impact metrics (energy, CO\textsubscript{2}eq, and water) were logged per inference call using EcoLogits v0.11.3 and heuristic fallbacks to promote transparent ecological accounting in creative AI performance.
+
+\textbf{AI Use Disclosure:} Cloud LLMs (accessed via OpenRouter) and local neural audio models (Whisper and GTCRN) constitute core components of the evaluated software architecture. Generative AI tools were also used during software engineering assistance and for language polishing and LaTeX formatting of this manuscript; the author(s) developed and take full responsibility for all research questions, architectural design, empirical telemetry, and conclusions.
+
+\textbf{Conflicts of Interest:} The author(s) declare no conflicts of interest.
+
+% Note: Acknowledgments are omitted for double-blind review per AIMC 2027 instructions.
+
+\renewcommand*{\bibfont}{\small}
+\printbibliography
+
+\end{document}

@@ -1,0 +1,903 @@
+% $ biblatex auxiliary file $
+% $ biblatex bbl format version 3.3 $
+% Do not modify the above lines!
+%
+% This is an auxiliary file used by the 'biblatex' package.
+% This file may safely be deleted. It will be recreated by
+% biber as required.
+%
+\begingroup
+\makeatletter
+\@ifundefined{ver@biblatex.sty}
+  {\@latex@error
+     {Missing 'biblatex' package}
+     {The bibliography requires the 'biblatex' package.}
+      \aftergroup\endinput}
+  {}
+\endgroup
+
+
+\refsection{0}
+  \datalist[entry]{apa/apasortcite//global/global/global}
+    \entry{blackwell2022}{book}{}{}
+      \name{author}{5}{}{%
+        {{un=0,uniquepart=base,hash=5cb3a6bc0a40d67b647076287598307d}{%
+           family={Blackwell},
+           familyi={B\bibinitperiod},
+           given={Alan\bibnamedelima F.},
+           giveni={A\bibinitperiod\bibinitdelim F\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=8b4912aa9f5aa69cb18b59247b37881b}{%
+           family={Cocker},
+           familyi={C\bibinitperiod},
+           given={Emma},
+           giveni={E\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=897731628bc7fae74f49da4e87373997}{%
+           family={Cox},
+           familyi={C\bibinitperiod},
+           given={Geoff},
+           giveni={G\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=81cfd3b063dfb0f95eecd64f77942012}{%
+           family={McLean},
+           familyi={M\bibinitperiod},
+           given={Alex},
+           giveni={A\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=c5c6733249a9b803cadbbfb12474fbbc}{%
+           family={Magnusson},
+           familyi={M\bibinitperiod},
+           given={Thor},
+           giveni={T\bibinitperiod},
+           givenun=0}}%
+      }
+      \list{publisher}{1}{%
+        {The MIT Press}%
+      }
+      \strng{namehash}{64ce390e6f1c386b2453454b8d587b7f}
+      \strng{fullhash}{19b532e33f7f0dfa0583a9bbece78b2b}
+      \strng{fullhashraw}{19b532e33f7f0dfa0583a9bbece78b2b}
+      \strng{bibnamehash}{19b532e33f7f0dfa0583a9bbece78b2b}
+      \strng{authorbibnamehash}{19b532e33f7f0dfa0583a9bbece78b2b}
+      \strng{authornamehash}{64ce390e6f1c386b2453454b8d587b7f}
+      \strng{authorfullhash}{19b532e33f7f0dfa0583a9bbece78b2b}
+      \strng{authorfullhashraw}{19b532e33f7f0dfa0583a9bbece78b2b}
+      \field{sortinit}{B}
+      \field{sortinithash}{d7095fff47cda75ca2589920aae98399}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{title}{Live Coding: A User's Manual}
+      \field{year}{2022}
+      \verb{doi}
+      \verb 10.7551/mitpress/13770.001.0001
+      \endverb
+    \endentry
+    \entry{collins2003}{article}{}{}
+      \name{author}{4}{}{%
+        {{un=0,uniquepart=base,hash=d29dc6d849d966711eaee04085f6dc6f}{%
+           family={Collins},
+           familyi={C\bibinitperiod},
+           given={Nick},
+           giveni={N\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=81cfd3b063dfb0f95eecd64f77942012}{%
+           family={McLean},
+           familyi={M\bibinitperiod},
+           given={Alex},
+           giveni={A\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=e0d731bf92324afe22802761f343eaed}{%
+           family={Rohrhuber},
+           familyi={R\bibinitperiod},
+           given={Julian},
+           giveni={J\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=02f9c0951db827303a37f98924d04738}{%
+           family={Ward},
+           familyi={W\bibinitperiod},
+           given={Adrian},
+           giveni={A\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{60552ccef71920044c798b3758efbf79}
+      \strng{fullhash}{d128eec5c27594a5229bec626109cbb0}
+      \strng{fullhashraw}{d128eec5c27594a5229bec626109cbb0}
+      \strng{bibnamehash}{d128eec5c27594a5229bec626109cbb0}
+      \strng{authorbibnamehash}{d128eec5c27594a5229bec626109cbb0}
+      \strng{authornamehash}{60552ccef71920044c798b3758efbf79}
+      \strng{authorfullhash}{d128eec5c27594a5229bec626109cbb0}
+      \strng{authorfullhashraw}{d128eec5c27594a5229bec626109cbb0}
+      \field{sortinit}{C}
+      \field{sortinithash}{4d103a86280481745c9c897c925753c0}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Organised Sound}
+      \field{number}{3}
+      \field{title}{Live coding in laptop performance}
+      \field{volume}{8}
+      \field{year}{2003}
+      \field{pages}{321\bibrangedash 330}
+      \range{pages}{10}
+      \verb{doi}
+      \verb 10.1017/s135577180300030x
+      \endverb
+    \endentry
+    \entry{discipio2003}{article}{}{}
+      \name{author}{1}{}{%
+        {{un=0,uniquepart=base,hash=d330309df5da086019baa54c53822e35}{%
+           family={Di\bibnamedelima Scipio},
+           familyi={D\bibinitperiod\bibinitdelim S\bibinitperiod},
+           given={Agostino},
+           giveni={A\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{d330309df5da086019baa54c53822e35}
+      \strng{fullhash}{d330309df5da086019baa54c53822e35}
+      \strng{fullhashraw}{d330309df5da086019baa54c53822e35}
+      \strng{bibnamehash}{d330309df5da086019baa54c53822e35}
+      \strng{authorbibnamehash}{d330309df5da086019baa54c53822e35}
+      \strng{authornamehash}{d330309df5da086019baa54c53822e35}
+      \strng{authorfullhash}{d330309df5da086019baa54c53822e35}
+      \strng{authorfullhashraw}{d330309df5da086019baa54c53822e35}
+      \field{sortinit}{D}
+      \field{sortinithash}{6f385f66841fb5e82009dc833c761848}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Organised Sound}
+      \field{number}{3}
+      \field{title}{`Sound is the interface': From interactive to ecosystemic signal processing}
+      \field{volume}{8}
+      \field{year}{2003}
+      \field{pages}{269\bibrangedash 277}
+      \range{pages}{9}
+      \verb{doi}
+      \verb 10.1017/s1355771803000244
+      \endverb
+    \endentry
+    \entry{fernandez2025}{article}{}{}
+      \name{author}{6}{}{%
+        {{un=0,uniquepart=base,hash=bc0b83167f5eaf13b1045fb460db9cc4}{%
+           family={Fernandez},
+           familyi={F\bibinitperiod},
+           given={Jared},
+           giveni={J\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=902c99559fd261e5ddc107476991273a}{%
+           family={Na},
+           familyi={N\bibinitperiod},
+           given={Clara},
+           giveni={C\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=73b37aa3b79e75b0e6dce8d3e1c0bb8a}{%
+           family={Tiwari},
+           familyi={T\bibinitperiod},
+           given={Vashisth},
+           giveni={V\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=4cc4ca13eda1b8380f1589532b8e33ae}{%
+           family={Bisk},
+           familyi={B\bibinitperiod},
+           given={Yonatan},
+           giveni={Y\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=99e76cfbcf273c6493ef4ebf46d4a452}{%
+           family={Luccioni},
+           familyi={L\bibinitperiod},
+           given={Alexandra\bibnamedelima Sasha},
+           giveni={A\bibinitperiod\bibinitdelim S\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=d3bf550429e9ba5e3e93b995e9b40d85}{%
+           family={Strubell},
+           familyi={S\bibinitperiod},
+           given={Emma},
+           giveni={E\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{075cb2ca98cc8dbcf4442b6c633439fb}
+      \strng{fullhash}{17ec09577be8bc74325e48a4479415c5}
+      \strng{fullhashraw}{17ec09577be8bc74325e48a4479415c5}
+      \strng{bibnamehash}{17ec09577be8bc74325e48a4479415c5}
+      \strng{authorbibnamehash}{17ec09577be8bc74325e48a4479415c5}
+      \strng{authornamehash}{075cb2ca98cc8dbcf4442b6c633439fb}
+      \strng{authorfullhash}{17ec09577be8bc74325e48a4479415c5}
+      \strng{authorfullhashraw}{17ec09577be8bc74325e48a4479415c5}
+      \field{sortinit}{F}
+      \field{sortinithash}{2638baaa20439f1b5a8f80c6c08a13b4}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Proceedings of the 63rd Annual Meeting of the {Association for Computational Linguistics}}
+      \field{title}{Energy Considerations of Large Language Model Inference and Efficiency Optimizations}
+      \field{year}{2025}
+      \field{pages}{32556\bibrangedash 32569}
+      \range{pages}{14}
+      \verb{doi}
+      \verb 10.18653/v1/2025.acl-long.1563
+      \endverb
+    \endentry
+    \entry{gioti2020}{article}{}{}
+      \name{author}{1}{}{%
+        {{un=0,uniquepart=base,hash=7d797f9fbff8b5383779564b04004c23}{%
+           family={Gioti},
+           familyi={G\bibinitperiod},
+           given={Artemi-Maria},
+           giveni={A\bibinithyphendelim M\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{7d797f9fbff8b5383779564b04004c23}
+      \strng{fullhash}{7d797f9fbff8b5383779564b04004c23}
+      \strng{fullhashraw}{7d797f9fbff8b5383779564b04004c23}
+      \strng{bibnamehash}{7d797f9fbff8b5383779564b04004c23}
+      \strng{authorbibnamehash}{7d797f9fbff8b5383779564b04004c23}
+      \strng{authornamehash}{7d797f9fbff8b5383779564b04004c23}
+      \strng{authorfullhash}{7d797f9fbff8b5383779564b04004c23}
+      \strng{authorfullhashraw}{7d797f9fbff8b5383779564b04004c23}
+      \field{sortinit}{G}
+      \field{sortinithash}{32d67eca0634bf53703493fb1090a2e8}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Organised Sound}
+      \field{number}{1}
+      \field{title}{From Artificial to Extended Intelligence in Music Composition}
+      \field{volume}{25}
+      \field{year}{2020}
+      \field{pages}{25\bibrangedash 32}
+      \range{pages}{8}
+      \verb{doi}
+      \verb 10.1017/s1355771819000438
+      \endverb
+    \endentry
+    \entry{lewis2000}{article}{}{}
+      \name{author}{1}{}{%
+        {{un=0,uniquepart=base,hash=7dfade2c6a29ef104c6d42a9b2f059d7}{%
+           family={Lewis},
+           familyi={L\bibinitperiod},
+           given={George\bibnamedelima E.},
+           giveni={G\bibinitperiod\bibinitdelim E\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \strng{fullhash}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \strng{fullhashraw}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \strng{bibnamehash}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \strng{authorbibnamehash}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \strng{authornamehash}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \strng{authorfullhash}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \strng{authorfullhashraw}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \field{sortinit}{L}
+      \field{sortinithash}{7c47d417cecb1f4bd38d1825c427a61a}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Leonardo Music Journal}
+      \field{title}{Too Many Notes: Computers, Complexity and Culture in {Voyager}}
+      \field{volume}{10}
+      \field{year}{2000}
+      \field{pages}{33\bibrangedash 39}
+      \range{pages}{7}
+      \verb{doi}
+      \verb 10.1162/096112100570585
+      \endverb
+    \endentry
+    \entry{mccartney2002}{article}{}{}
+      \name{author}{1}{}{%
+        {{un=0,uniquepart=base,hash=ae00e133d5c4b554bec39f33e2f35fb4}{%
+           family={McCartney},
+           familyi={M\bibinitperiod},
+           given={James},
+           giveni={J\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \strng{fullhash}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \strng{fullhashraw}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \strng{bibnamehash}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \strng{authorbibnamehash}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \strng{authornamehash}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \strng{authorfullhash}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \strng{authorfullhashraw}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \field{sortinit}{M}
+      \field{sortinithash}{4625c616857f13d17ce56f7d4f97d451}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Computer Music Journal}
+      \field{number}{4}
+      \field{title}{Rethinking the Computer Music Language: {SuperCollider}}
+      \field{volume}{26}
+      \field{year}{2002}
+      \field{pages}{61\bibrangedash 68}
+      \range{pages}{8}
+      \verb{doi}
+      \verb 10.1162/014892602320991383
+      \endverb
+    \endentry
+    \entry{radford2023}{article}{}{}
+      \name{author}{6}{}{%
+        {{un=0,uniquepart=base,hash=a812c46caad94fc8701be37871f303ba}{%
+           family={Radford},
+           familyi={R\bibinitperiod},
+           given={Alec},
+           giveni={A\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=37a96525bc70870f8509160f7eccf4b7}{%
+           family={Kim},
+           familyi={K\bibinitperiod},
+           given={Jong\bibnamedelima Wook},
+           giveni={J\bibinitperiod\bibinitdelim W\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=1eed631dd35845a607a45dd35d948203}{%
+           family={Xu},
+           familyi={X\bibinitperiod},
+           given={Tao},
+           giveni={T\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=7ae2a0efeaf9c031f9b420bcb1c19e54}{%
+           family={Brockman},
+           familyi={B\bibinitperiod},
+           given={Greg},
+           giveni={G\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=6d3e5097d8af9c8bdf8388f00d5179ac}{%
+           family={McLeavey},
+           familyi={M\bibinitperiod},
+           given={Christine},
+           giveni={C\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=8d569d1d5b8b5a7836017a98b430f959}{%
+           family={Sutskever},
+           familyi={S\bibinitperiod},
+           given={Ilya},
+           giveni={I\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{ca3baa5a22057195db1c71be39b4c922}
+      \strng{fullhash}{e202abc1ca19ec84987f68e0aec49fa3}
+      \strng{fullhashraw}{e202abc1ca19ec84987f68e0aec49fa3}
+      \strng{bibnamehash}{e202abc1ca19ec84987f68e0aec49fa3}
+      \strng{authorbibnamehash}{e202abc1ca19ec84987f68e0aec49fa3}
+      \strng{authornamehash}{ca3baa5a22057195db1c71be39b4c922}
+      \strng{authorfullhash}{e202abc1ca19ec84987f68e0aec49fa3}
+      \strng{authorfullhashraw}{e202abc1ca19ec84987f68e0aec49fa3}
+      \field{sortinit}{R}
+      \field{sortinithash}{5e1c39a9d46ffb6bebd8f801023a9486}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Proceedings of the 40th {International Conference on Machine Learning}}
+      \field{title}{Robust Speech Recognition via Large-Scale Weak Supervision}
+      \field{year}{2023}
+      \field{pages}{28492\bibrangedash 28518}
+      \range{pages}{27}
+      \verb{doi}
+      \verb 10.48550/arxiv.2212.04356
+      \endverb
+    \endentry
+    \entry{rong2024}{article}{}{}
+      \name{author}{6}{}{%
+        {{un=0,uniquepart=base,hash=7f13fa26a4d49cb67828566baaa2b4cb}{%
+           family={Rong},
+           familyi={R\bibinitperiod},
+           given={Xiaobin},
+           giveni={X\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=1b304d22418fdd1ff2771172343633be}{%
+           family={Sun},
+           familyi={S\bibinitperiod},
+           given={Tianchi},
+           giveni={T\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=1e623f79370754172ef56c2cf87e1cf5}{%
+           family={Zhang},
+           familyi={Z\bibinitperiod},
+           given={Xu},
+           giveni={X\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=b9ef6a77ca7d93655477a91ea142b5f2}{%
+           family={Hu},
+           familyi={H\bibinitperiod},
+           given={Yuxiang},
+           giveni={Y\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=eb278e2f65f6106423bc0b5da2103da6}{%
+           family={Zhu},
+           familyi={Z\bibinitperiod},
+           given={Changbao},
+           giveni={C\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=7d250e2758ee3c310fa56701e5da2ea0}{%
+           family={Lu},
+           familyi={L\bibinitperiod},
+           given={Jing\bibnamedelima Zhou},
+           giveni={J\bibinitperiod\bibinitdelim Z\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{7fb6c7d8514fadbf38bd65af5d651407}
+      \strng{fullhash}{51c57e3e1c81643cc4c5341d01e9fdc4}
+      \strng{fullhashraw}{51c57e3e1c81643cc4c5341d01e9fdc4}
+      \strng{bibnamehash}{51c57e3e1c81643cc4c5341d01e9fdc4}
+      \strng{authorbibnamehash}{51c57e3e1c81643cc4c5341d01e9fdc4}
+      \strng{authornamehash}{7fb6c7d8514fadbf38bd65af5d651407}
+      \strng{authorfullhash}{51c57e3e1c81643cc4c5341d01e9fdc4}
+      \strng{authorfullhashraw}{51c57e3e1c81643cc4c5341d01e9fdc4}
+      \field{sortinit}{R}
+      \field{sortinithash}{5e1c39a9d46ffb6bebd8f801023a9486}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{{IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)}}
+      \field{title}{{GTCRN}: A Speech Enhancement Model Requiring Ultralow Computational Resources}
+      \field{year}{2024}
+      \field{pages}{971\bibrangedash 975}
+      \range{pages}{5}
+      \verb{doi}
+      \verb 10.1109/icassp48485.2024.10448310
+      \endverb
+    \endentry
+  \enddatalist
+  \datalist[entry]{apa/global//global/global/global}
+    \entry{blackwell2022}{book}{}{}
+      \name{author}{5}{}{%
+        {{un=0,uniquepart=base,hash=5cb3a6bc0a40d67b647076287598307d}{%
+           family={Blackwell},
+           familyi={B\bibinitperiod},
+           given={Alan\bibnamedelima F.},
+           giveni={A\bibinitperiod\bibinitdelim F\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=8b4912aa9f5aa69cb18b59247b37881b}{%
+           family={Cocker},
+           familyi={C\bibinitperiod},
+           given={Emma},
+           giveni={E\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=897731628bc7fae74f49da4e87373997}{%
+           family={Cox},
+           familyi={C\bibinitperiod},
+           given={Geoff},
+           giveni={G\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=81cfd3b063dfb0f95eecd64f77942012}{%
+           family={McLean},
+           familyi={M\bibinitperiod},
+           given={Alex},
+           giveni={A\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=c5c6733249a9b803cadbbfb12474fbbc}{%
+           family={Magnusson},
+           familyi={M\bibinitperiod},
+           given={Thor},
+           giveni={T\bibinitperiod},
+           givenun=0}}%
+      }
+      \list{publisher}{1}{%
+        {The MIT Press}%
+      }
+      \strng{namehash}{64ce390e6f1c386b2453454b8d587b7f}
+      \strng{fullhash}{19b532e33f7f0dfa0583a9bbece78b2b}
+      \strng{fullhashraw}{19b532e33f7f0dfa0583a9bbece78b2b}
+      \strng{bibnamehash}{19b532e33f7f0dfa0583a9bbece78b2b}
+      \strng{authorbibnamehash}{19b532e33f7f0dfa0583a9bbece78b2b}
+      \strng{authornamehash}{64ce390e6f1c386b2453454b8d587b7f}
+      \strng{authorfullhash}{19b532e33f7f0dfa0583a9bbece78b2b}
+      \strng{authorfullhashraw}{19b532e33f7f0dfa0583a9bbece78b2b}
+      \field{sortinit}{B}
+      \field{sortinithash}{d7095fff47cda75ca2589920aae98399}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{title}{Live Coding: A User's Manual}
+      \field{year}{2022}
+      \verb{doi}
+      \verb 10.7551/mitpress/13770.001.0001
+      \endverb
+    \endentry
+    \entry{collins2003}{article}{}{}
+      \name{author}{4}{}{%
+        {{un=0,uniquepart=base,hash=d29dc6d849d966711eaee04085f6dc6f}{%
+           family={Collins},
+           familyi={C\bibinitperiod},
+           given={Nick},
+           giveni={N\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=81cfd3b063dfb0f95eecd64f77942012}{%
+           family={McLean},
+           familyi={M\bibinitperiod},
+           given={Alex},
+           giveni={A\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=e0d731bf92324afe22802761f343eaed}{%
+           family={Rohrhuber},
+           familyi={R\bibinitperiod},
+           given={Julian},
+           giveni={J\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=02f9c0951db827303a37f98924d04738}{%
+           family={Ward},
+           familyi={W\bibinitperiod},
+           given={Adrian},
+           giveni={A\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{60552ccef71920044c798b3758efbf79}
+      \strng{fullhash}{d128eec5c27594a5229bec626109cbb0}
+      \strng{fullhashraw}{d128eec5c27594a5229bec626109cbb0}
+      \strng{bibnamehash}{d128eec5c27594a5229bec626109cbb0}
+      \strng{authorbibnamehash}{d128eec5c27594a5229bec626109cbb0}
+      \strng{authornamehash}{60552ccef71920044c798b3758efbf79}
+      \strng{authorfullhash}{d128eec5c27594a5229bec626109cbb0}
+      \strng{authorfullhashraw}{d128eec5c27594a5229bec626109cbb0}
+      \field{sortinit}{C}
+      \field{sortinithash}{4d103a86280481745c9c897c925753c0}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Organised Sound}
+      \field{number}{3}
+      \field{title}{Live coding in laptop performance}
+      \field{volume}{8}
+      \field{year}{2003}
+      \field{pages}{321\bibrangedash 330}
+      \range{pages}{10}
+      \verb{doi}
+      \verb 10.1017/s135577180300030x
+      \endverb
+    \endentry
+    \entry{discipio2003}{article}{}{}
+      \name{author}{1}{}{%
+        {{un=0,uniquepart=base,hash=d330309df5da086019baa54c53822e35}{%
+           family={Di\bibnamedelima Scipio},
+           familyi={D\bibinitperiod\bibinitdelim S\bibinitperiod},
+           given={Agostino},
+           giveni={A\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{d330309df5da086019baa54c53822e35}
+      \strng{fullhash}{d330309df5da086019baa54c53822e35}
+      \strng{fullhashraw}{d330309df5da086019baa54c53822e35}
+      \strng{bibnamehash}{d330309df5da086019baa54c53822e35}
+      \strng{authorbibnamehash}{d330309df5da086019baa54c53822e35}
+      \strng{authornamehash}{d330309df5da086019baa54c53822e35}
+      \strng{authorfullhash}{d330309df5da086019baa54c53822e35}
+      \strng{authorfullhashraw}{d330309df5da086019baa54c53822e35}
+      \field{sortinit}{D}
+      \field{sortinithash}{6f385f66841fb5e82009dc833c761848}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Organised Sound}
+      \field{number}{3}
+      \field{title}{`Sound is the interface': From interactive to ecosystemic signal processing}
+      \field{volume}{8}
+      \field{year}{2003}
+      \field{pages}{269\bibrangedash 277}
+      \range{pages}{9}
+      \verb{doi}
+      \verb 10.1017/s1355771803000244
+      \endverb
+    \endentry
+    \entry{fernandez2025}{article}{}{}
+      \name{author}{6}{}{%
+        {{un=0,uniquepart=base,hash=bc0b83167f5eaf13b1045fb460db9cc4}{%
+           family={Fernandez},
+           familyi={F\bibinitperiod},
+           given={Jared},
+           giveni={J\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=902c99559fd261e5ddc107476991273a}{%
+           family={Na},
+           familyi={N\bibinitperiod},
+           given={Clara},
+           giveni={C\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=73b37aa3b79e75b0e6dce8d3e1c0bb8a}{%
+           family={Tiwari},
+           familyi={T\bibinitperiod},
+           given={Vashisth},
+           giveni={V\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=4cc4ca13eda1b8380f1589532b8e33ae}{%
+           family={Bisk},
+           familyi={B\bibinitperiod},
+           given={Yonatan},
+           giveni={Y\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=99e76cfbcf273c6493ef4ebf46d4a452}{%
+           family={Luccioni},
+           familyi={L\bibinitperiod},
+           given={Alexandra\bibnamedelima Sasha},
+           giveni={A\bibinitperiod\bibinitdelim S\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=d3bf550429e9ba5e3e93b995e9b40d85}{%
+           family={Strubell},
+           familyi={S\bibinitperiod},
+           given={Emma},
+           giveni={E\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{075cb2ca98cc8dbcf4442b6c633439fb}
+      \strng{fullhash}{17ec09577be8bc74325e48a4479415c5}
+      \strng{fullhashraw}{17ec09577be8bc74325e48a4479415c5}
+      \strng{bibnamehash}{17ec09577be8bc74325e48a4479415c5}
+      \strng{authorbibnamehash}{17ec09577be8bc74325e48a4479415c5}
+      \strng{authornamehash}{075cb2ca98cc8dbcf4442b6c633439fb}
+      \strng{authorfullhash}{17ec09577be8bc74325e48a4479415c5}
+      \strng{authorfullhashraw}{17ec09577be8bc74325e48a4479415c5}
+      \field{sortinit}{F}
+      \field{sortinithash}{2638baaa20439f1b5a8f80c6c08a13b4}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Proceedings of the 63rd Annual Meeting of the {Association for Computational Linguistics}}
+      \field{title}{Energy Considerations of Large Language Model Inference and Efficiency Optimizations}
+      \field{year}{2025}
+      \field{pages}{32556\bibrangedash 32569}
+      \range{pages}{14}
+      \verb{doi}
+      \verb 10.18653/v1/2025.acl-long.1563
+      \endverb
+    \endentry
+    \entry{gioti2020}{article}{}{}
+      \name{author}{1}{}{%
+        {{un=0,uniquepart=base,hash=7d797f9fbff8b5383779564b04004c23}{%
+           family={Gioti},
+           familyi={G\bibinitperiod},
+           given={Artemi-Maria},
+           giveni={A\bibinithyphendelim M\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{7d797f9fbff8b5383779564b04004c23}
+      \strng{fullhash}{7d797f9fbff8b5383779564b04004c23}
+      \strng{fullhashraw}{7d797f9fbff8b5383779564b04004c23}
+      \strng{bibnamehash}{7d797f9fbff8b5383779564b04004c23}
+      \strng{authorbibnamehash}{7d797f9fbff8b5383779564b04004c23}
+      \strng{authornamehash}{7d797f9fbff8b5383779564b04004c23}
+      \strng{authorfullhash}{7d797f9fbff8b5383779564b04004c23}
+      \strng{authorfullhashraw}{7d797f9fbff8b5383779564b04004c23}
+      \field{sortinit}{G}
+      \field{sortinithash}{32d67eca0634bf53703493fb1090a2e8}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Organised Sound}
+      \field{number}{1}
+      \field{title}{From Artificial to Extended Intelligence in Music Composition}
+      \field{volume}{25}
+      \field{year}{2020}
+      \field{pages}{25\bibrangedash 32}
+      \range{pages}{8}
+      \verb{doi}
+      \verb 10.1017/s1355771819000438
+      \endverb
+    \endentry
+    \entry{lewis2000}{article}{}{}
+      \name{author}{1}{}{%
+        {{un=0,uniquepart=base,hash=7dfade2c6a29ef104c6d42a9b2f059d7}{%
+           family={Lewis},
+           familyi={L\bibinitperiod},
+           given={George\bibnamedelima E.},
+           giveni={G\bibinitperiod\bibinitdelim E\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \strng{fullhash}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \strng{fullhashraw}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \strng{bibnamehash}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \strng{authorbibnamehash}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \strng{authornamehash}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \strng{authorfullhash}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \strng{authorfullhashraw}{7dfade2c6a29ef104c6d42a9b2f059d7}
+      \field{sortinit}{L}
+      \field{sortinithash}{7c47d417cecb1f4bd38d1825c427a61a}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Leonardo Music Journal}
+      \field{title}{Too Many Notes: Computers, Complexity and Culture in {Voyager}}
+      \field{volume}{10}
+      \field{year}{2000}
+      \field{pages}{33\bibrangedash 39}
+      \range{pages}{7}
+      \verb{doi}
+      \verb 10.1162/096112100570585
+      \endverb
+    \endentry
+    \entry{mccartney2002}{article}{}{}
+      \name{author}{1}{}{%
+        {{un=0,uniquepart=base,hash=ae00e133d5c4b554bec39f33e2f35fb4}{%
+           family={McCartney},
+           familyi={M\bibinitperiod},
+           given={James},
+           giveni={J\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \strng{fullhash}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \strng{fullhashraw}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \strng{bibnamehash}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \strng{authorbibnamehash}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \strng{authornamehash}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \strng{authorfullhash}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \strng{authorfullhashraw}{ae00e133d5c4b554bec39f33e2f35fb4}
+      \field{sortinit}{M}
+      \field{sortinithash}{4625c616857f13d17ce56f7d4f97d451}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Computer Music Journal}
+      \field{number}{4}
+      \field{title}{Rethinking the Computer Music Language: {SuperCollider}}
+      \field{volume}{26}
+      \field{year}{2002}
+      \field{pages}{61\bibrangedash 68}
+      \range{pages}{8}
+      \verb{doi}
+      \verb 10.1162/014892602320991383
+      \endverb
+    \endentry
+    \entry{radford2023}{article}{}{}
+      \name{author}{6}{}{%
+        {{un=0,uniquepart=base,hash=a812c46caad94fc8701be37871f303ba}{%
+           family={Radford},
+           familyi={R\bibinitperiod},
+           given={Alec},
+           giveni={A\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=37a96525bc70870f8509160f7eccf4b7}{%
+           family={Kim},
+           familyi={K\bibinitperiod},
+           given={Jong\bibnamedelima Wook},
+           giveni={J\bibinitperiod\bibinitdelim W\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=1eed631dd35845a607a45dd35d948203}{%
+           family={Xu},
+           familyi={X\bibinitperiod},
+           given={Tao},
+           giveni={T\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=7ae2a0efeaf9c031f9b420bcb1c19e54}{%
+           family={Brockman},
+           familyi={B\bibinitperiod},
+           given={Greg},
+           giveni={G\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=6d3e5097d8af9c8bdf8388f00d5179ac}{%
+           family={McLeavey},
+           familyi={M\bibinitperiod},
+           given={Christine},
+           giveni={C\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=8d569d1d5b8b5a7836017a98b430f959}{%
+           family={Sutskever},
+           familyi={S\bibinitperiod},
+           given={Ilya},
+           giveni={I\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{ca3baa5a22057195db1c71be39b4c922}
+      \strng{fullhash}{e202abc1ca19ec84987f68e0aec49fa3}
+      \strng{fullhashraw}{e202abc1ca19ec84987f68e0aec49fa3}
+      \strng{bibnamehash}{e202abc1ca19ec84987f68e0aec49fa3}
+      \strng{authorbibnamehash}{e202abc1ca19ec84987f68e0aec49fa3}
+      \strng{authornamehash}{ca3baa5a22057195db1c71be39b4c922}
+      \strng{authorfullhash}{e202abc1ca19ec84987f68e0aec49fa3}
+      \strng{authorfullhashraw}{e202abc1ca19ec84987f68e0aec49fa3}
+      \field{sortinit}{R}
+      \field{sortinithash}{5e1c39a9d46ffb6bebd8f801023a9486}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Proceedings of the 40th {International Conference on Machine Learning}}
+      \field{title}{Robust Speech Recognition via Large-Scale Weak Supervision}
+      \field{year}{2023}
+      \field{pages}{28492\bibrangedash 28518}
+      \range{pages}{27}
+      \verb{doi}
+      \verb 10.48550/arxiv.2212.04356
+      \endverb
+    \endentry
+    \entry{rong2024}{article}{}{}
+      \name{author}{6}{}{%
+        {{un=0,uniquepart=base,hash=7f13fa26a4d49cb67828566baaa2b4cb}{%
+           family={Rong},
+           familyi={R\bibinitperiod},
+           given={Xiaobin},
+           giveni={X\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=1b304d22418fdd1ff2771172343633be}{%
+           family={Sun},
+           familyi={S\bibinitperiod},
+           given={Tianchi},
+           giveni={T\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=1e623f79370754172ef56c2cf87e1cf5}{%
+           family={Zhang},
+           familyi={Z\bibinitperiod},
+           given={Xu},
+           giveni={X\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=b9ef6a77ca7d93655477a91ea142b5f2}{%
+           family={Hu},
+           familyi={H\bibinitperiod},
+           given={Yuxiang},
+           giveni={Y\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=eb278e2f65f6106423bc0b5da2103da6}{%
+           family={Zhu},
+           familyi={Z\bibinitperiod},
+           given={Changbao},
+           giveni={C\bibinitperiod},
+           givenun=0}}%
+        {{un=0,uniquepart=base,hash=7d250e2758ee3c310fa56701e5da2ea0}{%
+           family={Lu},
+           familyi={L\bibinitperiod},
+           given={Jing\bibnamedelima Zhou},
+           giveni={J\bibinitperiod\bibinitdelim Z\bibinitperiod},
+           givenun=0}}%
+      }
+      \strng{namehash}{7fb6c7d8514fadbf38bd65af5d651407}
+      \strng{fullhash}{51c57e3e1c81643cc4c5341d01e9fdc4}
+      \strng{fullhashraw}{51c57e3e1c81643cc4c5341d01e9fdc4}
+      \strng{bibnamehash}{51c57e3e1c81643cc4c5341d01e9fdc4}
+      \strng{authorbibnamehash}{51c57e3e1c81643cc4c5341d01e9fdc4}
+      \strng{authornamehash}{7fb6c7d8514fadbf38bd65af5d651407}
+      \strng{authorfullhash}{51c57e3e1c81643cc4c5341d01e9fdc4}
+      \strng{authorfullhashraw}{51c57e3e1c81643cc4c5341d01e9fdc4}
+      \field{sortinit}{R}
+      \field{sortinithash}{5e1c39a9d46ffb6bebd8f801023a9486}
+      \field{extradatescope}{labelyear}
+      \field{labeldatesource}{}
+      \true{uniqueprimaryauthor}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{{IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)}}
+      \field{title}{{GTCRN}: A Speech Enhancement Model Requiring Ultralow Computational Resources}
+      \field{year}{2024}
+      \field{pages}{971\bibrangedash 975}
+      \range{pages}{5}
+      \verb{doi}
+      \verb 10.1109/icassp48485.2024.10448310
+      \endverb
+    \endentry
+  \enddatalist
+\endrefsection
+\endinput
+

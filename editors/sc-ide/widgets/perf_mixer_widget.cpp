@@ -89,6 +89,90 @@ QString formatBytesHuman(qint64 bytes) {
     return QString("%1 KB").arg(qMax<qint64>(1, bytes / 1024));
 }
 
+bool wavHasNonSilentAudio(const QString& wavPath) {
+    QFile f(wavPath);
+    if (!f.open(QIODevice::ReadOnly))
+        return false;
+    const qint64 fileSize = f.size();
+    if (fileSize <= 44)
+        return false;
+
+    QByteArray riffHdr = f.read(12);
+    if (riffHdr.size() != 12 || riffHdr.left(4) != "RIFF" || riffHdr.mid(8, 4) != "WAVE")
+        return false;
+
+    QByteArray fmtChunk;
+    qint64 dataOffset = -1;
+    qint64 dataSize = 0;
+
+    while (!f.atEnd() && f.pos() + 8 <= fileSize) {
+        QByteArray chHdr = f.read(8);
+        if (chHdr.size() != 8)
+            break;
+        const QByteArray chId = chHdr.left(4);
+        const uint32_t chSize = readLe32(reinterpret_cast<const uchar*>(chHdr.constData() + 4));
+        const qint64 chunkDataPos = f.pos();
+        const qint64 remaining = fileSize - chunkDataPos;
+        const qint64 safeSize = qMin<qint64>(chSize, remaining);
+
+        if (chId == "fmt ") {
+            fmtChunk = f.read(safeSize);
+        } else if (chId == "data") {
+            dataOffset = chunkDataPos;
+            dataSize = safeSize;
+            break;
+        }
+        qint64 nextPos = chunkDataPos + safeSize + (safeSize & 1);
+        if (nextPos <= chunkDataPos || nextPos > fileSize)
+            break;
+        f.seek(nextPos);
+    }
+
+    if (fmtChunk.size() < 16 || dataOffset < 0 || dataSize <= 0)
+        return false;
+
+    const uchar* fp = reinterpret_cast<const uchar*>(fmtChunk.constData());
+    const uint16_t audioFmt = readLe16(fp + 0);
+    const uint16_t bitsPerSample = readLe16(fp + 14);
+    if (!f.seek(dataOffset))
+        return false;
+
+    const qint64 kChunk = 256 * 1024;
+    QByteArray buf;
+    buf.resize(static_cast<int>(qMin<qint64>(kChunk, dataSize)));
+    qint64 rem = dataSize;
+
+    while (rem > 0) {
+        const qint64 toRead = qMin<qint64>(rem, buf.size());
+        const qint64 got = f.read(buf.data(), toRead);
+        if (got <= 0)
+            break;
+        if (audioFmt == 3 && bitsPerSample == 32) {
+            const qint64 n = got / 4;
+            const float* samples = reinterpret_cast<const float*>(buf.constData());
+            for (qint64 i = 0; i < n; ++i) {
+                if (std::isfinite(samples[i]) && std::abs(samples[i]) > 1e-6f)
+                    return true;
+            }
+        } else if (audioFmt == 1 && bitsPerSample == 16) {
+            const qint64 n = got / 2;
+            const int16_t* samples = reinterpret_cast<const int16_t*>(buf.constData());
+            for (qint64 i = 0; i < n; ++i) {
+                if (samples[i] != 0)
+                    return true;
+            }
+        } else {
+            // Unknown PCM format: conservatively treat any non-zero byte as active audio
+            for (qint64 i = 0; i < got; ++i) {
+                if (buf[i] != 0)
+                    return true;
+            }
+        }
+        rem -= got;
+    }
+    return false;
+}
+
 bool prependSilenceToWav(const QString& srcPath, const QString& dstPath, double offsetSec, double fallbackSampleRate) {
     QFile in(srcPath);
     if (!in.open(QIODevice::ReadOnly))
@@ -179,15 +263,21 @@ bool prependSilenceToWav(const QString& srcPath, const QString& dstPath, double 
         qint64 rem = silenceBytes;
         while (rem > 0) {
             const qint64 toWrite = qMin<qint64>(rem, zeros.size());
-            if (out.write(zeros.constData(), toWrite) != toWrite)
+            if (out.write(zeros.constData(), toWrite) != toWrite) {
+                out.close();
+                QFile::remove(dstPath);
                 return false;
+            }
             rem -= toWrite;
         }
     }
 
     // Stream raw audio PCM payload in 1 MB blocks
-    if (!in.seek(dataOffset))
+    if (!in.seek(dataOffset)) {
+        out.close();
+        QFile::remove(dstPath);
         return false;
+    }
     {
         const qint64 kChunk = 1024 * 1024;
         QByteArray buf;
@@ -198,8 +288,11 @@ bool prependSilenceToWav(const QString& srcPath, const QString& dstPath, double 
             const qint64 got = in.read(buf.data(), toRead);
             if (got <= 0)
                 break;
-            if (out.write(buf.constData(), got) != got)
+            if (out.write(buf.constData(), got) != got) {
+                out.close();
+                QFile::remove(dstPath);
                 return false;
+            }
             rem -= got;
         }
     }
@@ -210,7 +303,12 @@ bool prependSilenceToWav(const QString& srcPath, const QString& dstPath, double 
     }
 
     out.flush();
-    return out.error() == QFile::NoError;
+    if (out.error() != QFile::NoError) {
+        out.close();
+        QFile::remove(dstPath);
+        return false;
+    }
+    return true;
 }
 
 float dbToAmp(float db) {
@@ -234,6 +332,8 @@ QColor badgeColor(const QString& badge) {
         return QColor(0x8e44ad);
     if (badge == QStringLiteral("DSN"))
         return QColor(0xd35400);
+    if (badge == QStringLiteral("VOX"))
+        return QColor(0x16a085);
     return QColor(0x5d6d7e);
 }
 
@@ -696,6 +796,12 @@ void MixerChannelStrip::syncFromState(const PerfTrackState& state, bool selected
         mFadeOutBtn->setStyleSheet(
             "QPushButton { background: #442214; color: #ffab70; border: 1px solid #b5542c; border-radius: 3px; font-size: 9px; font-weight: bold; }"
             "QPushButton:hover { background: #d35400; color: #ffffff; border-color: #f39c12; }");
+    } else if (state.kind == QStringLiteral("voice")) {
+        mFadeOutBtn->setText(tr("Voice Off"));
+        mFadeOutBtn->setToolTip(tr("Turn off the live Performer Voice output track"));
+        mFadeOutBtn->setStyleSheet(
+            "QPushButton { background: #143631; color: #76d7c4; border: 1px solid #16a085; border-radius: 3px; font-size: 9px; font-weight: bold; }"
+            "QPushButton:hover { background: #16a085; color: #ffffff; border-color: #48c9b0; }");
     } else {
         mFadeOutBtn->setText(tr("Fade Out"));
         mFadeOutBtn->setToolTip(tr("Fade out and stop this voice (1.5s)"));
@@ -1746,6 +1852,10 @@ PerfMixerWidget::PerfMixerWidget(ScProcess* scLang, ScServer* scServer, QWidget*
     mRecElapsedTimer->setInterval(1000);
     connect(mRecElapsedTimer, &QTimer::timeout, this, &PerfMixerWidget::onRecElapsedTick);
 
+    mRecAckTimer = new QTimer(this);
+    mRecAckTimer->setInterval(900);
+    connect(mRecAckTimer, &QTimer::timeout, this, &PerfMixerWidget::onRecAckTimeout);
+
     mClearSoloBtn = new QPushButton(tr("Clear Solo"));
     mClearSoloBtn->setFixedHeight(20);
     mClearSoloBtn->setStyleSheet("QPushButton { background: #21262d; color: #d0d7de; border: 1px solid #30363d; border-radius: 3px; font-size: 9px; padding: 0 7px; }");
@@ -1813,6 +1923,54 @@ PerfMixerWidget::PerfMixerWidget(ScProcess* scLang, ScServer* scServer, QWidget*
     mMasterVolLabel = new QLabel(tr("Master: 0.0 dB"));
     mMasterVolLabel->setStyleSheet("QLabel { color: #aeb6bf; font-size: 9px; font-family: 'Consolas', monospace; }");
     hdr->addWidget(mMasterVolLabel);
+
+    // Persistent Performer Voice Live Output Controls (synchronized with X-Append panel)
+    mVoiceToggleBtn = new QPushButton(tr("Voice: OFF"));
+    mVoiceToggleBtn->setCheckable(true);
+    mVoiceToggleBtn->setChecked(false);
+    mVoiceToggleBtn->setFixedHeight(20);
+    mVoiceToggleBtn->setToolTip(tr("Route live performer microphone (SoundIn) through a persistent Performance Mixer track (with FX, metering & Master output). Survives 'Obrigado.' clears and CmdPeriod."));
+    mVoiceToggleBtn->setStyleSheet(
+        "QPushButton { background: #162426; color: #7fb3b3; border: 1px solid #2c4a4e; border-radius: 3px; font-size: 9px; font-weight: bold; padding: 0 7px; }"
+        "QPushButton:hover { border-color: #1abc9c; }"
+        "QPushButton:checked { background: #117864; color: #ffffff; border-color: #48c9b0; }");
+    connect(mVoiceToggleBtn, &QPushButton::clicked, this, [this](bool on) {
+        setPerformerVoiceEnabled(on);
+    });
+    hdr->addWidget(mVoiceToggleBtn);
+
+    mVoiceInCombo = new QComboBox;
+    mVoiceInCombo->setFixedHeight(20);
+    mVoiceInCombo->setToolTip(tr("Hardware audio input channel for Performer Voice (SoundIn.ar index)"));
+    mVoiceInCombo->setStyleSheet(
+        "QComboBox { background: #1c2430; color: #a3e4d7; border: 1px solid #2c4a4e; border-radius: 3px; font-size: 9px; padding: 0 4px; }"
+        "QComboBox QAbstractItemView { background: #161b22; color: #e6edf3; selection-background-color: #117864; font-size: 9px; }");
+    for (int ch = 0; ch < 4; ++ch)
+        mVoiceInCombo->addItem(tr("In %1").arg(ch + 1), ch);
+    connect(mVoiceInCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+        if (idx >= 0)
+            setPerformerVoiceInputChannel(mVoiceInCombo->itemData(idx).toInt());
+    });
+    hdr->addWidget(mVoiceInCombo);
+
+    mVoiceVolSlider = new QSlider(Qt::Horizontal);
+    mVoiceVolSlider->setRange(-600, 120); // -60.0 dB to +12.0 dB
+    mVoiceVolSlider->setValue(0);
+    mVoiceVolSlider->setFixedWidth(74);
+    mVoiceVolSlider->setFixedHeight(18);
+    mVoiceVolSlider->setToolTip(tr("Performer Voice live output volume (-60.0 to +12.0 dB)"));
+    mVoiceVolSlider->setStyleSheet(
+        "QSlider::groove:horizontal { background: #0d1117; height: 5px; border-radius: 2px; border: 1px solid #2c4a4e; }"
+        "QSlider::sub-page:horizontal { background: #16a085; border-radius: 2px; }"
+        "QSlider::handle:horizontal { background: #a3e4d7; border: 1px solid #117864; width: 10px; margin: -4px 0; border-radius: 2px; }");
+    connect(mVoiceVolSlider, &QSlider::valueChanged, this, [this](int val) {
+        setPerformerVoiceVolumeDb(val / 10.0f);
+    });
+    hdr->addWidget(mVoiceVolSlider);
+
+    mVoiceDbLabel = new QLabel(QStringLiteral("0.0 dB"));
+    mVoiceDbLabel->setStyleSheet("QLabel { color: #76d7c4; font-size: 9px; font-family: 'Consolas', monospace; min-width: 38px; }");
+    hdr->addWidget(mVoiceDbLabel);
 
     mFxToggleBtn = new QPushButton(tr("FX Rack"));
     mFxToggleBtn->setCheckable(true);
@@ -2094,6 +2252,8 @@ void PerfMixerWidget::onXAppendEvaluated(const QString& mode, int promptIndex, c
 }
 
 QString PerfMixerWidget::inferOriginBadge(const QString& label, const QString& kind) const {
+    if (kind == QStringLiteral("voice"))
+        return QStringLiteral("VOX");
     if (kind == QStringLiteral("submix"))
         return QStringLiteral("BUS");
     if (kind == QStringLiteral("design"))
@@ -2117,9 +2277,16 @@ void PerfMixerWidget::onScLangResponse(const QString& selector, const QString& d
         emit designSynthCleared();
     } else if (selector == QStringLiteral("perfMixerTrackMidiRoute")) {
         handleTrackMidiRoutePayload(data);
+    } else if (selector == QStringLiteral("perfMixerVoiceState")) {
+        handleVoiceStatePayload(data);
     } else if (selector == QStringLiteral("classLibraryRecompiled")) {
         QTimer::singleShot(300, this, [this]() {
             sendLangRequest(QStringLiteral("perfMixerInit"), QString::number(mMeterPort));
+            if (mVoiceEnabled) {
+                sendLangRequest(QStringLiteral("perfMixerSetVoiceInBus"), QString::number(mVoiceInputChannel));
+                sendLangRequest(QStringLiteral("perfMixerSetVoiceGain"), QString::number(dbToAmp(mVoiceVolumeDb), 'f', 6));
+                sendLangRequest(QStringLiteral("perfMixerSetVoiceEnabled"), QStringLiteral("1"));
+            }
         });
     }
 }
@@ -2143,6 +2310,7 @@ void PerfMixerWidget::setMidiSourcesList(const QList<QPair<QString, QString>>& i
             : QStringLiteral("auto");
         mFxInspector->setMidiSources(mMidiSources, selSpec);
     }
+    rebuildSynthsTab();
 }
 
 void PerfMixerWidget::setTrackMidiSource(const QString& trackId, const QString& spec) {
@@ -2180,6 +2348,7 @@ void PerfMixerWidget::handleTrackMidiRoutePayload(const QString& yamlData) {
             if (trackId == mSelectedTrackId && mFxInspector) {
                 mFxInspector->setTrack(&mTracks[trackId]);
             }
+            rebuildSynthsTab();
         }
     } catch (...) {
     }
@@ -2189,6 +2358,11 @@ void PerfMixerWidget::onServerRunningChanged(bool running, const QString&, int, 
     if (running) {
         sendLangRequest(QStringLiteral("perfMixerSetMeterPort"), QString::number(mMeterPort));
         QTimer::singleShot(150, this, [this]() {
+            if (mVoiceEnabled) {
+                sendLangRequest(QStringLiteral("perfMixerSetVoiceInBus"), QString::number(mVoiceInputChannel));
+                sendLangRequest(QStringLiteral("perfMixerSetVoiceGain"), QString::number(dbToAmp(mVoiceVolumeDb), 'f', 6));
+                sendLangRequest(QStringLiteral("perfMixerSetVoiceEnabled"), QStringLiteral("1"));
+            }
             sendLangRequest(QStringLiteral("perfMixerSyncNow"));
             if (mPendingXAppendRec) {
                 mPendingXAppendRec = false;
@@ -2237,7 +2411,11 @@ void PerfMixerWidget::handleSyncPayload(const QString& yamlData) {
             bool canReopen = (row.size() >= 19) ? (row[18].as<int>() != 0) : false;
             QString winTitle = (row.size() >= 20) ? QString::fromStdString(row[19].as<std::string>()) : label;
 
+            const bool isNewTrack = !mTracks.contains(id);
             PerfTrackState& tr = mTracks[id];
+            if (isNewTrack && id == QStringLiteral("voice:performer")) {
+                tr.volumeDb = mVoiceVolumeDb;
+            }
             bool coreChanged = (tr.coreNodeId != coreId && coreId > 0);
             bool distSpawned = (tr.distNodeId != distId && distId > 0);
             bool filterSpawned = (tr.filterNodeId != filterId && filterId > 0);
@@ -2374,6 +2552,12 @@ void PerfMixerWidget::rebuildStripsLayout() {
                 if (!mTracks.contains(tid)) return;
                 mTracks[tid].volumeDb = db;
                 sendCoreOsc(mTracks[tid]);
+                if (tid == QStringLiteral("voice:performer")) {
+                    mVoiceVolumeDb = qBound(-60.0f, db, 12.0f);
+                    syncVoiceUi();
+                    sendLangRequest(QStringLiteral("perfMixerSetVoiceGain"), QString::number(dbToAmp(mVoiceVolumeDb), 'f', 6));
+                    emit performerVoiceStateChanged(mVoiceEnabled, mVoiceVolumeDb, mVoiceInputChannel);
+                }
             });
             connect(strip, &MixerChannelStrip::panChanged, this, [this](const QString& tid, float pan) {
                 if (!mTracks.contains(tid)) return;
@@ -2539,6 +2723,57 @@ void PerfMixerWidget::rebuildSynthsTab() {
             sendLangRequest(QStringLiteral("perfMixerOpenDesignUi"), id);
         });
         row->addWidget(openUiBtn);
+
+        // Per-Synth MIDI Controller selector (independent routing for concurrent Design synths)
+        QComboBox* midiCombo = new QComboBox;
+        midiCombo->setFixedHeight(24);
+        midiCombo->setMinimumWidth(145);
+        midiCombo->setMaximumWidth(200);
+        midiCombo->setToolTip(tr("Assign which MIDI controller drives this specific Design synthesizer"));
+        midiCombo->setStyleSheet(
+            "QComboBox { background: #161b22; color: #f5b041; border: 1px solid #5a4320; border-radius: 3px; font-size: 9px; padding: 0 6px; }"
+            "QComboBox:hover { border-color: #d68910; }"
+            "QComboBox QAbstractItemView { background: #161b22; color: #e6edf3; selection-background-color: #2874a6; }");
+        midiCombo->addItem(tr("MIDI: Auto"), QStringLiteral("auto"));
+        midiCombo->addItem(tr("MIDI: All (Omni)"), QStringLiteral("omni"));
+        midiCombo->addItem(tr("MIDI: Off"), QStringLiteral("none"));
+        for (const auto& src : mMidiSources) {
+            if (src.second == QLatin1String("auto") || src.second == QLatin1String("omni") || src.second == QLatin1String("none"))
+                continue;
+            midiCombo->addItem(QStringLiteral("MIDI: ") + src.first, src.second);
+        }
+        const QString curSpec = track.midiSpec.isEmpty() ? mTrackMidiSpecs.value(id, QStringLiteral("auto")) : track.midiSpec;
+        int midiIdx = midiCombo->findData(curSpec);
+        if (midiIdx < 0) midiIdx = 0;
+        midiCombo->setCurrentIndex(midiIdx);
+        connect(midiCombo, QOverload<int>::of(&QComboBox::activated), this, [this, id, midiCombo](int idx) {
+            if (idx < 0) return;
+            setTrackMidiSource(id, midiCombo->itemData(idx).toString());
+        });
+        row->addWidget(midiCombo);
+
+        QPushButton* midiRefreshBtn = new QPushButton(QString::fromUtf8("\xE2\x86\xBB"));
+        midiRefreshBtn->setFixedSize(22, 24);
+        midiRefreshBtn->setToolTip(tr("Refresh connected MIDI controllers"));
+        midiRefreshBtn->setStyleSheet(
+            "QPushButton { background: #21262d; color: #f5b041; border: 1px solid #30363d; border-radius: 3px; font-size: 11px; padding: 0; }"
+            "QPushButton:hover { background: #30363d; color: #ffffff; }");
+        connect(midiRefreshBtn, &QPushButton::clicked, this, [this]() {
+            emit refreshMidiControllersRequested();
+        });
+        row->addWidget(midiRefreshBtn);
+
+        QPushButton* seqBtn = new QPushButton(tr("Sequencer"));
+        seqBtn->setFixedHeight(24);
+        seqBtn->setToolTip(tr("Open Step Sequencer targeted at %1").arg(track.label));
+        seqBtn->setStyleSheet(
+            "QPushButton { background: #1e4620; color: #a9dfbf; border: 1px solid #27ae60; border-radius: 3px; font-size: 10px; font-weight: bold; padding: 0 8px; }"
+            "QPushButton:hover { background: #27ae60; color: #ffffff; }");
+        const QString synthLabel = track.label;
+        connect(seqBtn, &QPushButton::clicked, this, [this, id, synthLabel]() {
+            emit openSequencerForSynth(id, synthLabel);
+        });
+        row->addWidget(seqBtn);
 
         QPushButton* mixerBtn = new QPushButton(tr("Mixer / FX"));
         mixerBtn->setFixedHeight(24);
@@ -2887,16 +3122,38 @@ void PerfMixerWidget::startMultitrackRecording() {
     mRecBufferSaved = false;
     mRecStopPending = false;
     mPendingXAppendRec = false;
+    mRecScAcked = false;
+    mRecAckRetries = 0;
     mRecActive = true;
     mRecStartedMs = QDateTime::currentMSecsSinceEpoch();
     if (mRecElapsedTimer)
         mRecElapsedTimer->start();
+    if (mRecAckTimer)
+        mRecAckTimer->start();
 
     sendLangRequest(QStringLiteral("perfMixerStartRec"), sessionDir);
     emit multitrackSessionStarted(sessionDir, mRecStartedMs);
     updateRecUi();
     emit multitrackRecordingChanged(true);
     emit multitrackBufferAvailabilityChanged(false);
+}
+
+void PerfMixerWidget::onRecAckTimeout() {
+    if (!mRecActive || mRecScAcked || mRecSessionDir.isEmpty()) {
+        if (mRecAckTimer)
+            mRecAckTimer->stop();
+        return;
+    }
+    ++mRecAckRetries;
+    if (mRecAckRetries <= 3) {
+        // Re-initialize ScPerfMixer (in case sclang missed initForIDE or perfMixerStartRec) and retry
+        sendLangRequest(QStringLiteral("perfMixerInit"), QString::number(mMeterPort));
+        sendLangRequest(QStringLiteral("perfMixerStartRec"), mRecSessionDir);
+    } else {
+        if (mRecAckTimer)
+            mRecAckTimer->stop();
+    }
+    updateRecUi();
 }
 
 void PerfMixerWidget::stopMultitrackRecording() {
@@ -2907,6 +3164,8 @@ void PerfMixerWidget::stopMultitrackRecording() {
     mRecStopPending = true;
     if (mRecElapsedTimer)
         mRecElapsedTimer->stop();
+    if (mRecAckTimer)
+        mRecAckTimer->stop();
     sendLangRequest(QStringLiteral("perfMixerStopRec"));
     emit multitrackSessionStopped(mRecSessionDir);
     updateRecUi();
@@ -2951,9 +3210,13 @@ void PerfMixerWidget::updateRecUi() {
     if (mRecActive) {
         const double elapsed = qMax(0.0, (QDateTime::currentMSecsSinceEpoch() - mRecStartedMs) / 1000.0);
         const int nTracks = mRecTracks.size();
-        mRecBtn->setText(nTracks > 0
-            ? tr("Rec %1 (%2)").arg(formatDurationMMSS(elapsed)).arg(nTracks)
-            : tr("Rec %1").arg(formatDurationMMSS(elapsed)));
+        if (!mRecScAcked && mRecAckRetries >= 3) {
+            mRecBtn->setText(tr("Rec %1 (NO SC AUDIO!)").arg(formatDurationMMSS(elapsed)));
+        } else {
+            mRecBtn->setText(nTracks > 0
+                ? tr("Rec %1 (%2)").arg(formatDurationMMSS(elapsed)).arg(nTracks)
+                : tr("Rec %1").arg(formatDurationMMSS(elapsed)));
+        }
     } else if (mRecStopPending) {
         mRecBtn->setText(tr("Finalizing..."));
     } else {
@@ -2997,8 +3260,17 @@ void PerfMixerWidget::handleRecStatePayload(const QString& yamlData, bool isStop
                 info.sampleRate = row[8].as<double>();
                 parsed.append(info);
             }
-            if (!parsed.isEmpty() || isStopped)
+            if (!parsed.isEmpty()) {
                 mRecTracks = parsed;
+            } else if (isStopped && mRecTracks.isEmpty()) {
+                mRecTracks = parsed;
+            }
+        }
+
+        if (scIsRec || !mRecTracks.isEmpty()) {
+            mRecScAcked = true;
+            if (mRecAckTimer)
+                mRecAckTimer->stop();
         }
 
         if (isStopped) {
@@ -3006,11 +3278,17 @@ void PerfMixerWidget::handleRecStatePayload(const QString& yamlData, bool isStop
             mRecStopPending = false;
             if (mRecElapsedTimer)
                 mRecElapsedTimer->stop();
+            if (mRecAckTimer)
+                mRecAckTimer->stop();
             emit multitrackRecordingChanged(false);
         } else {
-            mRecActive = scIsRec;
-            if (!mRecActive && mRecElapsedTimer)
-                mRecElapsedTimer->stop();
+            if (scIsRec) {
+                mRecActive = true;
+            } else if (mRecScAcked || mRecAckRetries >= 3) {
+                mRecActive = false;
+                if (mRecElapsedTimer)
+                    mRecElapsedTimer->stop();
+            }
         }
         updateRecUi();
     } catch (...) {
@@ -3045,6 +3323,51 @@ QVector<PerfRecTrackInfo> PerfMixerWidget::collectAllSessionTracks(QJsonArray* o
     }
 
     if (!mRecSessionDir.isEmpty()) {
+        // Fallback disk scan: recover any raw_*.wav SuperCollider recordings on disk not in mRecTracks
+        QSet<QString> knownPaths;
+        for (const PerfRecTrackInfo& t : all) {
+            knownPaths.insert(QDir::cleanPath(t.rawPath).toLower());
+        }
+        QDir sessDir(mRecSessionDir);
+        const QFileInfoList wavFiles = sessDir.entryInfoList(
+            QStringList() << QStringLiteral("raw_*.wav"),
+            QDir::Files,
+            QDir::Name);
+        for (const QFileInfo& fi : wavFiles) {
+            const QString fname = fi.fileName();
+            if (fname.startsWith(QStringLiteral("raw_voice_"), Qt::CaseInsensitive))
+                continue;
+            if (fi.size() <= 44)
+                continue;
+            const QString cleanPath = QDir::cleanPath(fi.absoluteFilePath());
+            if (knownPaths.contains(cleanPath.toLower()))
+                continue;
+            knownPaths.insert(cleanPath.toLower());
+
+            PerfRecTrackInfo info;
+            info.takeIdx = nextTakeIdx++;
+            QString base = fi.completeBaseName(); // e.g. raw_00_master_mix
+            QRegularExpression rx(QStringLiteral("^raw_(\\d+)_(.+)$"));
+            auto m = rx.match(base);
+            if (m.hasMatch()) {
+                info.label = m.captured(2);
+            } else {
+                info.label = base;
+            }
+            info.kind = (info.label == QStringLiteral("master_mix"))
+                ? QStringLiteral("master")
+                : QStringLiteral("track");
+            info.id = (info.kind == QStringLiteral("master"))
+                ? QStringLiteral("master_mix")
+                : (QStringLiteral("disk:") + info.label);
+            info.rawPath = cleanPath;
+            info.offsetSec = 0.0;
+            info.durationSec = 0.0;
+            info.numChannels = 2;
+            info.sampleRate = 48000.0;
+            all.append(info);
+        }
+
         const QString voiceManifestPath = QDir(mRecSessionDir).filePath(QStringLiteral("voice_track_manifest.json"));
         QFile vf(voiceManifestPath);
         if (vf.exists() && vf.open(QIODevice::ReadOnly)) {
@@ -3098,15 +3421,57 @@ bool PerfMixerWidget::exportMultitrackToDirectory(const QString& destDir, QWidge
     }
 
     // Collect valid raw tracks (SuperCollider voices + Master Mix + Performer Voice)
+    // Skip zero-audio / silent ghost takes so we never pad silent takes with hundreds of MB of leading silence.
     QJsonArray voiceTranscripts;
     const QVector<PerfRecTrackInfo> allTracks = collectAllSessionTracks(&voiceTranscripts);
     QVector<PerfRecTrackInfo> validTracks;
+    QJsonArray skippedSilentTracks;
+    qint64 estimatedExportBytes = 0;
     for (const PerfRecTrackInfo& info : allTracks) {
-        if (QFileInfo::exists(info.rawPath) && QFileInfo(info.rawPath).size() > 44)
-            validTracks.append(info);
+        QFileInfo fi(info.rawPath);
+        if (!fi.exists() || fi.size() <= 44)
+            continue;
+        if (!wavHasNonSilentAudio(info.rawPath)) {
+            QJsonObject skipped;
+            skipped["file"] = buildExportFileName(info);
+            skipped["track_id"] = info.id;
+            skipped["label"] = info.label;
+            skipped["kind"] = info.kind;
+            skipped["offset_sec"] = info.offsetSec;
+            skipped["duration_sec"] = info.durationSec;
+            skipped["reason"] = QStringLiteral("all_silence_raw");
+            skippedSilentTracks.append(skipped);
+            continue;
+        }
+        const double sr = (info.sampleRate > 0.0) ? info.sampleRate : 48000.0;
+        const int ch = qBound(1, info.numChannels, 2);
+        const qint64 silenceBytes = (info.offsetSec > 0.001)
+            ? static_cast<qint64>(std::llround(info.offsetSec * sr)) * ch * 4LL
+            : 0LL;
+        estimatedExportBytes += fi.size() + silenceBytes;
+        validTracks.append(info);
     }
     if (validTracks.isEmpty())
         return false;
+
+    // Disk-space safety pre-check (64 MB headroom) so we never corrupt/truncate exports or lose raw buffers
+    {
+        QStorageInfo si(outDir);
+        if (si.isValid() && si.isReady() && si.bytesAvailable() > 0) {
+            const qint64 requiredBytes = estimatedExportBytes + (64LL * 1024 * 1024);
+            if (si.bytesAvailable() < requiredBytes) {
+                QMessageBox::critical(parent, tr("Insufficient Disk Space"),
+                    tr("Cannot export multitrack WAV files to:\n%1\n\n"
+                       "Estimated export size: %2 (%3 active track(s))\n"
+                       "Available space: %4\n\n"
+                       "Your raw multitrack buffer has been preserved at:\n%5")
+                        .arg(destDir, formatBytesHuman(estimatedExportBytes))
+                        .arg(validTracks.size())
+                        .arg(formatBytesHuman(si.bytesAvailable()), mRecSessionDir));
+                return false;
+            }
+        }
+    }
 
     QProgressDialog progress(tr("Exporting time-aligned multitrack WAVs..."), tr("Cancel"), 0, validTracks.size(), parent);
     progress.setWindowTitle(tr("Saving Multitrack Recording"));
@@ -3169,6 +3534,9 @@ bool PerfMixerWidget::exportMultitrackToDirectory(const QString& destDir, QWidge
     manifest["exported_at"] = QDateTime::currentDateTime().toString(Qt::ISODate);
     manifest["alignment_mode"] = QStringLiteral("leading_silence_from_t0");
     manifest["tracks"] = manifestTracks;
+    if (!skippedSilentTracks.isEmpty()) {
+        manifest["skipped_silent_tracks"] = skippedSilentTracks;
+    }
 
     // Preserve STT hardware/model provenance from voice_track_manifest.json if present
     if (!mRecSessionDir.isEmpty()) {
@@ -3219,10 +3587,12 @@ bool PerfMixerWidget::exportMultitrackToDirectory(const QString& destDir, QWidge
 
     if (!failedFiles.isEmpty()) {
         QMessageBox::warning(parent, tr("Partial Multitrack Export"),
-            tr("Exported %1 track(s) to:\n%2\n\nFailed to write:\n%3")
+            tr("Exported %1 track(s) to:\n%2\n\nFailed to write:\n%3\n\n"
+               "Your raw multitrack buffer was PRESERVED so no recordings are lost:\n%4")
                 .arg(exportedCount)
-                .arg(destDir, failedFiles.join(QStringLiteral("\n"))));
-        return exportedCount > 0;
+                .arg(destDir, failedFiles.join(QStringLiteral("\n")), mRecSessionDir));
+        // CRITICAL: Return false on partial failure so caller does NOT delete the raw buffer!
+        return false;
     }
 
     return exportedCount > 0;
@@ -3418,6 +3788,80 @@ void PerfMixerWidget::showBufferLocationDialog(QWidget* parent) {
         QString chosen = pathEdit->text().trimmed();
         if (!chosen.isEmpty())
             setMultitrackBufferDir(chosen);
+    }
+}
+
+void PerfMixerWidget::syncVoiceUi() {
+    if (mVoiceToggleBtn) {
+        mVoiceToggleBtn->blockSignals(true);
+        mVoiceToggleBtn->setChecked(mVoiceEnabled);
+        mVoiceToggleBtn->setText(mVoiceEnabled ? tr("Voice: ON") : tr("Voice: OFF"));
+        mVoiceToggleBtn->blockSignals(false);
+    }
+    if (mVoiceVolSlider) {
+        mVoiceVolSlider->blockSignals(true);
+        mVoiceVolSlider->setValue(static_cast<int>(std::round(mVoiceVolumeDb * 10.0f)));
+        mVoiceVolSlider->blockSignals(false);
+    }
+    if (mVoiceDbLabel) {
+        mVoiceDbLabel->setText(formatDb(mVoiceVolumeDb) + QStringLiteral(" dB"));
+    }
+    if (mVoiceInCombo) {
+        mVoiceInCombo->blockSignals(true);
+        int idx = mVoiceInCombo->findData(mVoiceInputChannel);
+        if (idx >= 0)
+            mVoiceInCombo->setCurrentIndex(idx);
+        mVoiceInCombo->blockSignals(false);
+    }
+}
+
+void PerfMixerWidget::setPerformerVoiceEnabled(bool enabled) {
+    mVoiceEnabled = enabled;
+    syncVoiceUi();
+    sendLangRequest(QStringLiteral("perfMixerSetVoiceEnabled"), enabled ? QStringLiteral("1") : QStringLiteral("0"));
+    if (enabled) {
+        sendLangRequest(QStringLiteral("perfMixerSetVoiceInBus"), QString::number(mVoiceInputChannel));
+        sendLangRequest(QStringLiteral("perfMixerSetVoiceGain"), QString::number(dbToAmp(mVoiceVolumeDb), 'f', 6));
+    }
+    emit performerVoiceStateChanged(mVoiceEnabled, mVoiceVolumeDb, mVoiceInputChannel);
+}
+
+void PerfMixerWidget::setPerformerVoiceVolumeDb(float db) {
+    const float clamped = qBound(-60.0f, db, 12.0f);
+    mVoiceVolumeDb = clamped;
+    syncVoiceUi();
+    const QString voiceId = QStringLiteral("voice:performer");
+    if (mTracks.contains(voiceId)) {
+        mTracks[voiceId].volumeDb = clamped;
+        sendCoreOsc(mTracks[voiceId]);
+        if (MixerChannelStrip* strip = mStripWidgets.value(voiceId, nullptr)) {
+            strip->syncFromState(mTracks[voiceId], voiceId == mSelectedTrackId);
+        }
+    }
+    sendLangRequest(QStringLiteral("perfMixerSetVoiceGain"), QString::number(dbToAmp(clamped), 'f', 6));
+    emit performerVoiceStateChanged(mVoiceEnabled, mVoiceVolumeDb, mVoiceInputChannel);
+}
+
+void PerfMixerWidget::setPerformerVoiceInputChannel(int ch) {
+    const int clamped = qMax(0, ch);
+    mVoiceInputChannel = clamped;
+    syncVoiceUi();
+    sendLangRequest(QStringLiteral("perfMixerSetVoiceInBus"), QString::number(clamped));
+    emit performerVoiceStateChanged(mVoiceEnabled, mVoiceVolumeDb, mVoiceInputChannel);
+}
+
+void PerfMixerWidget::handleVoiceStatePayload(const QString& yamlData) {
+    try {
+        const YAML::Node root = YAML::Load(yamlData.toStdString());
+        if (!root || !root.IsSequence() || root.size() < 3)
+            return;
+        mVoiceEnabled = (root[0].as<int>() != 0);
+        const float amp = root[1].as<float>();
+        mVoiceVolumeDb = (amp <= 0.001f) ? -60.0f : qBound(-60.0f, 20.0f * std::log10(amp), 12.0f);
+        mVoiceInputChannel = qMax(0, root[2].as<int>());
+        syncVoiceUi();
+        emit performerVoiceStateChanged(mVoiceEnabled, mVoiceVolumeDb, mVoiceInputChannel);
+    } catch (...) {
     }
 }
 

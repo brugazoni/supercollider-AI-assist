@@ -135,16 +135,21 @@ ScIDE {
 	*perfMixerSetTrackMidi { |id, data| ScPerfMixer.requestSetTrackMidi(id, data) }
 	*perfMixerStartRec { |id, data| ScPerfMixer.requestStartRec(id, data) }
 	*perfMixerStopRec { |id, data| ScPerfMixer.requestStopRec(id, data) }
+	*perfMixerSetVoiceEnabled { |id, data| ScPerfMixer.requestSetVoiceEnabled(id, data) }
+	*perfMixerSetVoiceGain { |id, data| ScPerfMixer.requestSetVoiceGain(id, data) }
+	*perfMixerSetVoiceInBus { |id, data| ScPerfMixer.requestSetVoiceInBus(id, data) }
 
 	*stepSeqInit { |id, data| ScStepSeq.requestInit(id, data) }
 	*stepSeqSyncNow { |id, data| ScStepSeq.requestSyncNow(id, data) }
 	*stepSeqSetOscPort { |id, data| ScStepSeq.requestSetOscPort(id, data) }
 	*stepSeqSetPlaying { |id, data| ScStepSeq.requestSetPlaying(id, data) }
+	*stepSeqSetPlayingFor { |id, data| ScStepSeq.requestSetPlayingFor(id, data) }
 	*stepSeqSetTransport { |id, data| ScStepSeq.requestSetTransport(id, data) }
 	*stepSeqSetStep { |id, data| ScStepSeq.requestSetStep(id, data) }
 	*stepSeqSetFx { |id, data| ScStepSeq.requestSetFx(id, data) }
 	*stepSeqSetDesignContext { |id, data| ScStepSeq.requestSetDesignContext(id, data) }
 	*stepSeqAdaptToDesign { |id, data| ScStepSeq.requestAdaptToDesign(id, data) }
+	*stepSeqSelectTarget { |id, data| ScStepSeq.requestSelectTarget(id, data) }
 	*stepSeqPreset { |id, data| ScStepSeq.requestPreset(id, data) }
 	*stepSeqPanic { |id, data| ScStepSeq.allNotesOff }
 	*designMidiList { |id, data| ScStepSeq.requestListMidiSources(id, data) }
