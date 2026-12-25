@@ -223,37 +223,89 @@ def get_ranked_failsafe_docs(query: str, mode: str, k: int = 25):
 
 
 _PTBR_ACOUSTIC_HINTS = (
-    ("vento", "wind noise filtered"),
-    ("chuva", "rain noise crackle dust"),
-    ("mar", "ocean waves water noise"),
-    ("água", "water waves liquid"),
-    ("onda", "waves ocean swell"),
-    ("fogo", "fire crackle ember"),
-    ("chama", "fire flame crackle"),
-    ("sino", "bell metallic klank resonance"),
-    ("bronze", "bronze bell metallic inharmonic"),
-    ("metálic", "metallic klank ringz fm"),
-    ("ferro", "metallic clang ringz"),
-    ("vidro", "glass crystal chime bell"),
-    ("cristal", "crystal glass shimmer"),
-    ("grave", "sub bass low drone"),
-    ("profund", "deep sub bass drone"),
-    ("trovão", "thunder rumble sub noise"),
-    ("tempest", "storm wind thunder rain"),
-    ("ruído", "noise white pink brown filtered"),
-    ("distorç", "distortion overdrive waveshaper"),
-    ("grão", "granular dust texture"),
-    ("pássaro", "bird animal chirp"),
-    ("floresta", "forest nature birds"),
-    ("tambor", "drum percussion rhythm"),
-    ("ritmo", "rhythm pattern pbindef percussion"),
-    ("pulso", "pulse beat rhythm pbindef"),
-    ("corda", "pluck string karplus"),
-    ("sopro", "breath wind formant"),
-    ("voz", "vocal formant choir"),
-    ("eco", "delay echo feedback"),
-    ("silêncio", "ambient sparse quiet reverb"),
-    ("espaço", "reverb spatial ambient"),
+    # Intersemiotic / Conceptual / Literary / Scientific Bridges (Anti-Literalism)
+    ("epigenet", "gendyn stochastic demand duty mutation breakpoint"),
+    ("metila", "gendyn stochastic mantissa mask erosion mutation"),
+    ("dna", "demand duty dseq gendyn stochastic sequence"),
+    ("genoma", "gendyn stochastic mutation granular"),
+    ("ferment", "microsound granular pulsar dust formant"),
+    ("castanh", "microsound granular pulsar formant crackle"),
+    ("celula", "microsound granular pulsar dust swarm"),
+    ("guerra", "chaos lorenz henon dialectic feedback bifurcation"),
+    ("conflit", "ecosystemic feedback dialectic localin localout chaos"),
+    ("crueldad", "dialectic feedback chaos latoocarfian fold waveshaping"),
+    ("virtud", "ecosystemic homeostasis feedback spectral harmonic"),
+    ("sorte", "markov pfsm pbeta pcauchy chaos bifurcation"),
+    ("fortuna", "markov pfsm stochastic gendyn bohlen pierce"),
+    ("infortun", "chaos henon latoocarfian crackle fracture"),
+    ("moviment", "topographic rotate2 pseg demand continuous trajectory"),
+    ("acrilic", "spectral fft conformal scramble prism shimmer"),
+    ("tela", "topographic spectral fft conformal smear"),
+    ("prisma", "spectral fft conformal bin scramble diffraction"),
+    ("nuvem", "spectral fft magsmear microsound granular cloud"),
+    ("neblina", "spectral fft diffuser magsmear microsound"),
+    ("escarlat", "west coast fold pmosc freqshift waveshaping"),
+    ("fuzil", "physical waveguide spring tball inharmonic metallic"),
+    ("torre", "physical waveguide dynklank ringz topographic space"),
+    ("relogio", "demand duty tduty microseq tball spring clockwork"),
+    ("labirint", "markov pfsm bohlen pierce waveguide feedback"),
+    ("memoria", "ecosystemic feedback localin spectral freeze stasis"),
+    ("incertez", "stochastic gendyn pbeta pcauchy spectral freeze"),
+    ("palavr", "pulsar formant demand microseq speech"),
+    ("poema", "markov pfsm pulsar formant spectral overtone"),
+    ("vinho", "microsound pulsar formant topographic warmth"),
+    ("peonia", "spectral overtone just intonation microsound"),
+    ("orgao", "formant blip spectral overtone waveguide pipe"),
+    ("acorde", "spectral overtone just intonation bohlen pierce splay"),
+    ("expansiv", "topographic rotate2 spectral conformal splay"),
+    ("atonal", "chaos bifurcation gendyn inharmonic dynklank bohlen pierce"),
+    ("percuss", "chaos bifurcation tball spring demand tduty"),
+    ("faisca", "fold mantissa mask latch crackle impulse"),
+    # Classic Acoustic / Physical Bridges
+    ("vento", "wind noise filtered topographic"),
+    ("chuva", "microsound dust crackle granular"),
+    ("mar", "ocean waves spectral smear feedback"),
+    ("agua", "water waves pulsar formant"),
+    ("onda", "waves ocean swell pseg"),
+    ("fogo", "fire crackle ember chaos"),
+    ("chama", "fire flame crackle fold"),
+    ("sino", "bell metallic dynklank ringz inharmonic"),
+    ("bronze", "bronze bell metallic inharmonic dynklank"),
+    ("metalic", "metallic dynklank ringz pmosc fold"),
+    ("ferro", "metallic clang spring tball ringz"),
+    ("vidro", "glass crystal spectral conformal bell"),
+    ("cristal", "crystal glass spectral scramble shimmer"),
+    ("grave", "sub bass gendyn low drone"),
+    ("profund", "deep sub bass ecosystemic drone"),
+    ("trovao", "thunder chaos lorenz tectonic gendyn"),
+    ("tempest", "storm chaos lorenz bifurcation"),
+    ("ruido", "noise crackle chaos lorenz"),
+    ("distorc", "distortion fold wrap mantissa waveshaper"),
+    ("grao", "granular microsound grainfm pulsar"),
+    ("passar", "bird animal chirp pulsar formant"),
+    ("florest", "forest ecosystemic granular birds"),
+    ("tambor", "drum percussion tball chaos rhythm"),
+    ("ritmo", "rhythm pattern demand tduty pfsm polymeter"),
+    ("pulso", "pulse demand duty tduty pulsar"),
+    ("corda", "pluck string waveguide karplus"),
+    ("sopro", "breath wind formant waveguide"),
+    ("voz", "vocal formant pulsar choir"),
+    ("eco", "delay echo freqshift feedback"),
+    ("silenc", "ambient sparse spectral freeze quiet"),
+    ("espac", "topographic rotate2 spatial allpass"),
+)
+
+AVANT_GARDE_PARADIGM_FILES = (
+    "ndef-stochastic-gendyn.scd",
+    "ndef-chaos-nonlinear.scd",
+    "ndef-ecosystemic-feedback.scd",
+    "ndef-spectral-fft.scd",
+    "ndef-microsound-pulsar.scd",
+    "ndef-demand-microseq.scd",
+    "ndef-physical-waveguide.scd",
+    "ndef-waveshaping-phase.scd",
+    "patterns-avant-garde.scd",
+    "fx-nonstandard-spatial.scd",
 )
 
 
@@ -261,7 +313,8 @@ def _expand_ptbr_acoustic_query(query_text: str) -> str:
     """Bridge pt-BR literary/improvisatory prompts to English curated SC synthesis KB docs."""
     if not query_text:
         return query_text
-    low = query_text.lower()
+    import unicodedata
+    low = unicodedata.normalize("NFKD", query_text.lower()).encode("ascii", "ignore").decode("ascii")
     hints = []
     for stem, eng in _PTBR_ACOUSTIC_HINTS:
         if stem in low:
@@ -275,7 +328,7 @@ def _expand_ptbr_acoustic_query(query_text: str) -> str:
         if tok not in seen:
             seen.add(tok)
             uniq.append(tok)
-    return f"{query_text} ({' '.join(uniq[:16])})"
+    return f"{query_text} ({' '.join(uniq[:20])})"
 
 
 import threading
@@ -283,19 +336,19 @@ import threading
 _RAG_QUERY_LOCK = threading.Lock()
 
 
-def query_index(query_text, sources=None):
+def query_index(query_text, sources=None, avoid_paradigms=None):
     """Query the RAG index (thread-safe for parallel API lanes).
 
-    Args:
-        query_text: the search query.
-        sources: kept for backward compatibility, ignored.
+    Uses curated-only MMR diversity retrieval + Oblique Paradigm injection while
+    quarantining `failsafe-*.scd` to zero-latency instant triggers (`get_ranked_failsafe_docs`),
+    preventing recursive RAG mode collapse toward generic `SinOsc + RLPF` patches.
     """
     with _RAG_QUERY_LOCK:
-        return _query_index_unlocked(query_text, sources=sources)
+        return _query_index_unlocked(query_text, sources=sources, avoid_paradigms=avoid_paradigms)
 
 
-def _query_index_unlocked(query_text, sources=None):
-    """Internal unlocked RAG query implementation."""
+def _query_index_unlocked(query_text, sources=None, avoid_paradigms=None):
+    """Internal unlocked divergent RAG query implementation."""
     global _cached_db
     # Auto-build if store doesn't exist
     if not os.path.exists(config.KNOWLEDGE_DB_PATH):
@@ -303,10 +356,8 @@ def _query_index_unlocked(query_text, sources=None):
         build_all()
 
     try:
+        import hashlib
         expanded = _expand_ptbr_acoustic_query(query_text)
-        # Ensure _cached_db is initialized via get_retriever(), then query curated
-        # synthesis reference docs explicitly so the 90.5% failsafe-*.scd corpus never
-        # drowns out curated ndef-*.scd / pbindef-pbind.scd idioms for pt-BR queries.
         get_retriever()
         k_target = config.RAG_K
         failsafe_names = [
@@ -315,26 +366,79 @@ def _query_index_unlocked(query_text, sources=None):
             "failsafe-design.scd",
             "failsafe-generate.scd",
         ]
-        curated_k = max(3, k_target - 2)
-        try:
-            curated = _cached_db.similarity_search(
-                expanded,
-                k=curated_k,
-                filter={"filename": {"$nin": failsafe_names}},
-            )
-        except Exception:
-            curated = []
+        curated_filter = {"filename": {"$nin": failsafe_names}}
 
-        rem = max(0, k_target - len(curated))
-        general = _cached_db.similarity_search(expanded, k=k_target + len(curated)) if rem > 0 else []
+        # Reserve 1 slot for an Oblique Avant-Garde Paradigm when k_target >= 4
+        mmr_k = max(1, k_target - 1) if k_target >= 4 else k_target
+        curated = []
+        try:
+            if hasattr(_cached_db, "max_marginal_relevance_search"):
+                curated = _cached_db.max_marginal_relevance_search(
+                    expanded,
+                    k=mmr_k,
+                    fetch_k=max(16, k_target * 4),
+                    lambda_mult=0.55,
+                    filter=curated_filter,
+                )
+            else:
+                curated = _cached_db.similarity_search(
+                    expanded,
+                    k=mmr_k,
+                    filter=curated_filter,
+                )
+        except Exception:
+            try:
+                curated = _cached_db.similarity_search(
+                    expanded,
+                    k=mmr_k,
+                    filter=curated_filter,
+                )
+            except Exception:
+                curated = []
+
         seen_contents = {d.page_content for d in curated}
+        seen_files = {d.metadata.get("filename", "") for d in curated}
         results = list(curated)
-        for d in general:
-            if len(results) >= k_target:
-                break
-            if d.page_content not in seen_contents:
-                seen_contents.add(d.page_content)
-                results.append(d)
+
+        # Oblique Paradigm Injection: pull 1 unrepresented avant-garde synthesis module
+        # (inspired by Eno's Oblique Strategies) to counter LLM homogenization.
+        if len(results) < k_target:
+            avoid_set = set(avoid_paradigms or [])
+            candidate_files = [
+                f for f in AVANT_GARDE_PARADIGM_FILES
+                if f not in seen_files and f not in avoid_set
+            ] or list(AVANT_GARDE_PARADIGM_FILES)
+            digest = int(hashlib.sha256((query_text or "").encode("utf-8", errors="ignore")).hexdigest()[:8], 16)
+            oblique_file = candidate_files[digest % len(candidate_files)]
+            try:
+                oblique_docs = _cached_db.similarity_search(
+                    expanded,
+                    k=1,
+                    filter={"filename": oblique_file},
+                )
+                for od in oblique_docs:
+                    if od.page_content not in seen_contents:
+                        seen_contents.add(od.page_content)
+                        results.append(od)
+            except Exception:
+                pass
+
+        # Backfill only from curated docs (never failsafe-*.scd) if still short of k_target
+        if len(results) < k_target:
+            try:
+                backfill = _cached_db.similarity_search(
+                    expanded,
+                    k=k_target + len(results),
+                    filter=curated_filter,
+                )
+            except Exception:
+                backfill = []
+            for d in backfill:
+                if len(results) >= k_target:
+                    break
+                if d.page_content not in seen_contents:
+                    seen_contents.add(d.page_content)
+                    results.append(d)
 
         context_str = ""
 
@@ -342,7 +446,8 @@ def _query_index_unlocked(query_text, sources=None):
             src = doc.metadata.get("filename", "unknown")
             type_ = doc.metadata.get("source", "unknown")
             clean_content = doc.page_content
-            context_str += f"\n--- RETRIEVED {i+1} ({type_}: {src}) ---\n{clean_content}\n"
+            tag = "OBLIQUE PARADIGM" if (i == len(results) - 1 and src in AVANT_GARDE_PARADIGM_FILES and src not in seen_files) else f"RETRIEVED {i+1}"
+            context_str += f"\n--- {tag} ({type_}: {src}) ---\n{clean_content}\n"
         
         return context_str
     except Exception as e:

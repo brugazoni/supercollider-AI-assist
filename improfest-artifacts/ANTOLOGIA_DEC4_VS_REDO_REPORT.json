@@ -1,0 +1,375 @@
+{
+  "original": {
+    "code": {
+      "path": "C:\\Users\\Bruno Gazoni\\Desktop\\supercollider-project\\supercollider-AI-assist\\improfest-artifacts\\code\\xappend-improfest.scd",
+      "lines": 2475,
+      "block_count": 32,
+      "total_unique_ugens": 34,
+      "unique_ugens": [
+        "AllpassC",
+        "BPF",
+        "BrownNoise",
+        "CombC",
+        "Compander",
+        "Decay",
+        "Decay2",
+        "DelayC",
+        "Dust",
+        "Dust2",
+        "DynKlank",
+        "HPF",
+        "Impulse",
+        "InFeedback",
+        "LFNoise0",
+        "LFNoise1",
+        "LFNoise2",
+        "LFTri",
+        "LPF",
+        "Latch",
+        "Ndef",
+        "PinkNoise",
+        "Pluck",
+        "Pulse",
+        "RHPF",
+        "RLPF",
+        "Resonz",
+        "Ringz",
+        "Saw",
+        "SinOsc",
+        "Splay",
+        "VarSaw",
+        "WhiteNoise",
+        "XFade2"
+      ],
+      "sinosc_share": 0.1769,
+      "paradigms_present": [
+        "ecosystemic_feedback",
+        "physical_modal",
+        "subtractive_basic",
+        "topographic_fx",
+        "waveshaping_fm"
+      ],
+      "distinct_paradigms": 5,
+      "paradigm_distribution": {
+        "subtractive_basic": 15,
+        "physical_modal": 5,
+        "topographic_fx": 7,
+        "waveshaping_fm": 1,
+        "ecosystemic_feedback": 1
+      },
+      "paradigm_shannon_entropy": 1.759,
+      "mean_adjacent_ugen_jaccard": 0.173,
+      "advanced_patterns_used": [
+        "Pbrown",
+        "Pexprand",
+        "Pwrand"
+      ],
+      "pseq_count": 97,
+      "pwhite_count": 64,
+      "microtonal_markers": [],
+      "design_cc_blocks_found": 5,
+      "non_subtractive_design_cc_count": 0,
+      "design_cc_keys_sample": [
+        [
+          "vol1",
+          "lpf1",
+          "hpf1",
+          "pan1",
+          "vol2",
+          "lpf2",
+          "hpf2",
+          "pan2",
+          "fxMix",
+          "fxDecay"
+        ],
+        [
+          "vol1",
+          "lpf1",
+          "hpf1",
+          "pan1",
+          "vol2",
+          "lpf2",
+          "hpf2",
+          "pan2",
+          "fxMix",
+          "fxDecay"
+        ],
+        [
+          "vol1",
+          "lpf1",
+          "hpf1",
+          "pan1",
+          "vol2",
+          "lpf2",
+          "hpf2",
+          "pan2",
+          "fxMix",
+          "fxDecay"
+        ],
+        [
+          "vol1",
+          "lpf1",
+          "hpf1",
+          "pan1",
+          "vol2",
+          "lpf2",
+          "hpf2",
+          "pan2",
+          "fxMix",
+          "fxDecay"
+        ],
+        [
+          "vol1",
+          "lpf1",
+          "hpf1",
+          "pan1",
+          "vol2",
+          "lpf2",
+          "hpf2",
+          "pan2",
+          "fxMix",
+          "fxDecay"
+        ]
+      ]
+    },
+    "multitrack": {
+      "source_dir": "D:\\ensaios supercollider\\improfest\\multitrack_2026-12-04_17-08-58",
+      "total_wav_files": 32,
+      "active_stems": 17,
+      "silent_stems": 9,
+      "truncated_header_wavs": 6,
+      "total_gb": 3.51,
+      "master_acoustics": {
+        "file": "00_master_mix.wav",
+        "duration_sec": 1162.11,
+        "active_start_sec": 13.58,
+        "active_end_sec": 1127.42,
+        "active_duration_sec": 1113.83,
+        "peak": 0.95,
+        "rms_active": 0.133,
+        "crest_factor_db": 17.08,
+        "stereo_decorrelation": 0.2704,
+        "spectral_centroid_mean_hz": 1434.6,
+        "spectral_centroid_std_hz": 1604.6,
+        "spectral_flux_mean": 0.1033,
+        "spectral_flux_p90": 0.2323,
+        "spectral_flatness_mean": 0.0663,
+        "spectral_flatness_std": 0.1498,
+        "band_energy_pct": {
+          "sub_lt100hz": 3.6,
+          "low_100_400hz": 74.9,
+          "mid_400_2500hz": 20.1,
+          "high_gt2500hz": 1.4
+        }
+      }
+    },
+    "step_seq": {
+      "available": true,
+      "total_events": 44,
+      "design_synths_evaluated": 5,
+      "design_synths_sequenced": 2,
+      "sequenced_labels": [
+        "nucleoAlturasMasterFx",
+        "percussaoAtonalMasterFx"
+      ],
+      "randomizations": 11,
+      "chord_fx_events": 2
+    },
+    "stats": {
+      "available": true,
+      "calls": 29,
+      "auto_fixes": 2,
+      "mean_latency_s": 19.4,
+      "total_cost_usd": 1.1509
+    },
+    "qualitative": {
+      "available": true,
+      "judge_model": "anthropic/claude-sonnet-5.5",
+      "blocks_sampled": 8,
+      "overall_mean": 3.48,
+      "dimension_means": {
+        "variety": 3.06,
+        "technical_depth": 4.44,
+        "compositional_audacity": 2.62,
+        "coherence_with_prompt": 4.06,
+        "compositional_arcs": 3.0,
+        "creativity": 3.69
+      },
+      "portfolio": {
+        "portfolio_variety": 3.5,
+        "artistic_signature": "A conservative, loop-based subtractive/FM sketcher that anchors each piece in one small expressive gesture, such as an FM index sweep, a noise-burst 'resistance' envelope, or a hesitant detuned pair. Output rarely develops beyond that gesture, and it is wrapped in generic Pseq/Pwhite patterns, FreeVerb and MIDI boilerplate.",
+        "key_strengths": [
+          "Good conceptual micro-gestures with clear timbral metaphors (speech-like FM glide, hesitant phase-modulation wavering, transient noise coloring partials)",
+          "Competent FM and modal techniques (decaying-index FM bell, inharmonic DynKlank metal, Pluck skin with tanh saturation)",
+          "Robust practical scaffolding, including MIDI fallback and per-voice CC bus control"
+        ],
+        "blind_spots": [
+          "No macro-form or autonomous evolution; pieces stay as short static loops with Pseq/Pwhite patterns",
+          "Narrow palette that defaults to subtractive voices with FreeVerb/FreeVerb2; boilerplate bloat and truncated code displace real sonic exploration, and feedback, granular and spectral paradigms are barely used"
+        ]
+      },
+      "block_evals": [
+        {
+          "block_index": 1,
+          "mean_score": 3.33,
+          "scores": {
+            "variety": 2.5,
+            "technical_depth": 4.5,
+            "compositional_audacity": 2.5,
+            "coherence_with_prompt": 4.0,
+            "compositional_arcs": 3.0,
+            "creativity": 3.5
+          },
+          "standout_technique": "Progressive FM 'marking' index sweep across looped phrase",
+          "weakness": "Minimal palette, short static loop, no macro evolution",
+          "rationale": "A clean, safe Ndef with a \\set -> Pbindef slot, a percussive FM bell, filtered noise trace, LeakDC and Limiter. Gain staging and clipping are sound, but the palette is basic subtractive/FM with Pseq loops, and the 8-step cycle never evolves. The 'epigenetic clock' idea shows only faintly, as escalating 'marking' amounts on a repeating pattern, and the noise 'trace' is a literal gesture.",
+          "paradigms": [
+            "subtractive_basic"
+          ],
+          "unique_ugen_count": 4
+        },
+        {
+          "block_index": 3,
+          "mean_score": 3.67,
+          "scores": {
+            "variety": 3.0,
+            "technical_depth": 5.0,
+            "compositional_audacity": 2.5,
+            "coherence_with_prompt": 4.5,
+            "compositional_arcs": 3.0,
+            "creativity": 4.0
+          },
+          "standout_technique": "Dust-triggered noise bubbles over slow-drifting FM cream tone",
+          "weakness": "Basic subtractive voice with a looping Pseq/Pwhite pattern",
+          "rationale": "The patch is clean and safe: it uses LeakDC and Limiter, clips its parameters, and routes through a \\set slot. The sound is a basic subtractive SinOsc/LFTri/RLPF voice with Dust-triggered BPF noise grains standing in for fermentation bubbles. The prompt gets only a mild mapping (a slow detune for fermentation, noise grains for citrus), and the Pseq/Pwhite loop gives a static form with no real arc or risk.",
+          "paradigms": [
+            "subtractive_basic"
+          ],
+          "unique_ugen_count": 7
+        },
+        {
+          "block_index": 4,
+          "mean_score": 3.0,
+          "scores": {
+            "variety": 3.0,
+            "technical_depth": 4.0,
+            "compositional_audacity": 2.0,
+            "coherence_with_prompt": 3.5,
+            "compositional_arcs": 2.0,
+            "creativity": 3.5
+          },
+          "standout_technique": "FM bell with decaying index envelope and Resonz noise halo",
+          "weakness": "Generic subtractive voices, bloated MIDI boilerplate, no autonomous form",
+          "rationale": "The block is mostly MIDI device-selection scaffolding (a redundant, messy nested detect chain) wrapped around two conventional voices: a detuned Saw/Pulse reed and an FM glass bell. The bell with its decaying modulation index is a nice touch and loosely echoes 'glass bell', but 'tidal chorus' is only a slight detune with vibrato. The code is truncated, has no self-evolving structure, and ends in a standard comb plus FreeVerb2 master chain, so the arc and risk-taking are minimal.",
+          "paradigms": [
+            "physical_modal",
+            "subtractive_basic",
+            "topographic_fx"
+          ],
+          "unique_ugen_count": 12
+        },
+        {
+          "block_index": 11,
+          "mean_score": 3.33,
+          "scores": {
+            "variety": 2.5,
+            "technical_depth": 4.5,
+            "compositional_audacity": 2.5,
+            "coherence_with_prompt": 4.0,
+            "compositional_arcs": 3.0,
+            "creativity": 3.5
+          },
+          "standout_technique": "Transient noise burst 'resistance' envelope coloring additive partials with slight inharmonicity",
+          "weakness": "Generic SinOsc/BPF/FreeVerb clich\u00e9 with looping Pseq melody",
+          "rationale": "The piece is a basic additive pluck: four slightly detuned sine partials, a short pink-noise burst for 'resistance', and an LPF, played through a looping Pseq and FreeVerb2. The craft is tidy (LeakDC, Limiter, clipped ranges, normalized partials, Ndef slot routing), but there is no real nonlinearity, evolution, or risk. The 'firm virtue' idea is only faintly expressed through the attack friction transient, so the metaphor stays shallow and the form is a static six-note cycle.",
+          "paradigms": [
+            "subtractive_basic"
+          ],
+          "unique_ugen_count": 4
+        },
+        {
+          "block_index": 12,
+          "mean_score": 2.83,
+          "scores": {
+            "variety": 3.0,
+            "technical_depth": 4.0,
+            "compositional_audacity": 2.5,
+            "coherence_with_prompt": 3.0,
+            "compositional_arcs": 2.0,
+            "creativity": 2.5
+          },
+          "standout_technique": "Elaborate MIDI device fallback with per-voice CC bus control",
+          "weakness": "Generic subtractive voices with FreeVerb2; no evolving form",
+          "rationale": "The block is mostly MIDI-routing boilerplate wrapped around two conventional subtractive/FM-lite voices (Saw/Pulse into RLPF, SinOsc FM) plus a Comb/FreeVerb2 master. The code is tidy in its clipping, tanh saturation and bus layout, but the device-detection logic is bloated and syntactically fragile, and the code is truncated. There is no audible compositional arc, and the link to the 'alturas' (heights/pitches) prompt appears only as MIDI note range parameters, with no deeper metaphor.",
+          "paradigms": [
+            "subtractive_basic",
+            "topographic_fx"
+          ],
+          "unique_ugen_count": 10
+        },
+        {
+          "block_index": 16,
+          "mean_score": 4.0,
+          "scores": {
+            "variety": 3.5,
+            "technical_depth": 4.5,
+            "compositional_audacity": 2.5,
+            "coherence_with_prompt": 4.5,
+            "compositional_arcs": 5.0,
+            "creativity": 4.0
+          },
+          "standout_technique": "Rising FM glide imitating a spoken question inflection",
+          "weakness": "Safe Pseq/Pwhite loops with generic saw pad and FreeVerb2",
+          "rationale": "The patch is competent and tidy: it uses a shared bus, InFeedback submix, Compander, Limiter and LeakDC, and the three-section Tdef gives a modest arc. The sound palette is conventional, built from FM sines, Pluck, a filtered saw drone and FreeVerb2 driven by looped Pseq/Pwhite patterns. The \"E ai\" call-and-response idea is charming, but the DSP mapping stays literal, with little risk or nonlinear behavior.",
+          "paradigms": [
+            "ecosystemic_feedback",
+            "physical_modal",
+            "subtractive_basic"
+          ],
+          "unique_ugen_count": 12
+        },
+        {
+          "block_index": 21,
+          "mean_score": 3.75,
+          "scores": {
+            "variety": 4.5,
+            "technical_depth": 4.0,
+            "compositional_audacity": 3.5,
+            "coherence_with_prompt": 4.0,
+            "compositional_arcs": 2.5,
+            "creativity": 4.0
+          },
+          "standout_technique": "Inharmonic DynKlank metal and Pluck skin with tanh saturation",
+          "weakness": "Truncated code, bloated MIDI boilerplate, no form or evolution",
+          "rationale": "The two atonal percussion voices are decently built: Pluck and Resonz skin, inharmonic DynKlank metal, and clipped filter ranges. The rest is a MIDI-controlled instrument with a CombC/FreeVerb2 master FX, which is safe and generic. The code cuts off mid-Compander, the MIDI device detection is bloated and nested incorrectly, and there is no compositional arc or generative behavior. Prompt linkage is unclear and appears to rest on 'percuss\u00e3o atonal' alone.",
+          "paradigms": [
+            "physical_modal",
+            "subtractive_basic",
+            "topographic_fx"
+          ],
+          "unique_ugen_count": 13
+        },
+        {
+          "block_index": 30,
+          "mean_score": 3.92,
+          "scores": {
+            "variety": 2.5,
+            "technical_depth": 5.0,
+            "compositional_audacity": 3.0,
+            "coherence_with_prompt": 5.0,
+            "compositional_arcs": 3.5,
+            "creativity": 4.5
+          },
+          "standout_technique": "Steady versus hesitant detuned oscillator pair with phase-modulation wavering",
+          "weakness": "Minimal palette: sine, RLPF and FreeVerb2 with looping Pseq",
+          "rationale": "The block is a basic subtractive voice: two sines with light PM, an RLPF and FreeVerb2, driven by looping Pseq lists. The 'dever sustains / borrowed word hesitates' idea is cleverly mapped to a steady sine against a detuned, phase-modulated one with a varying hesitation index. Execution is clean, with LeakDC, Limiter and clipped parameters, but the material is a static six-step loop, the reverb is the clich\u00e9 the brief warns against, and there is little development or risk.",
+          "paradigms": [
+            "subtractive_basic"
+          ],
+          "unique_ugen_count": 3
+        }
+      ]
+    }
+  },
+  "redo": null
+}

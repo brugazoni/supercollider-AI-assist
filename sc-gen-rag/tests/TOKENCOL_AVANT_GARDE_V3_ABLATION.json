@@ -1,0 +1,95 @@
+{
+  "rounds": [
+    {
+      "round": 1,
+      "mode": "append",
+      "model": "anthropic/claude-opus-5.5",
+      "prompt": "Os relogios epigeneticos funcionam analisando marcas de metilacao no DNA.",
+      "compile_ok": true,
+      "error": "",
+      "latency_s": 13.03,
+      "unique_ugen_count": 17,
+      "paradigms": [
+        "demand_microseq",
+        "microsound_granular",
+        "physical_modal",
+        "subtractive_basic",
+        "topographic_fx",
+        "waveshaping_fm"
+      ],
+      "sinosc_share": 0.0
+    },
+    {
+      "round": 2,
+      "mode": "append",
+      "model": "anthropic/claude-opus-5.5",
+      "prompt": "Da crueldade, parece-me que a virtude e coisa diferente e mais nobre.",
+      "compile_ok": true,
+      "error": "",
+      "latency_s": 19.34,
+      "unique_ugen_count": 9,
+      "paradigms": [
+        "ecosystemic_feedback",
+        "stochastic_gendyn",
+        "subtractive_basic",
+        "topographic_fx",
+        "waveshaping_fm"
+      ],
+      "sinosc_share": 0.0
+    },
+    {
+      "round": 3,
+      "mode": "append",
+      "model": "anthropic/claude-opus-5.5",
+      "prompt": "Pasta de castanha de caju fermentada, 200g de castanha crua demolhada.",
+      "compile_ok": true,
+      "error": "",
+      "latency_s": 10.99,
+      "unique_ugen_count": 15,
+      "paradigms": [
+        "chaos_nonlinear",
+        "physical_modal",
+        "spectral_fft",
+        "subtractive_basic"
+      ],
+      "sinosc_share": 0.0588
+    },
+    {
+      "round": 4,
+      "mode": "design",
+      "model": "moonshotai/kimi-k3.1-pro",
+      "prompt": "Percussao atonal.",
+      "compile_ok": true,
+      "error": "",
+      "latency_s": 52.35,
+      "unique_ugen_count": 18,
+      "paradigms": [
+        "microsound_granular",
+        "physical_modal",
+        "spectral_fft",
+        "subtractive_basic",
+        "topographic_fx",
+        "waveshaping_fm"
+      ],
+      "sinosc_share": 0.0
+    }
+  ],
+  "session_diversity": {
+    "paradigm_distribution": {
+      "demand_microseq": 1,
+      "microsound_granular": 2,
+      "physical_modal": 3,
+      "topographic_fx": 3,
+      "waveshaping_fm": 3,
+      "ecosystemic_feedback": 1,
+      "stochastic_gendyn": 1,
+      "chaos_nonlinear": 1,
+      "spectral_fft": 2
+    },
+    "distinct_paradigms": 9,
+    "paradigm_shannon_entropy": 3.013,
+    "mean_adjacent_ugen_jaccard": 0.148,
+    "mean_sinosc_share": 0.015,
+    "total_unique_ugens": 44
+  }
+}

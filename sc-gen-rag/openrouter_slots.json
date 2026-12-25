@@ -332,6 +332,62 @@
             },
             "name": "Speed / Live (Lean)",
             "use_kb": true
+        },
+        {
+            "description": "Stage-Calibrated AntologIA Avant-Garde V3 (Divergent RAG + Intersemiotic Prompts, ~25-40s ZDR): Claude Opus 5.5 (Append 6.08/25s, 25 UGens), Gemini 4 Neon (Compose 6.83 & Generate 4.92), Kimi K3.1 Pro (Design 5.67/27s, 28 ZDR EPs)",
+            "lean_prompt": true,
+            "modes": {
+                "append": {
+                    "active_slot": 1,
+                    "better_model": "anthropic/claude-opus-5.5",
+                    "fast_model": "openai/gpt-6.1-sol"
+                },
+                "compose": {
+                    "active_slot": 1,
+                    "better_model": "google/gemini-4-neon",
+                    "fast_model": "anthropic/claude-opus-5.5"
+                },
+                "design": {
+                    "active_slot": 1,
+                    "better_model": "moonshotai/kimi-k3.1-pro",
+                    "fast_model": "google/gemini-3.8-flash"
+                },
+                "generate": {
+                    "active_slot": 1,
+                    "better_model": "google/gemini-4-neon",
+                    "fast_model": "openai/gpt-6.1-sol"
+                }
+            },
+            "name": "AntologIA Avant-Garde V3",
+            "use_kb": true
+        },
+        {
+            "description": "Studio / Max-Audacity (No Latency Cap, 33+ UGens, 6.46+ Qual): Gemini 4 Carbon across all 4 modes with Divergent Avant-Garde RAG & Intersemiotic Prompts",
+            "lean_prompt": true,
+            "modes": {
+                "append": {
+                    "active_slot": 1,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "anthropic/claude-opus-5.5"
+                },
+                "compose": {
+                    "active_slot": 1,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "google/gemini-4-neon"
+                },
+                "design": {
+                    "active_slot": 1,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "moonshotai/kimi-k3.1-pro"
+                },
+                "generate": {
+                    "active_slot": 1,
+                    "better_model": "google/gemini-4-carbon",
+                    "fast_model": "google/gemini-4-neon"
+                }
+            },
+            "name": "Max-Audacity (Studio)",
+            "use_kb": true
         }
     ]
 }

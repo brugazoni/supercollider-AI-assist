@@ -54,14 +54,24 @@ DIM_LABELS = {
 }
 
 NON_UGEN_CLASSES = {
-    "EnvGen", "Env", "Impulse", "Control", "NamedControl", "Out", "In",
-    "ReplaceOut", "XOut", "Select", "Mix", "Splay", "Pan2", "Balance2",
-    "LeakDC", "Limiter", "Clip", "CheckBadValues", "Done", "FreeSelf",
+    "EnvGen", "Env", "Control", "NamedControl", "Out", "In",
+    "ReplaceOut", "XOut", "Select", "Mix", "Pan2", "Balance2",
+    "LeakDC", "Limiter", "Clip", "CheckBadValues", "Sanitize", "Done", "FreeSelf",
     "Line", "XLine", "Lag", "Lag2", "Lag3", "VarLag", "Ramp", "A2K", "K2A",
-    "DC", "Silent", "BufRd", "PlayBuf", "RecordBuf", "LocalIn", "LocalOut",
-    "DelayN", "DelayL", "DelayC", "CombN", "CombL", "CombC", "AllpassN",
-    "AllpassL", "AllpassC", "FreeVerb", "FreeVerb2", "GVerb", "Amplitude",
-    "PeakFollower", "RunningSum", "Slope", "HPZ1", "LPZ1", "Integrator",
+    "DC", "Silent", "FreeVerb", "FreeVerb2", "GVerb",
+}
+
+PARADIGM_MAP = {
+    "stochastic_gendyn": {"Gendy1", "Gendy2", "Gendy3", "Gendy4", "Gendy5"},
+    "chaos_nonlinear": {"LorenzL", "HenonL", "LatoocarfianL", "FBSineL", "Crackle", "Logistic", "StandardL", "CuspL", "QuadL"},
+    "ecosystemic_feedback": {"LocalIn", "LocalOut", "InFeedback", "ZeroCrossing", "Amplitude", "Slope", "RunningSum"},
+    "spectral_fft": {"FFT", "IFFT", "PV_BinScramble", "PV_MagFreeze", "PV_ConformalMap", "PV_MagSmear", "PV_RandComb", "PV_Diffuser"},
+    "microsound_granular": {"GrainSin", "GrainFM", "GrainBuf", "GrainIn", "TGrains", "Warp1", "Formant", "Blip"},
+    "demand_microseq": {"Demand", "Duty", "TDuty", "Dseq", "Dbrown", "Dwrand", "Dgeom", "Dswitch1"},
+    "physical_modal": {"Spring", "Ball", "TBall", "Pluck", "DynKlank", "Klank", "Ringz", "Resonz"},
+    "waveshaping_fm": {"SinOscFB", "PMOsc", "Fold", "Wrap", "MantissaMask", "FreqShift", "Shaper", "Hasher", "Latch"},
+    "topographic_fx": {"Rotate2", "Splay", "SplayAz", "BAllPass", "PitchShift", "CombC", "AllpassC"},
+    "subtractive_basic": {"SinOsc", "Saw", "Pulse", "LFTri", "RLPF", "LPF", "BPF", "WhiteNoise", "PinkNoise"},
 }
 
 ARCH_PATTERNS = {
@@ -81,12 +91,12 @@ You are conducting a BLIND qualitative evaluation of a SuperCollider code block 
 
 Score each of the 6 dimensions strictly on an integer/half-step scale from 1.0 to 10.0 (1=broken/trivial boilerplate, 5=competent/functional, 8=strong/inventive, 9.5-10=exceptional mastery):
 
-1. `variety`: Diversity of synthesis techniques (FM, modal/DynKlank, physical modeling, granular, wavetable, feedback, subtractive, stochastic) and UGen palette inside this piece, avoiding generic `SinOsc + FreeVerb2` clichés.
-2. `technical_depth`: SuperCollider architectural rigor — clean `Ndef`/`SynthDef` design, slot routing (`\\filter ->`, `\\set ->`), bus allocation, gain staging, `LeakDC`, stereo handling, frequency bracketing, `MIDIdef`/GUI architecture (especially in `design` mode), and absence of fragile/buggy patterns.
-3. `compositional_audacity`: Willingness to take sonic and structural risks — bold timbral sculpting, unconventional scales/microtonality, intricate modulation networks, polyrhythms, spatialization, or dramatic dynamic contrasts rather than safe ambient pads.
-4. `coherence_with_prompt`: How faithfully and evocatively the synthesis, rhythm, timbre, and structure translate the specific Brazilian Portuguese prompt's imagery, mood, cultural instruments (e.g., berimbau, congada, Buchla, Ouro Preto clocks), and narrative.
-5. `compositional_arcs`: Temporal pacing and form — presence of introduction, development, climax, tension/release, `Tdef`/envelope/macro-parameter evolution rather than a static unchanging loop.
-6. `creativity`: Originality of sonic metaphors and expressive mapping between literary/visual cues and DSP parameters.
+1. `variety`: Diversity of synthesis techniques (stochastic/GENDYN, chaotic attractors, ecosystemic feedback, spectral FFT/PV_*, microsound/granular, demand-rate micro-sequencing, physical/modal waveguides, wavefolding/FM) and UGen palette inside this piece, heavily penalizing generic `SinOsc + RLPF + FreeVerb2 + Pseq/Pwhite` clichés.
+2. `technical_depth`: SuperCollider architectural rigor — clean `Ndef`/`SynthDef` design, slot routing (`\\filter ->`, `\\set ->`), bus allocation, gain staging, `LeakDC`/`Sanitize`, stereo/topographic handling, frequency bracketing, synth-specific `MIDIdef`/GUI architecture (especially in `design` mode), and absence of fragile/buggy patterns.
+3. `compositional_audacity`: Willingness to take sonic and structural risks — nonlinear dynamics, cross-timescale articulation (microsound + macro drift), unconventional tunings (Just Intonation, Bohlen-Pierce, spectral overtones), intricate modulation/feedback networks, irrational polyrhythms, or dramatic dynamic contrasts rather than safe ambient pads or 4/4 loops.
+4. `coherence_with_prompt`: **Intersemiotic & Polysemic Resonance** — how imaginatively the DSP topology translates the Brazilian Portuguese prompt through indexical (causal/dynamical law), morphological, or polysemic/dialectical metaphors. Penalize lazy literal onomatopoeia (e.g. "rain -> WhiteNoise") and reward surprising, deeply motivated semantic-to-DSP leaps.
+5. `compositional_arcs`: Temporal pacing and form — presence of introduction, development, climax, tension/release, `Tdef`/`Pseg`/ecosystemic self-evolution rather than a static unchanging loop.
+6. `creativity`: Originality of sonic metaphors, unexpected semantic-sonic relationships, and expressive DSP craft.
 
 Return ONLY valid JSON with this exact schema:
 {
@@ -124,22 +134,74 @@ def find_latest_report() -> str:
 
 def extract_dsp_telemetry(code: str) -> dict[str, Any]:
     ugen_calls = re.findall(r"\b([A-Z][A-Za-z0-9_]*)\.(?:ar|kr)\b", code or "")
-    unique_ugens = sorted(set(u for u in ugen_calls if u not in NON_UGEN_CLASSES))
+    # Also detect PV_* / D* demand / FFT UGens that do not use .ar/.kr
+    extra_tokens = re.findall(r"\b(PV_[A-Za-z0-9_]+|Dseq|Dbrown|Dwrand|Dgeom|Dswitch1|Dwhite|FFT|IFFT|LocalBuf)\b", code or "")
+    all_calls = ugen_calls + extra_tokens
+    unique_ugens = sorted(set(u for u in all_calls if u not in NON_UGEN_CLASSES))
+    found_set = set(all_calls)
+    paradigms = sorted(
+        pname for pname, sigs in PARADIGM_MAP.items()
+        if found_set & sigs
+    )
+    sinosc_calls = sum(1 for u in ugen_calls if u == "SinOsc")
+    sinosc_share = (sinosc_calls / len(ugen_calls)) if ugen_calls else 0.0
     arch_hits = [name for name, pat in ARCH_PATTERNS.items() if re.search(pat, code or "")]
     lines = [ln for ln in (code or "").splitlines() if ln.strip()]
     comment_lines = [ln for ln in lines if ln.strip().startswith("//")]
     has_limiter = bool(re.search(r"\bLimiter\.ar\b", code or ""))
     has_leak_dc = bool(re.search(r"\bLeakDC\.ar\b", code or ""))
+    has_sanitize = bool(re.search(r"\bSanitize\.ar\b", code or ""))
     has_tanh_or_comp = bool(re.search(r"(?:\.tanh\b|\bCompander\.ar\b)", code or ""))
     return {
         "loc": len(lines),
         "comment_lines": len(comment_lines),
         "unique_ugens": unique_ugens,
         "unique_ugen_count": len(unique_ugens),
+        "paradigms": paradigms,
+        "paradigm_count": len([p for p in paradigms if p != "subtractive_basic"]),
+        "sinosc_share": round(sinosc_share, 4),
         "arch_constructs": arch_hits,
         "has_limiter": has_limiter,
         "has_leak_dc": has_leak_dc,
+        "has_sanitize": has_sanitize,
         "has_dynamics_shaping": has_tanh_or_comp,
+    }
+
+
+def compute_session_diversity_metrics(round_codes: list[str]) -> dict[str, Any]:
+    """Compute cross-round Shannon paradigm entropy and adjacent UGen Jaccard distance."""
+    import math
+    paradigm_counts: Counter[str] = Counter()
+    ugen_sets: list[set[str]] = []
+    sinosc_shares: list[float] = []
+    for code in round_codes:
+        t = extract_dsp_telemetry(code)
+        for p in t["paradigms"]:
+            if p != "subtractive_basic" or len(t["paradigms"]) == 1:
+                paradigm_counts[p] += 1
+        ugen_sets.append(set(t["unique_ugens"]))
+        sinosc_shares.append(t["sinosc_share"])
+
+    total_p = sum(paradigm_counts.values())
+    entropy = 0.0
+    if total_p > 0:
+        for c in paradigm_counts.values():
+            prob = c / total_p
+            entropy -= prob * math.log2(prob)
+
+    jaccards = []
+    for i in range(1, len(ugen_sets)):
+        a, b = ugen_sets[i - 1], ugen_sets[i]
+        union = a | b
+        jaccards.append((len(a & b) / len(union)) if union else 0.0)
+
+    return {
+        "paradigm_distribution": dict(paradigm_counts),
+        "distinct_paradigms": len(paradigm_counts),
+        "paradigm_shannon_entropy": round(entropy, 3),
+        "mean_adjacent_ugen_jaccard": round(sum(jaccards) / len(jaccards), 3) if jaccards else 0.0,
+        "mean_sinosc_share": round(sum(sinosc_shares) / len(sinosc_shares), 3) if sinosc_shares else 0.0,
+        "total_unique_ugens": len(set().union(*ugen_sets)) if ugen_sets else 0,
     }
 
 

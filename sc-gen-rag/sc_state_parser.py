@@ -24,7 +24,50 @@ def _empty_patch_state() -> dict:
             "buses": [],
         },
         "buses": [],
+        "timbre_ledger": {
+            "paradigms": [],
+            "ugens": {},
+        },
     }
+
+
+_PARADIGM_SIGNATURES: dict[str, tuple[str, ...]] = {
+    "stochastic_gendyn": ("Gendy1", "Gendy2", "Gendy3", "Gendy4", "Gendy5"),
+    "chaos_nonlinear": ("LorenzL", "HenonL", "LatoocarfianL", "FBSineL", "Crackle", "Logistic", "StandardL", "CuspL", "QuadL"),
+    "ecosystemic_feedback": ("LocalIn", "LocalOut", "InFeedback", "ZeroCrossing", "Amplitude", "Slope"),
+    "spectral_fft": ("FFT", "IFFT", "PV_BinScramble", "PV_MagFreeze", "PV_ConformalMap", "PV_MagSmear", "PV_RandComb", "PV_Diffuser"),
+    "microsound_granular": ("GrainSin", "GrainFM", "GrainBuf", "GrainIn", "TGrains", "Warp1", "Formant", "Blip"),
+    "demand_microseq": ("Demand", "Duty", "TDuty", "Dseq", "Dbrown", "Dwrand", "Dgeom", "Dswitch1"),
+    "physical_modal": ("Spring", "Ball", "TBall", "Pluck", "DynKlank", "Klank", "Ringz", "Resonz"),
+    "waveshaping_fm": ("SinOscFB", "PMOsc", "Fold", "Wrap", "MantissaMask", "FreqShift", "Shaper", "Hasher"),
+    "subtractive_basic": ("SinOsc", "Saw", "Pulse", "LFTri", "RLPF", "LPF", "BPF", "WhiteNoise", "PinkNoise"),
+}
+
+_TRACKED_TIMBRE_UGENS = {
+    u for ugens in _PARADIGM_SIGNATURES.values() for u in ugens
+} | {"FreeVerb2", "Pseq", "Pwhite"}
+
+
+def classify_code_paradigms(code: str) -> tuple[list[str], dict[str, int]]:
+    """Detect active synthesis/sequencing paradigms and count tracked UGens in a SC code block."""
+    if not code:
+        return [], {}
+    clean = _strip_comments_and_strings(code)
+    tokens = re.findall(r"\b([A-Z][A-Za-z0-9_]+)\b", clean)
+    counts: dict[str, int] = {}
+    for tok in tokens:
+        if tok in _TRACKED_TIMBRE_UGENS:
+            counts[tok] = counts.get(tok, 0) + 1
+    found_set = set(counts.keys())
+    paradigms = [
+        pname for pname, sigs in _PARADIGM_SIGNATURES.items()
+        if any(s in found_set for s in sigs)
+    ]
+    # Only tag subtractive_basic if no richer avant-garde paradigm is present or SinOsc/RLPF dominates
+    if "subtractive_basic" in paradigms and len(paradigms) > 1:
+        if counts.get("SinOsc", 0) + counts.get("RLPF", 0) < 3:
+            paradigms.remove("subtractive_basic")
+    return paradigms, counts
 
 
 def _strip_pre_design_cleanup_section(code: str) -> tuple[str, bool]:
@@ -707,6 +750,19 @@ def apply_code_to_patch_state(state: dict, new_code: str) -> dict:
         if tname not in tdef_additions:
             state["tdefs"].pop(tname, None)
 
+    # 11. Update Timbral / Paradigm Anti-Repetition Ledger
+    ledger = state.setdefault("timbre_ledger", {"paradigms": [], "ugens": {}})
+    if not (state["ndefs"] or state["pbindefs"] or state["synthdefs"] or state["tdefs"] or state["design"].get("active")):
+        ledger["paradigms"] = []
+        ledger["ugens"] = {}
+    else:
+        new_paradigms, new_ugens = classify_code_paradigms(clean_code)
+        for p in new_paradigms:
+            if p not in ledger["paradigms"]:
+                ledger["paradigms"].append(p)
+        for u, cnt in new_ugens.items():
+            ledger["ugens"][u] = ledger["ugens"].get(u, 0) + cnt
+
     return state
 
 
@@ -910,6 +966,22 @@ def format_state_for_llm(state_or_str: str | dict) -> str:
 
     if buses:
         out.append(f"Shared Buses: {', '.join(sorted(buses))}")
+
+    ledger = state.get("timbre_ledger") or {}
+    paradigms = ledger.get("paradigms") or []
+    ugen_counts = ledger.get("ugens") or {}
+    if paradigms or ugen_counts:
+        if paradigms:
+            out.append(f"Active Synthesis Paradigms: {', '.join(paradigms[-6:])}")
+        overused = [
+            u for u, c in sorted(ugen_counts.items(), key=lambda kv: (-kv[1], kv[0]))
+            if c >= 2
+        ][:4]
+        if overused:
+            out.append(
+                f"AVOID REPEATING (overused this session): {', '.join(overused)} "
+                f"— choose a contrasting synthesis paradigm & timescale!"
+            )
 
     return "\n".join(out)
 
